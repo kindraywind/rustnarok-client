@@ -4724,6 +4724,9 @@ struct App {
     quitting: bool,
     /// Tab is held down (the fourth shortcut modifier).
     tab_held: bool,
+    /// WASD walking: which of W, A, S, D are held, and whether Enter opened the chat for typing.
+    wasd_held: [bool; 4],
+    wasd_typing: bool,
     /// The key pressed last. An auto-repeat fires its shortcut only for this key.
     last_key: Option<Key>,
     /// The game went back to character select at least once.
@@ -4992,6 +4995,10 @@ impl App {
 
     /// Text the input method finished (Hangul): it goes where typing goes.
     fn commit(&mut self, text: &str) {
+        // A W, A, S or D taken by WASD walking doesn't type too.
+        if self.wasd_held.iter().any(|held| *held) && matches!(text, "w" | "a" | "s" | "d" | "W" | "A" | "S" | "D") {
+            return;
+        }
         let typed = text.chars().filter(|character| !character.is_control());
         match &mut self.scene {
             // The Amount box first, over any NPC talk behind it.
@@ -5438,6 +5445,7 @@ impl ApplicationHandler<NetEvent> for App {
             }
         }
         self.auto_input(event_loop);
+        self.wasd_walk();
         self.read_button();
         // The char server hears from the client every 12 s at character select and creation.
         if let Some(session) = &mut self.char_session
@@ -5940,6 +5948,8 @@ fn main() {
         char_server: 0,
         quitting: false,
         tab_held: false,
+        wasd_held: [false; 4],
+        wasd_typing: false,
         last_key: None,
         returned: false,
         account: None,

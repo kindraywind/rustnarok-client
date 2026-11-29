@@ -2516,6 +2516,15 @@ impl App {
         if rows == 0 {
             return;
         }
+        // The wheel (without Ctrl, off the windows) moves the target among the monsters nearby; Ctrl+wheel zooms.
+        if let (Scene::Game(game), Some(assets)) = (&mut self.scene, &self.assets)
+            && !self.modifiers.control_key()
+            && game.targeting.is_none()
+            && !game.on_ui(self.cursor, assets.message.size)
+        {
+            game.cycle_target(rows);
+            return;
+        }
         // Over a window the wheel zooms only with Ctrl (and never while aiming).
         if let (Scene::Game(game), Some(assets)) = (&mut self.scene, &self.assets)
             && self.modifiers.control_key()
@@ -4037,6 +4046,9 @@ impl App {
     }
 
     pub(crate) fn key(&mut self, event: &control::KeyPress) {
+        if self.wasd_key(event) {
+            return;
+        }
         // Tab held counts as a modifier for the keys pressed meanwhile.
         if event.logical_key == Key::Named(NamedKey::Tab) {
             self.tab_held = event.state == ElementState::Pressed;
@@ -4689,5 +4701,99 @@ impl App {
             },
             Scene::Waiting(..) | Scene::Quit => {}
         }
+    }
+}
+
+
+impl App {
+    /// WASD walking. Enter on an empty chat line starts typing (WASD types letters); Enter that sends, or Esc, ends it.
+    /// Otherwise, with the chat line empty, W/A/S/D are held directions and don't type. Whether the key was taken.
+    fn wasd_key(&mut self, event: &control::KeyPress) -> bool {
+        let Scene::Game(game) = &mut self.scene else {
+            self.wasd_held = [false; 4];
+            return false;
+        };
+        let pressed = event.state == ElementState::Pressed;
+        match &event.logical_key {
+            Key::Named(NamedKey::Enter) if pressed && !event.repeat => {
+                self.wasd_typing = game.chat.input.is_empty() && !self.wasd_typing;
+                self.wasd_held = [false; 4];
+                return false;
+            }
+            Key::Named(NamedKey::Escape) if pressed => {
+                self.wasd_typing = false;
+                return false;
+            }
+            _ => {}
+        }
+        let slot = match event.physical_key {
+            PhysicalKey::Code(KeyCode::KeyW) => 0,
+            PhysicalKey::Code(KeyCode::KeyA) => 1,
+            PhysicalKey::Code(KeyCode::KeyS) => 2,
+            PhysicalKey::Code(KeyCode::KeyD) => 3,
+            _ => return false,
+        };
+        if !pressed {
+            let was = self.wasd_held[slot];
+            self.wasd_held[slot] = false;
+            return was;
+        }
+        if self.wasd_typing || !game.chat.input.is_empty() || self.modifiers.control_key() || self.modifiers.alt_key() {
+            return false;
+        }
+        self.wasd_held[slot] = true;
+        true
+    }
+
+    /// Each pass of the event loop: while a WASD key is held, walks toward a point on screen a little off the
+    /// player in that direction (so it follows the camera's turn). `send_walk` keeps the server's pace.
+    pub(crate) fn wasd_walk(&mut self) {
+        let [w, a, s, d] = self.wasd_held;
+        let (dx, dy) = ((d as i32 - a as i32) as f32, (s as i32 - w as i32) as f32);
+        if dx == 0.0 && dy == 0.0 {
+            return;
+        }
+        let Scene::Game(game) = &mut self.scene else { return };
+        let screen = crate::screen();
+        let view = game.camera.view(screen[0] / screen[1]);
+        let cell = actor::drawn_cell(game.player.position(control::now()));
+        let Some(p) = view.project(game.world.cell_position([cell[0] as f32, cell[1] as f32])) else { return };
+        let len = (dx * dx + dy * dy).sqrt();
+        let reach = screen[1] * 0.16;
+        let target = [p[0] * screen[0] + dx / len * reach, p[1] * screen[1] + dy / len * reach];
+        if let Some(goal) = game.ground_cell(target) {
+            game.walk_toward(goal, Instant::now());
+        }
+        if let Some(gpu) = &self.gpu {
+            gpu.window.request_redraw();
+        }
+    }
+}
+
+
+impl Game {
+    /// Moves the attack to the next (or, wheeling the other way, the previous) monster by distance within 15 cells,
+    /// starting from the nearest, and attacks it.
+    pub(crate) fn cycle_target(&mut self, rows: i32) {
+        let me = self.player.cell;
+        let dist = |c: [i32; 2]| (c[0] - me[0]).abs().max((c[1] - me[1]).abs());
+        let mut mobs: Vec<(i32, u32)> = self
+            .units
+            .iter()
+            .filter(|(_, u)| u.kind == MONSTER && u.vanish.is_none() && u.remove_at.is_none() && !u.hidden && !u.dead && dist(u.cell) <= 15)
+            .map(|(id, u)| (dist(u.cell), *id))
+            .collect();
+        if mobs.is_empty() {
+            return;
+        }
+        mobs.sort();
+        let current = self.attack.as_ref().map(|attack| attack.target);
+        let at = current.and_then(|target| mobs.iter().position(|(_, id)| *id == target));
+        let n = mobs.len() as i32;
+        let next = match at {
+            None => 0,
+            Some(at) => (at as i32 + if rows > 0 { -1 } else { 1 }).rem_euclid(n),
+        };
+        self.attack(mobs[next as usize].1);
     }
 }
