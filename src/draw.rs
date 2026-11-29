@@ -3450,13 +3450,16 @@ impl App {
             if let Some(corners) = game.world.cell_quad(cell) {
                 let ms = now.duration_since(game.entered).as_millis();
                 let grow = world::CELL * 0.75;
-                let tint = [0.25, 0.6, 1.0, 0.9];
+                let tint = [0.25, 0.6, 1.0, 1.0];
                 let vertex = |corner: usize, uv: [f32; 2]| {
                     let [x, y, z] = corners[corner];
                     world::MeshVertex { position: [x + (uv[0] * 2.0 - 1.0) * grow, y + CAST_SQUARE_LIFT, z + (uv[1] * 2.0 - 1.0) * grow], uv, tint }
                 };
                 let [a, b, c, e] = [vertex(0, [0.0, 0.0]), vertex(1, [1.0, 0.0]), vertex(2, [0.0, 1.0]), vertex(3, [1.0, 1.0])];
-                effect_meshes.push((&assets.navi_marker[navigation::marker_frame(ms)], vec![a, b, e, a, e, c], false));
+                // Drawn twice so it reads solid over bright ground, not see-through.
+                for _ in 0..2 {
+                    effect_meshes.push((&assets.navi_marker[navigation::marker_frame(ms)], vec![a, b, e, a, e, c], false));
+                }
             }
         }
         // The ground cursor: its square over the cell, at the corner heights of the ground tile it's part of.
