@@ -4716,7 +4716,10 @@ impl App {
             _ => return false,
         };
         if event.state != ElementState::Pressed {
-            return std::mem::take(&mut self.wasd_held[slot]);
+            let taken = std::mem::take(&mut self.wasd_held[slot]);
+            // The last one let go: the walk stops where the player is (`wasd_stops`).
+            self.wasd_stop |= taken && !self.wasd_held.contains(&true);
+            return taken;
         }
         let Scene::Game(game) = &mut self.scene else { return false };
         if !self.graphics.wasd_walk
@@ -4734,6 +4737,7 @@ impl App {
             game.pending_walk = None;
         }
         self.wasd_held[slot] = true;
+        self.wasd_stop = false;
         true
     }
 }
