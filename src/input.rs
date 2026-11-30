@@ -2525,7 +2525,7 @@ impl App {
             && game.targeting.is_none()
             && !game.on_ui(self.cursor, assets.message.size)
         {
-            game.cycle_target(rows);
+            game.cycle_target(rows, &self.messages);
             return;
         }
         // Over a window the wheel zooms only with Ctrl (and never while aiming).
@@ -3045,14 +3045,7 @@ impl App {
             // button is held.
             WorldClick::Attack(id) => {
                 let homunculus = game.units.get(&id).is_some_and(|actor| actor.kind == HOMUNCULUS);
-                let weight = |id: u16| game.status.get(&id).copied().unwrap_or(0);
-                match attack_refused(weight(net::STATUS_WEIGHT), weight(net::STATUS_MAX_WEIGHT), game.riding) {
-                    Some(line) => game.chat_line(self.messages.get(line).cloned().unwrap_or_default(), CHAT_ERROR),
-                    None => {
-                        game.attack = Some(game.new_attack(id, ctrl || game.no_ctrl || homunculus));
-                        game.attack_step(now);
-                    }
-                }
+                game.start_attack(id, ctrl || game.no_ctrl || homunculus, &self.messages, now);
             }
             WorldClick::Talk(id) => game.talk_to(id, &self.messages),
             // Held, the button follows the pointer again once the item is picked up.
@@ -4049,7 +4042,8 @@ impl App {
     }
 
     pub(crate) fn key(&mut self, event: &control::KeyPress) {
-        if self.wasd_key(event) {
+        // A W, A, S or D let go stops its walk wherever else the key would go.
+        if event.state != ElementState::Pressed && self.wasd_key(event) {
             return;
         }
         // Tab held counts as a modifier for the keys pressed meanwhile.
@@ -4132,7 +4126,8 @@ impl App {
             gpu.window.set_fullscreen(gpu.window.fullscreen().is_none().then_some(winit::window::Fullscreen::Borderless(None)));
             return;
         }
-        if self.fire_shortcut(event) {
+        // Extras' WASD walk before the shortcut layer: W, A, S, D walk instead of their shortcuts.
+        if self.wasd_key(event) || self.fire_shortcut(event) {
             return;
         }
         // Cmd+V (Ctrl+V off the Mac) types the clipboard's first line into whichever box has the focus.
@@ -4709,9 +4704,9 @@ impl App {
 
 impl App {
     /// Extras' WASD walking: while the switch is on and letters go to the shortcut layer (battle mode's chat line shut,
-    /// no text box typed in), W, A, S and D are held directions instead of their shortcuts; the event loop walks them
-    /// (`wasd_toward`). A first press ends the attack and what's pending, as a press on the ground does. Whether the key
-    /// was taken.
+    /// no text box typed in), W, A, S and D without a modifier (Tab counts) are held directions instead of their
+    /// shortcuts; the event loop walks them (`wasd_toward`). A first press ends the attack and what's pending, as a
+    /// press on the ground does. A release lets the key go. Whether the key was taken.
     fn wasd_key(&mut self, event: &control::KeyPress) -> bool {
         let slot = match event.physical_key {
             PhysicalKey::Code(KeyCode::KeyW) => 0,
@@ -4724,7 +4719,13 @@ impl App {
             return std::mem::take(&mut self.wasd_held[slot]);
         }
         let Scene::Game(game) = &mut self.scene else { return false };
-        if !self.graphics.wasd_walk || game.text_box_focused() || self.modifiers.control_key() || self.modifiers.alt_key() || self.modifiers.super_key() {
+        if !self.graphics.wasd_walk
+            || game.text_box_focused()
+            || self.modifiers.control_key()
+            || self.modifiers.alt_key()
+            || self.modifiers.super_key()
+            || self.tab_held
+        {
             return false;
         }
         if !self.wasd_held[slot] {

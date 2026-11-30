@@ -368,9 +368,25 @@ impl Game {
         self.attack_step(Instant::now());
     }
 
+    /// Starts an attack on `id` as a click does (`continuous`: kept up), unless the game refuses one (overweight, …),
+    /// which says why in the chat.
+    pub(crate) fn start_attack(&mut self, id: u32, continuous: bool, messages: &[String], now: Instant) {
+        let weight = |id: u16| self.status.get(&id).copied().unwrap_or(0);
+        match attack_refused(weight(net::STATUS_WEIGHT), weight(net::STATUS_MAX_WEIGHT), self.riding) {
+            Some(line) => self.chat_line(messages.get(line).cloned().unwrap_or_default(), CHAT_ERROR),
+            None => {
+                self.attack = Some(self.new_attack(id, continuous));
+                self.attack_step(now);
+            }
+        }
+    }
+
     /// Extras' wheel target: moves the attack to the next monster within 15 cells, nearest first, or the other way to
-    /// the one before (`cycled`), and attacks it.
-    pub(crate) fn cycle_target(&mut self, rows: i32) {
+    /// the one before (`cycled`), and attacks it as a click would; nothing while sitting, hidden or in a trade or shop.
+    pub(crate) fn cycle_target(&mut self, rows: i32, messages: &[String]) {
+        if self.player.sitting || self.player.option & 0x2 != 0 || self.world_locked() {
+            return;
+        }
         let me = self.player.cell;
         let dist = |cell: [i32; 2]| (cell[0] - me[0]).abs().max((cell[1] - me[1]).abs());
         let near = self
@@ -381,7 +397,7 @@ impl Game {
             .filter(|&(dist, _)| dist <= 15)
             .collect();
         if let Some(target) = cycled(near, self.attack.as_ref().map(|attack| attack.target), rows) {
-            self.attack(target);
+            self.start_attack(target, true, messages, Instant::now());
         }
     }
 
