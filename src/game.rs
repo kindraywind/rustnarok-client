@@ -1978,6 +1978,33 @@ impl Game {
         }
     }
 
+    /// The screen direction `unit` faces now (`effects::screen_phi`); None for a unit not known.
+    pub(crate) fn facing_phi(&self, unit: u32) -> Option<i32> {
+        let actor = if unit == self.account_id { Some(&self.player) } else { self.units.get(&unit) }?;
+        Some(effects::screen_phi(self.camera.yaw.to_degrees(), actor.rot))
+    }
+
+    /// A damage packet's STR world effect `effect` on `unit`, started after `source`'s swing and `base` ms; nothing for a
+    /// unit not in sight.
+    pub(crate) fn struck_after_swing(&mut self, gpu: &Gpu, grf: &Grf, table: &effects::Table, effect: u32, source: u32, unit: u32, base: i32) {
+        let Some(at) = self.feet(unit, control::now()) else { return };
+        let caster = if source == self.account_id { Some(&self.player) } else { self.units.get(&source) };
+        let wait = effects::swing_delay_ms(caster.and_then(|actor| actor.sprites.as_ref()).map_or(4.0, actor::SpriteSet::current_delay), base);
+        self.effects.launch_world_after(gpu, grf, table, effect, Some((unit != self.account_id).then_some(unit)), at, wait);
+    }
+
+    /// Judex's lights round `target`; nothing for a target not in sight.
+    pub(crate) fn judex_lights(&mut self, gpu: &Gpu, grf: &Grf, table: &effects::Table, target: u32) {
+        if let Some(at) = self.feet(target, control::now()) {
+            self.effects.judex_lights(gpu, grf, table, at);
+        }
+    }
+
+    /// Whether Axe Tornado's whirl still turns on `unit`.
+    pub(crate) fn axe_tornado_turning(&self, table: &effects::Table, unit: u32) -> bool {
+        self.effects.axe_tornado_turning(table, (unit != self.account_id).then_some(unit))
+    }
+
     /// A Tetra Vortex element's sub explosions `id` round `target`; nothing for a target not in sight.
     pub(crate) fn tetra_subs(&mut self, gpu: &Gpu, grf: &Grf, table: &effects::Table, id: u32, target: u32) {
         if let Some(at) = self.feet(target, control::now()) {
@@ -1988,8 +2015,14 @@ impl Game {
     /// A cast start by `source` of the STR world effect `effect` for `cast_ms`; nothing for a caster not in sight.
     pub(crate) fn cast_world(&mut self, gpu: &Gpu, grf: &Grf, table: &effects::Table, effect: u32, source: u32, cast_ms: u32) {
         if let Some(at) = self.feet(source, control::now()) {
-            self.effects.cast_world(gpu, grf, table, effect, (source != self.account_id).then_some(source), at, cast_ms);
+            self.effects.cast_world(gpu, grf, table, effect, Some((source != self.account_id).then_some(source)), at, cast_ms);
         }
+    }
+
+    /// A cast start of the STR world effect `effect` at the cell the cast aims at, for `cast_ms`.
+    pub(crate) fn cast_world_at(&mut self, gpu: &Gpu, grf: &Grf, table: &effects::Table, effect: u32, cell: [u16; 2], cast_ms: u32) {
+        let at = self.world.cell_position(cell.map(f32::from));
+        self.effects.cast_world(gpu, grf, table, effect, None, at, cast_ms);
     }
 
     /// A use packet of Petitio (or its damage) or Gale Storm at `level` on `target`; nothing for a target not in sight.

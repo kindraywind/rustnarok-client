@@ -27,6 +27,8 @@
 # trap <skill unit type> <effect>: what a trap shows at its cell when it goes off (its look turning into 0x8c)
 # status <EFST id> <effect id>: what a status (ZC_MSG_STATE_CHANGE*) plays again and again on its unit while it's on
 # minid <effect id> <effect id under /mineffect>: with /mineffect on, starting the first starts the second instead (- : starts nothing)
+# facing <effect id> <id for 90-179> <id for 180-269> <id for the rest>: started for a skill, the first id (its own for 1-89) is one of these four by the screen direction its caster faces (degrees, as Cannon Spear's blades)
+# swing <effect id> <ms>: on a damage packet that STR world effect starts after its caster's swing: the frame delay of the caster's action x 100, plus this many ms
 str	10	maemor	-	1
 str	13	safetywall	-	0
 str	23	stonecurse	-	1
@@ -679,7 +681,6 @@ skill	2230	effectId	751
 skill	2021	effectId	788
 skill	2036	effectId	775
 skill	2038	effectId	718
-skill	2038	hitEffectId	152
 skill	2040	effectId	721
 skill	2043	effectId	313
 skill	2044	effectId	883
@@ -718,7 +719,6 @@ skill	2427	effectIdOnCaster	865
 skill	2428	effectIdOnCaster	867
 skill	2432	effectIdOnCaster	873
 skill	2433	effectIdOnCaster	875
-skill	2447	effectId	928
 skill	2449	effectId	922
 skill	2454	beforeHitEffectId	930
 skill	2483	effectId	915
@@ -3824,7 +3824,10 @@ cast	729	12
 cast	731	12
 cast	735	911
 cast	736	12
+cast	736	1290
 cast	737	-1
+cast	737	1425
+cast	737	1426
 cast	738	12
 cast	739	12
 cast	740	12
@@ -3859,6 +3862,7 @@ cast	2002	12
 cast	2004	12
 cast	2005	-1
 cast	2006	12
+cast	2006	1626
 cast	2008	12
 cast	2011	12
 cast	2012	12
@@ -3874,6 +3878,8 @@ cast	2032	768
 cast	2033	16
 cast	2036	12
 cast	2038	-1
+cast	2038	1629
+cast	2038	1630
 cast	2039	441
 cast	2040	12
 cast	2041	830
@@ -3887,6 +3893,7 @@ cast	2048	830
 cast	2050	58
 cast	2051	12
 cast	2052	1560
+cast	2052	1559
 cast	2053	12
 cast	2054	12
 cast	2055	-1
@@ -3923,6 +3930,7 @@ cast	2231	58
 cast	2233	12
 cast	2234	16
 cast	2236	-1
+cast	2236	1649
 cast	2237	12
 cast	2239	16
 cast	2240	441
@@ -3971,10 +3979,14 @@ cast	2314	58
 cast	2315	58
 cast	2316	882
 cast	2317	-1
+cast	2317	1687
+cast	2317	1688
 cast	2318	58
 cast	2319	58
 cast	2320	58
 cast	2321	-1
+cast	2321	1425
+cast	2321	1426
 cast	2322	830
 cast	2323	1709
 cast	2324	58
@@ -3989,6 +4001,7 @@ cast	2338	831
 cast	2340	831
 cast	2341	831
 cast	2343	-1
+cast	2343	1573
 cast	2344	831
 cast	2345	831
 cast	2346	831
@@ -4001,6 +4014,8 @@ cast	2381	844
 cast	2382	844
 cast	2383	441
 cast	2413	-1
+cast	2413	1581
+cast	2413	1582
 cast	2414	1656
 cast	2417	840
 cast	2418	1286
@@ -4015,6 +4030,8 @@ cast	2426	843
 cast	2427	843
 cast	2428	843
 cast	2429	-1
+cast	2429	1642
+cast	2429	1643
 cast	2430	843
 cast	2431	843
 cast	2432	843
@@ -4024,13 +4041,17 @@ cast	2443	55
 cast	2444	57
 cast	2446	1664
 cast	2447	12
+cast	2447	1284
 cast	2448	12
 cast	2449	12
+cast	2449	1290
 cast	2450	12
 cast	2451	12
 cast	2452	12
 cast	2453	12
 cast	2454	1565
+cast	2454	1563
+cast	2454	1564
 cast	2455	12
 cast	2456	12
 cast	2457	12
@@ -4039,22 +4060,29 @@ cast	2459	12
 cast	2460	12
 cast	2476	911
 cast	2477	-1
+cast	2477	1422
+cast	2477	1423
 cast	2478	1677
 cast	2479	911
 cast	2480	911
 cast	2481	911
 cast	2482	-1
+cast	2482	1620
+cast	2482	1621
 cast	2483	911
 cast	2485	911
 cast	2486	911
 cast	2490	911
 cast	2492	-1
+cast	2492	1641
 cast	2494	911
 cast	2495	911
 cast	2496	911
 cast	2497	911
 cast	2515	58
 cast	2517	-1
+cast	2517	1578
+cast	2517	1579
 cast	2518	831
 cast	2520	-1
 cast	2533	12
@@ -4104,58 +4132,121 @@ cast	5073	58
 cast	5078	58
 cast	5210	12
 cast	5214	-1
+cast	5214	1738
+cast	5214	1739
 cast	5215	-1
+cast	5215	1734
+cast	5215	1735
 cast	5216	-1
+cast	5216	1753
+cast	5216	1754
 cast	5217	-1
+cast	5217	1773
+cast	5217	1774
 cast	5218	-1
+cast	5218	1761
+cast	5218	1762
 cast	5220	-1
+cast	5220	1742
+cast	5220	1743
 cast	5221	-1
+cast	5221	1890
+cast	5221	1891
 cast	5222	-1
+cast	5222	1796
+cast	5222	1797
 cast	5225	-1
+cast	5225	1856
+cast	5225	1857
 cast	5227	-1
+cast	5227	1778
+cast	5227	1779
 cast	5229	-1
+cast	5229	1805
+cast	5229	1806
 cast	5230	-1
+cast	5230	1769
+cast	5230	1770
 cast	5232	-1
+cast	5232	1802
+cast	5232	1803
 cast	5233	-1
+cast	5233	1747
+cast	5233	1748
 cast	5234	-1
+cast	5234	1734
+cast	5234	1735
 cast	5235	-1
+cast	5235	1757
+cast	5235	1758
 cast	5237	-1
+cast	5237	1782
+cast	5237	1783
 cast	5238	1986
 cast	5239	1998
 cast	5241	-1
 cast	5242	1963
 cast	5244	-1
 cast	5246	-1
+cast	5246	1976
 cast	5247	-1
+cast	5247	1979
 cast	5254	-1
+cast	5254	1983
 cast	5268	12
 cast	5269	-1
+cast	5269	1809
 cast	5271	-1
+cast	5271	1812
 cast	5272	-1
+cast	5272	1814
 cast	5273	-1
+cast	5273	1823
+cast	5273	1822
 cast	5275	-1
+cast	5275	1816
 cast	5278	-1
 cast	5279	1959
+cast	5279	1958
 cast	5280	-1
+cast	5280	1925
+cast	5280	1926
 cast	5281	-1
+cast	5281	1861
 cast	5282	-1
+cast	5282	1888
+cast	5282	1889
 cast	5284	1932
 cast	5294	-1
 cast	5302	1938
+cast	5302	1935
 cast	5303	1918
+cast	5303	1916
 cast	5304	1902
+cast	5304	1901
 cast	5305	1910
+cast	5305	1908
 cast	5313	-1
 cast	5315	-1
 cast	5316	-1
+cast	5316	2014
+cast	5316	2015
 cast	5318	-1
+cast	5318	2127
+cast	5318	2128
 cast	5319	-1
 cast	5321	-1
 cast	5329	-1
+cast	5329	1969
 cast	5331	1872
+cast	5331	1873
 cast	5332	-1
+cast	5332	1880
+cast	5332	1881
 cast	5333	1876
+cast	5333	1877
 cast	5335	1923
+cast	5335	1921
 cast	5338	-1
 cast	5339	-1
 cast	5340	-1
@@ -4169,8 +4260,13 @@ cast	5347	-1
 cast	5348	-1
 cast	5357	-1
 cast	5361	-1
+cast	5361	2123
 cast	5367	-1
+cast	5367	2004
+cast	5367	2005
 cast	5368	-1
+cast	5368	1993
+cast	5368	1994
 cast	5369	-1
 cast	5370	-1
 cast	5371	-1
@@ -4178,9 +4274,13 @@ cast	5372	-1
 cast	5373	-1
 cast	5375	-1
 cast	5376	-1
+cast	5376	2021
+cast	5376	2022
 cast	5377	-1
 cast	5378	-1
 cast	5379	-1
+cast	5379	2010
+cast	5379	2011
 cast	5380	-1
 cast	5381	58
 cast	5382	-1
@@ -4237,6 +4337,8 @@ cast	5483	986
 cast	5484	986
 cast	5485	986
 cast	5487	986
+cast	8057	16
+cast	8057	2333
 struck	13	caster	15
 struck	2278	target	1660
 struck	340	caster	451
@@ -4426,6 +4528,9 @@ struck	2343	caster	1575
 struck	2343	target	1574
 struck	2329	target	1572
 wdelay	1572	100
+wdelay	1803	200
+wdelay	2091	880
+wdelay	2092	880
 struck	2344	caster	885
 struck	2344	caster	886
 struck	2413	caster	1584
@@ -4502,6 +4607,7 @@ struck	2327	target	548
 struck	2327	target	550
 struck	2327	caster	886
 struck	2327	caster	890
+struck	2330	caster	1323
 struck	2330	target	889
 struck	2332	caster	886
 struck	2332	caster	1310
@@ -4523,6 +4629,31 @@ struck	3006	target	990
 struck	2582	target	1202
 struck	2600	target	1233
 struck	2610	target	1242
+struck	732	caster	1396
+struck	732	caster	1397
+struck	732	target	1394
+struck	732	target	1395
+struck	2284	caster	1396
+struck	2284	caster	1397
+struck	2284	target	1394
+struck	2284	target	1395
+struck	2038	caster	1627
+struck	2038	caster	1628
+struck	2038	target	1631
+struck	2038	target	1632
+struck	2040	target	1258
+struck	2040	target	1259
+struck	2236	target	1650
+struck	2236	caster	1646
+struck	2279	target	1701
+struck	2279	target	1702
+struck	2280	caster	1363
+struck	2280	caster	1364
+struck	2308	caster	1374
+struck	2308	target	1369
+struck	2308	target	1370
+struck	2308	caster	1371
+struck	2308	caster	1372
 used	6	target	67
 used	7	caster	17
 used	8202	caster	17
@@ -4949,6 +5080,157 @@ used	3009	target	1000
 used	3009	target	1002
 used	3023	caster	991
 used	3019	caster	989
+used	784	caster	2382
+used	2029	caster	1392
+used	2029	caster	1393
+used	2234	caster	1549
+used	2285	caster	1585
+used	2285	caster	1586
+used	2286	caster	1730
+used	2286	caster	1731
+used	2478	caster	1675
+used	2478	caster	1676
+used	2492	caster	1639
+used	2492	caster	1640
+used	2515	target	1287
+used	2517	caster	1576
+used	2517	caster	1577
+used	2563	caster	1077
+used	2593	target	1239
+used	2601	target	1238
+used	2608	target	1243
+used	5019	target	1105
+used	5021	target	1103
+used	5032	target	1107
+used	5033	target	1109
+used	5035	target	1108
+used	5038	target	1102
+used	5040	caster	1116
+used	5041	target	1098
+used	5045	target	1127
+used	5047	target	1126
+used	5049	target	1123
+used	5050	target	1123
+used	5055	target	1124
+used	5064	target	1141
+used	5064	caster	1141
+used	5076	caster	1367
+used	5076	caster	1368
+used	5210	caster	1722
+used	5210	caster	1723
+used	5210	target	1724
+used	5210	target	1725
+used	5215	caster	1732
+used	5215	caster	1733
+used	5225	target	1854
+used	5225	target	1855
+used	5232	caster	1801
+used	5233	target	1745
+used	5233	target	1746
+used	5237	caster	1781
+used	5237	caster	1785
+used	5237	caster	1786
+used	5237	caster	1787
+used	5237	caster	1788
+used	5237	caster	1789
+used	5237	caster	1790
+used	5237	caster	1791
+used	5237	caster	1792
+used	5238	caster	1987
+used	5239	caster	1999
+used	5241	caster	1989
+used	5242	caster	1964
+used	5242	caster	1965
+used	5244	caster	1995
+used	5244	caster	1996
+used	5246	caster	1977
+used	5247	caster	1980
+used	5248	target	2083
+used	5248	target	2084
+used	5251	target	2112
+used	5251	target	2113
+used	5252	target	2085
+used	5252	target	2086
+used	5253	target	2097
+used	5253	target	2279
+used	5254	caster	1984
+used	5268	caster	1831
+used	5268	caster	1832
+used	5268	caster	1833
+used	5268	caster	1834
+used	5268	target	1835
+used	5269	target	1808
+used	5271	target	1811
+used	5272	target	1813
+used	5275	target	1815
+used	5277	target	1846
+used	5277	target	1847
+used	5278	target	1849
+used	5278	target	1850
+used	5280	caster	1924
+used	5281	target	1860
+used	5282	target	1887
+used	5284	target	1929
+used	5284	target	1931
+used	5290	caster	1933
+used	5295	caster	1940
+used	5295	caster	1941
+used	5296	target	1884
+used	5296	target	1885
+used	5298	caster	1840
+used	5302	caster	1934
+used	5303	caster	1915
+used	5305	caster	1906
+used	5306	caster	1736
+used	5314	caster	1966
+used	5316	caster	2018
+used	5317	caster	2110
+used	5324	target	1899
+used	5326	target	1905
+used	5338	target	2186
+used	5339	target	2161
+used	5339	target	2162
+used	5347	caster	2241
+used	5361	caster	2122
+used	5363	caster	2075
+used	5366	target	2025
+used	5367	target	2003
+used	5368	target	1992
+used	5384	caster	2252
+used	5385	caster	2250
+used	5386	caster	2239
+used	5388	caster	2257
+used	5389	caster	2139
+used	5389	caster	2140
+used	5390	caster	2148
+used	5390	caster	2149
+used	5391	caster	2151
+used	5391	caster	2152
+used	5392	caster	2142
+used	5392	caster	2143
+used	5393	caster	2145
+used	5393	caster	2146
+used	8045	caster	2340
+used	8053	target	2320
+used	8053	target	2321
+used	8057	target	2331
+used	8057	target	2332
+used	8058	caster	2334
+used	8443	target	2262
+used	8443	target	2263
+used	8444	target	2040
+used	8446	target	2260
+used	8446	target	2261
+used	8447	target	2024
+used	8449	target	2264
+used	8449	target	2265
+used	8450	target	2103
+used	8452	target	2266
+used	8452	target	2267
+used	8453	target	2108
+used	8455	target	2258
+used	8455	target	2259
+used	8456	target	2013
 ground	21	ground	30
 ground	69	ground	91
 ground	694	ground	91
@@ -4983,11 +5265,13 @@ ground	5006	ground	102
 ground	737	ground	1424
 ground	2321	ground	1424
 ground	769	ground	1255
+ground	769	ground	1254
 ground	770	ground	1399
 ground	774	ground	1062
 ground	2260	caster	791
 ground	2446	caster	886
-ground	2447	ground	1450
+ground	2447	ground	1282
+ground	2447	ground	1283
 ground	2449	ground	922
 ground	2449	caster	886
 ground	2450	caster	886
@@ -5000,6 +5284,9 @@ ground	5042	ground	1112
 ground	5219	ground	1760
 ground	5223	ground	1798
 ground	5319	ground	2087
+ground	5319	ground	2088
+ground	5319	ground	2091
+ground	5319	ground	2092
 ground	3009	ground	984
 ground	3009	ground	1000
 ground	3009	ground	1002
@@ -5557,6 +5844,43 @@ minid	1266	1432
 minid	1267	1433
 minid	1268	1434
 minid	1269	1435
+minid	1290	1456
+minid	1284	1452
+minid	1422	1499
+minid	1423	1500
+minid	1688	-
+minid	1563	-
+minid	1621	-
+minid	1822	-
+minid	1925	-
+minid	1888	-
+minid	1393	-
+minid	1287	1453
+minid	1831	-
+minid	1850	-
+minid	1258	1428
+minid	1259	1429
+minid	1363	1494
+minid	1364	1495
+minid	1373	1507
+minid	1374	1508
+minid	1375	1509
+minid	1376	1510
+minid	1369	1503
+minid	1370	1504
+minid	1371	1505
+minid	1372	1506
+minid	1323	1532
+minid	1282	1450
+minid	1283	1451
+facing	1646	1645	1648	1647
+facing	1701	1700	1699	1698
+facing	1374	1373	1376	1375
+swing	1394	150
+swing	1395	150
+swing	1374	100
+swing	1369	100
+swing	1370	100
 # Poison Smoke's cell sends up a violet puff now and then: one draw a tick, 1 or 2 of 100.
 unitr	225	1546	1
 unitr	225	1547	2
@@ -5606,6 +5930,10 @@ hitquake	8421	0	650
 hitwav	8422	_stonecurse	0	listener
 hitwav	8423	evil_cloud_hermit_attack	0	listener
 hitwav	8424	effect\wizard_earthspike	0	listener
+hitwav	2038	effect\AB_judex	0	listener
+hitwav	2040	effect\AB_adoramus	0	listener
+hitwav	2308	effect\LG_BANISHINGPOINT	0	listener
+hitwav	2330	effect\SR_TIGERCANNON	0	listener
 hitquake	8424	0	650
 skillwav	2350	effect\스윙댄스	0	listener
 skillwav	2351	effect\연인들을위한심포니	0	listener

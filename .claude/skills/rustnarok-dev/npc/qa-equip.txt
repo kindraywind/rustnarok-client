@@ -1,0 +1,12 @@
+// @qaequip <item id>: gives the character one of the item if it has none and equips it (for scenarios whose skill needs a weapon).
+-	script	qa_equip	-1,{
+OnInit:
+	bindatcmd "qaequip", strnpcinfo(3) + "::OnCmd";
+	end;
+OnCmd:
+	.@id = atoi(.@atcmd_parameters$[0]);
+	if (countitem(.@id) < 1)
+		getitem .@id, 1;
+	equip .@id;
+	end;
+}

@@ -2149,11 +2149,18 @@ fn refreshed_look(actor: &Actor, unit: &net::Unit, move_entry: bool) -> Option<L
 }
 
 /// A unit not drawn as a player taking another job (ZC_SPRITE_CHANGE type 0, ZC_NPCSPRITE_CHANGE, a move entry):
-/// whether its sprites need loading again.
+/// whether its sprites need loading again. Hidden goes with the job: a script NPC revealed by becoming a real job
+/// (ZC_NPCSPRITE_CHANGE from 111 to an NPC's sprite, as EP16's palace NPCs appear) is drawn and clickable from then on.
 fn take_job(actor: &mut Actor, job: u16) -> bool {
     let changed = actor.job != job;
     actor.job = job;
+    actor.hidden = hidden_job(job);
     changed
+}
+
+/// A job with no sprite: script triggers and warp portals.
+fn hidden_job(job: u16) -> bool {
+    HIDDEN_JOBS.contains(&job) || job == WARP_JOB
 }
 
 /// A unit taking another job at once (ZC_SPRITE_CHANGE type 0, ZC_NPCSPRITE_CHANGE): drawn as a player with it, or
@@ -2166,6 +2173,7 @@ fn change_job(actor: &mut Actor, job: u16, grf: &Grf, job_names: &HashMap<u16, S
             actor.look = Some(look);
         }
         actor.job = job;
+        actor.hidden = false;
     } else if take_job(actor, job) {
         actor.look = None;
         actor.sprites = job_sprites(grf, job_names, actor.kind, job);
@@ -2174,7 +2182,7 @@ fn change_job(actor: &mut Actor, job: u16, grf: &Grf, job_names: &HashMap<u16, S
 
 /// A unit's sprites for a job it isn't drawn as a player with: none for hidden jobs and warps.
 fn job_sprites(grf: &Grf, job_names: &HashMap<u16, String>, kind: u8, job: u16) -> Option<SpriteSet> {
-    if HIDDEN_JOBS.contains(&job) || job == WARP_JOB {
+    if hidden_job(job) {
         return None;
     }
     job_names.get(&job).and_then(|name| SpriteSet::single(grf, name, kind))
@@ -6449,6 +6457,11 @@ mod tests {
         (poring.kind, poring.job) = (MONSTER, 1002);
         assert!(take_job(&mut poring, 1031) && poring.job == 1031);
         assert!(!take_job(&mut poring, 1031), "the same job: nothing to load");
+        // A hidden script NPC given a real job is shown (and clickable); one turned back into a trigger is hidden again.
+        let mut skia = Actor::new("Skia Nerius".into(), None, [25, 35], 0, 150);
+        (skia.kind, skia.job, skia.hidden) = (NPC, HIDDEN_NPC_JOB, true);
+        assert!(take_job(&mut skia, 10116) && !skia.hidden);
+        assert!(take_job(&mut skia, HIDDEN_NPC_JOB) && skia.hidden);
         // A move entry with new headgear changes a known player's look; a stand entry does too, for a player only.
         let unit = net::Unit { id: 150_014, kind: PLAYER, job: 7, sex: 1, head_top: 5, ..net::Unit::default() };
         let mut player = Actor::new("Someone".into(), None, [10, 10], 0, 150);

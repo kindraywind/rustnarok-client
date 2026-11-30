@@ -1,0 +1,482 @@
+{
+  "about": "What a skill's use starts through the STR world effects, beside what it showed before: a Summoner's Grooming, Hiss and Fresh Shrimp, a Cardinal's Mediale Votum and Benedictum and an Arch Mage's Crystal Impact, each used on the character itself with @useskill and checked in the state's world_strs 250 ms after the use packet (the Summoner's 800 ms). Ends a Novice without skills.",
+  "account": "",
+  "slot": 0,
+  "steps": [
+    {
+      "say": "@warp prt_fild08 170 360"
+    },
+    {
+      "settle": 1500
+    },
+    {
+      "say": "@killmonster2"
+    },
+    {
+      "wait": 500
+    },
+    {
+      "say": "@set BaseLevel 98"
+    },
+    {
+      "wait": 500
+    },
+    {
+      "say": "@job 4218"
+    },
+    {
+      "wait": 600
+    },
+    {
+      "say": "@allskill"
+    },
+    {
+      "wait": 500
+    },
+    {
+      "say": "@heal"
+    },
+    {
+      "wait": 400
+    },
+    {
+      "move": [
+        1000,
+        740
+      ]
+    },
+    {
+      "say": "@useskill 5049 5 {first}"
+    },
+    {
+      "wait_for": {
+        "event": "SkillUsed",
+        "pause": true,
+        "ms": 15000
+      }
+    },
+    {
+      "move": [
+        1000,
+        740
+      ]
+    },
+    {
+      "cmd": {
+        "cmd": "clock",
+        "action": "step",
+        "ms": 800
+      }
+    },
+    {
+      "expect": {
+        "state_at_least": {
+          "world_strs.1123": 1
+        }
+      }
+    },
+    {
+      "shot": "use-grooming",
+      "crop": [
+        212,
+        60,
+        600,
+        560
+      ],
+      "threshold": 30
+    },
+    {
+      "cmd": {
+        "cmd": "clock",
+        "action": "resume"
+      }
+    },
+    {
+      "wait": 5000
+    },
+    {
+      "say": "@job 4218"
+    },
+    {
+      "wait": 600
+    },
+    {
+      "say": "@allskill"
+    },
+    {
+      "wait": 500
+    },
+    {
+      "say": "@heal"
+    },
+    {
+      "wait": 400
+    },
+    {
+      "move": [
+        1000,
+        740
+      ]
+    },
+    {
+      "say": "@useskill 5047 5 {first}"
+    },
+    {
+      "wait_for": {
+        "event": "SkillUsed",
+        "pause": true,
+        "ms": 15000
+      }
+    },
+    {
+      "move": [
+        1000,
+        740
+      ]
+    },
+    {
+      "cmd": {
+        "cmd": "clock",
+        "action": "step",
+        "ms": 800
+      }
+    },
+    {
+      "expect": {
+        "state_at_least": {
+          "world_strs.1126": 1
+        }
+      }
+    },
+    {
+      "shot": "use-hiss",
+      "crop": [
+        212,
+        60,
+        600,
+        560
+      ],
+      "threshold": 30
+    },
+    {
+      "cmd": {
+        "cmd": "clock",
+        "action": "resume"
+      }
+    },
+    {
+      "wait": 5000
+    },
+    {
+      "say": "@job 4218"
+    },
+    {
+      "wait": 600
+    },
+    {
+      "say": "@allskill"
+    },
+    {
+      "wait": 500
+    },
+    {
+      "say": "@heal"
+    },
+    {
+      "wait": 400
+    },
+    {
+      "move": [
+        1000,
+        740
+      ]
+    },
+    {
+      "say": "@useskill 5041 5 {first}"
+    },
+    {
+      "wait_for": {
+        "event": "SkillUsed",
+        "pause": true,
+        "ms": 15000
+      }
+    },
+    {
+      "move": [
+        1000,
+        740
+      ]
+    },
+    {
+      "cmd": {
+        "cmd": "clock",
+        "action": "step",
+        "ms": 800
+      }
+    },
+    {
+      "expect": {
+        "state_at_least": {
+          "world_strs.1098": 1
+        }
+      }
+    },
+    {
+      "shot": "use-fresh-shrimp",
+      "crop": [
+        212,
+        60,
+        600,
+        560
+      ],
+      "threshold": 30
+    },
+    {
+      "cmd": {
+        "cmd": "clock",
+        "action": "resume"
+      }
+    },
+    {
+      "wait": 5000
+    },
+    {
+      "say": "@job 4256"
+    },
+    {
+      "wait": 600
+    },
+    {
+      "say": "@allskill"
+    },
+    {
+      "wait": 500
+    },
+    {
+      "say": "@heal"
+    },
+    {
+      "wait": 400
+    },
+    {
+      "move": [
+        1000,
+        740
+      ]
+    },
+    {
+      "say": "@useskill 5269 5 {first}"
+    },
+    {
+      "wait_for": {
+        "event": "SkillUsed",
+        "pause": true,
+        "ms": 15000
+      }
+    },
+    {
+      "move": [
+        1000,
+        740
+      ]
+    },
+    {
+      "cmd": {
+        "cmd": "clock",
+        "action": "step",
+        "ms": 250
+      }
+    },
+    {
+      "expect": {
+        "state_at_least": {
+          "world_strs.1808": 1
+        }
+      }
+    },
+    {
+      "shot": "use-mediale-votum",
+      "crop": [
+        212,
+        60,
+        600,
+        560
+      ],
+      "threshold": 30
+    },
+    {
+      "cmd": {
+        "cmd": "clock",
+        "action": "resume"
+      }
+    },
+    {
+      "wait": 5000
+    },
+    {
+      "say": "@job 4256"
+    },
+    {
+      "wait": 600
+    },
+    {
+      "say": "@allskill"
+    },
+    {
+      "wait": 500
+    },
+    {
+      "say": "@heal"
+    },
+    {
+      "wait": 400
+    },
+    {
+      "move": [
+        1000,
+        740
+      ]
+    },
+    {
+      "say": "@useskill 5282 5 {first}"
+    },
+    {
+      "wait_for": {
+        "event": "SkillUsed",
+        "pause": true,
+        "ms": 15000
+      }
+    },
+    {
+      "move": [
+        1000,
+        740
+      ]
+    },
+    {
+      "cmd": {
+        "cmd": "clock",
+        "action": "step",
+        "ms": 250
+      }
+    },
+    {
+      "expect": {
+        "state_at_least": {
+          "world_strs.1887": 1
+        }
+      }
+    },
+    {
+      "shot": "use-benedictum",
+      "crop": [
+        212,
+        60,
+        600,
+        560
+      ],
+      "threshold": 30
+    },
+    {
+      "cmd": {
+        "cmd": "clock",
+        "action": "resume"
+      }
+    },
+    {
+      "wait": 5000
+    },
+    {
+      "say": "@job 4255"
+    },
+    {
+      "wait": 600
+    },
+    {
+      "say": "@allskill"
+    },
+    {
+      "wait": 500
+    },
+    {
+      "say": "@heal"
+    },
+    {
+      "wait": 400
+    },
+    {
+      "move": [
+        1000,
+        740
+      ]
+    },
+    {
+      "say": "@useskill 5225 5 {first}"
+    },
+    {
+      "wait_for": {
+        "event": "SkillUsed",
+        "pause": true,
+        "ms": 15000
+      }
+    },
+    {
+      "move": [
+        1000,
+        740
+      ]
+    },
+    {
+      "cmd": {
+        "cmd": "clock",
+        "action": "step",
+        "ms": 250
+      }
+    },
+    {
+      "expect": {
+        "state_at_least": {
+          "world_strs.1854": 1,
+          "world_strs.1855": 1
+        }
+      }
+    },
+    {
+      "shot": "use-crystal-impact",
+      "crop": [
+        212,
+        60,
+        600,
+        560
+      ],
+      "threshold": 30
+    },
+    {
+      "cmd": {
+        "cmd": "clock",
+        "action": "resume"
+      }
+    },
+    {
+      "wait": 5000
+    },
+    {
+      "say": "@skreset"
+    },
+    {
+      "wait": 300
+    },
+    {
+      "say": "@set BaseLevel 1"
+    },
+    {
+      "wait": 300
+    },
+    {
+      "say": "@job 0"
+    },
+    {
+      "wait": 500
+    }
+  ]
+}

@@ -906,7 +906,7 @@ impl App {
                 PET => job_names.get(&unit.job).and_then(|name| pet_sprites(grf, name, pets.tables.accessory_acts.get(&unit.head_bottom))),
                 MERCENARY if (6017..=6046).contains(&unit.job) => job_names.get(&unit.job).and_then(|name| SpriteSet::mercenary(grf, unit.job, name)),
                 // Hidden NPCs (script triggers) have no sprite in the client either; a warp portal is only its rings.
-                _ if HIDDEN_JOBS.contains(&unit.job) || unit.job == WARP_JOB => None,
+                _ if hidden_job(unit.job) => None,
                 _ => job_names.get(&unit.job).and_then(|name| SpriteSet::single(grf, name, unit.kind)),
             };
             let mut actor = Actor::new(unit.name.clone(), sprites, unit.position.map(i32::from), unit.direction, unit.speed);
@@ -915,7 +915,7 @@ impl App {
             actor.job = unit.job;
             actor.level = unit.level;
             actor.look = drawn_as_player(unit.kind, unit.job).then(|| unit_look(unit));
-            actor.hidden = HIDDEN_JOBS.contains(&unit.job) || unit.job == WARP_JOB;
+            actor.hidden = hidden_job(unit.job);
             actor.cloaked = unit.option & actor::UNSEEN_OPTIONS != 0;
             actor.hide_option = unit.option;
             actor.pick_size = unit.size;
@@ -3580,7 +3580,9 @@ impl App {
                 {
                     for extra in table.cast_extras(skill) {
                         // An STR world effect lasts the cast (Tetra Vortex's ball and ring).
-                        if table.world(table.min_id(extra, game.effects.min)).is_some() {
+                        if effects::CAST_AT_CELL.contains(&extra) {
+                            game.cast_world_at(gpu, grf, table, extra, cell, cast_ms);
+                        } else if table.world(table.min_id(extra, game.effects.min)).is_some() {
                             game.cast_world(gpu, grf, table, extra, source, cast_ms);
                         } else {
                             game.play_effect(gpu, grf, table, extra, source);
@@ -3793,10 +3795,14 @@ impl App {
                     if skill == effects::MOONLIGHT_SKILL {
                         game.play_effect_hits(gpu, grf, table, effects::moonlight_effect(act.hits), act.target, Instant::now(), act.hits);
                     }
-                    if let Some(struck) = table.struck(skill) {
+                    // Axe Tornado starts nothing while its whirl still turns on the caster.
+                    let turning = skill == effects::AXE_TORNADO_SKILL && game.axe_tornado_turning(table, act.source);
+                    if let Some(struck) = table.struck(skill).filter(|_| !turning) {
                         // Told the hit count, as the game tells them: a bolt drops an arrow a hit.
-                        for &(who, effect) in struck {
-                            let effect = effects::rampage_effect(skill, effect, game.effects.min);
+                        for &(who, row) in struck {
+                            let effect = effects::rampage_effect(skill, row, game.effects.min);
+                            // One of four by the way the caster faces on the screen (Aimed Bolt's arrow, Power Swing's arc).
+                            let effect = game.facing_phi(act.source).map_or(effect, |phi| table.faced(effect, phi));
                             // What flies or runs from the caster to the target (Soul Strike's ghosts, Frost Diver's ice…).
                             if effects::AIMED.contains(&effect) {
                                 // Duple Light's sphere always has 3 hits; the other counts follow the game's rule.
@@ -3805,8 +3811,16 @@ impl App {
                                 continue;
                             }
                             let unit = if who == effects::Who::Caster { act.source } else { act.target };
+                            // What waits for the caster's swing (Fatal Menace's burst, Banishing Point's thrust).
+                            if let Some(base) = table.swing(row) {
+                                game.struck_after_swing(gpu, grf, table, effect, act.source, unit, base);
+                                continue;
+                            }
                             game.play_effect_hits(gpu, grf, table, effect, unit, Instant::now(), act.hits);
                         }
+                    }
+                    if skill == effects::JUDEX_SKILL {
+                        game.judex_lights(gpu, grf, table, act.target);
                     }
                     // Hell Inferno's four side pillars stand round the target.
                     if skill == effects::HELL_INFERNO_SKILL {

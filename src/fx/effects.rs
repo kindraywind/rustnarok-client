@@ -132,6 +132,10 @@ pub struct Table {
     statuses: HashMap<u16, Vec<u32>>,
     /// The effect started instead under /mineffect.
     min_ids: HashMap<u32, u32>,
+    /// The four ids an effect is one of, by the screen quadrant its caster faces (`facing`).
+    facing: HashMap<u32, [u32; 4]>,
+    /// The STR world effects a damage packet starts after its caster's swing, with the ms on top of it (`swing`).
+    swings: HashMap<u32, i32>,
     /// The effects that start nothing under /mineffect (`minid` with a -).
     min_none: HashSet<u32>,
     /// The STR world effects (world_str.txt), but for the ids a `str` row here plays.
@@ -181,6 +185,8 @@ impl Table {
             units_once: std::collections::HashSet::new(),
             unit_worlds: HashMap::new(),
             unit_rolls: HashMap::new(),
+            facing: HashMap::new(),
+            swings: HashMap::new(),
             areas: HashMap::new(),
             keeps: HashMap::new(),
             everys: HashMap::new(),
@@ -255,6 +261,16 @@ impl Table {
                 ["unitw", ..] => {
                     if let (Some(kind), Some(id)) = (number(1), number(2)) {
                         table.unit_worlds.insert(kind, id);
+                    }
+                }
+                ["facing", ..] => {
+                    if let (Some(first), Some(second), Some(third), Some(rest)) = (number(1), number(2), number(3), number(4)) {
+                        table.facing.insert(first, [first, second, third, rest]);
+                    }
+                }
+                ["swing", ..] => {
+                    if let (Some(id), Some(ms)) = (number(1), number(2)) {
+                        table.swings.insert(id, ms as i32);
                     }
                 }
                 ["wdelay", ..] => {
@@ -439,6 +455,17 @@ impl Table {
     }
 
     /// Whether starting `id` starts nothing under /mineffect (`min`).
+    /// What a skill's effect `id` is for a caster showing the screen direction `phi`: itself, or one of its four (Aimed
+    /// Bolt's arrow, Power Swing's arc, Banishing Point's thrust).
+    pub fn faced(&self, id: u32, phi: i32) -> u32 {
+        self.facing.get(&id).map_or(id, |ids| ids[quadrant(phi)])
+    }
+
+    /// The ms a damage packet's effect `id` waits on top of its caster's swing, when it waits for it.
+    pub fn swing(&self, id: u32) -> Option<i32> {
+        self.swings.get(&id).copied()
+    }
+
     pub fn off_in_min(&self, id: u32, min: bool) -> bool {
         min && self.min_none.contains(&id)
     }
@@ -828,7 +855,22 @@ pub fn breath_launches(table: &Table, min: bool, skill: u16, phi: Option<i32>, r
 
 /// The blade's start delay in ms: the caster's swing, from the frame delay of the action it is in.
 pub fn cannon_delay_ms(frame_delay: f32) -> i32 {
-    (frame_delay * 100.0 + 100.0) as i32
+    swing_delay_ms(frame_delay, 100)
+}
+
+/// A start delay in ms after a caster's swing: the frame delay of the action it is in × 100, and `base` ms.
+pub fn swing_delay_ms(frame_delay: f32, base: i32) -> i32 {
+    (frame_delay * 100.0 + base as f32) as i32
+}
+
+/// The screen quadrant of a direction φ: 0 for 1 … 89, 1 for 90 … 179, 2 for 180 … 269, 3 for the rest (0 and 270 on).
+pub fn quadrant(phi: i32) -> usize {
+    match phi {
+        1..=89 => 0,
+        90..=179 => 1,
+        180..=269 => 2,
+        _ => 3,
+    }
 }
 
 /// What a Cannon Spear packet starts, with each one's start delay in ms: nothing while the caster's vortex still plays,
@@ -2853,14 +2895,32 @@ pub const MOONLIGHT_SKILL: u16 = 8009;
 pub const HELL_INFERNO_SKILL: u16 = 2212;
 /// Hell Inferno's side pillar and its ground mark.
 const HELL_INFERNO_SIDES: [u32; 2] = [1553, 1554];
-/// Chain Lightning's cast ball: it plays to its own end, not cut with the cast.
-const CHAIN_LIGHTNING_CAST: u32 = 1635;
+/// Chain Lightning's cast ball and Climax's cast flash: they play to their own end, not cut with the cast.
+const UNCUT_CASTS: [u32; 2] = [1635, 1802];
+/// Judex (AB_JUDEX): its damage scatters twelve lights and their ground marks round the target.
+pub const JUDEX_SKILL: u16 = 2038;
+const JUDEX_LIGHTS: [u32; 2] = [1633, 1634];
+/// Axe Tornado (NC_AXETORNADO): a damage packet starts nothing while the whirl still turns on its caster.
+pub const AXE_TORNADO_SKILL: u16 = 2280;
+const AXE_TORNADO: u32 = 1363;
+/// Psychic Wave's and Diamond Dust's cast marks: at the cell the cast aims at, owned by no unit.
+pub const CAST_AT_CELL: [u32; 2] = [1290, 1284];
 
 /// Where Hell Inferno's four side pillars stand round a target at `at`: 15 units out on the diagonals.
 pub fn hell_inferno_sides(at: Vector) -> [Vector; 4] {
     [45.0_f32, 135.0, 225.0, 315.0].map(|degrees| {
         let (sin, cos) = degrees.to_radians().sin_cos();
         [at[0] + 15.0 * cos, at[1], at[2] - 15.0 * sin]
+    })
+}
+
+/// Where Judex's twelve lights fall round a target standing at `at`, and how many ms each waits: `roll(n)` draws 0 … n − 1,
+/// three times a light: how far (2 at least), which way in tens of degrees, and the wait in steps of 50 ms.
+pub fn judex_lights(at: Vector, mut roll: impl FnMut(u32) -> u32) -> [(Vector, i32); 12] {
+    std::array::from_fn(|_| {
+        let far = roll(15).max(2) as f32;
+        let (sin, cos) = ((10 * roll(36)) as f32).to_radians().sin_cos();
+        ([at[0] + far * cos, at[1], at[2] - far * sin], 50 * roll(10) as i32)
     })
 }
 
@@ -3584,14 +3644,15 @@ impl Effects {
         }
     }
 
-    /// A cast start by `unit` (None = the player) standing at `at`: the STR world effect `effect` for the cast's `cast_ms`.
-    pub fn cast_world(&mut self, gpu: &Gpu, grf: &Grf, table: &Table, effect: u32, unit: Option<u32>, at: Vector, cast_ms: u32) {
+    /// A cast start by `owner` (Some(None) = the player; None = no unit, at the cell) at `at`: the STR world effect `effect` for
+    /// the cast's `cast_ms`.
+    pub fn cast_world(&mut self, gpu: &Gpu, grf: &Grf, table: &Table, effect: u32, owner: Option<Option<u32>>, at: Vector, cast_ms: u32) {
         let id = table.min_id(effect, self.min);
         if table.off_in_min(effect, self.min) {
             return;
         }
-        if let Some(copy) = self.launch_world(gpu, grf, table, id, Some(unit), at, false, 0).and_then(|serial| self.worlds.get_mut(serial))
-            && effect != CHAIN_LIGHTNING_CAST
+        if let Some(copy) = self.launch_world(gpu, grf, table, id, owner, at, false, 0).and_then(|serial| self.worlds.get_mut(serial))
+            && !UNCUT_CASTS.contains(&effect)
         {
             copy.cut_with_cast(cast_ms);
         }
@@ -3611,6 +3672,32 @@ impl Effects {
         for point in tetra_sub_points(at, || pick(0, 34)) {
             self.launch_world(gpu, grf, table, id, None, point, false, 0);
         }
+    }
+
+    /// Starts the STR world effect `id` (its /mineffect one when that is on) for `owner` (None = at the point) at `at`, `wait`
+    /// ms from now.
+    pub fn launch_world_after(&mut self, gpu: &Gpu, grf: &Grf, table: &Table, id: u32, owner: Option<Option<u32>>, at: Vector, wait: i32) {
+        if table.off_in_min(id, self.min) {
+            return;
+        }
+        let id = table.min_id(id, self.min);
+        if let Some(copy) = self.launch_world(gpu, grf, table, id, owner, at, false, 0).and_then(|serial| self.worlds.get_mut(serial)) {
+            copy.timeline.delay = wait;
+        }
+    }
+
+    /// Judex's lights and their ground marks round a target standing at `at`, owned by no unit.
+    pub fn judex_lights(&mut self, gpu: &Gpu, grf: &Grf, table: &Table, at: Vector) {
+        for (point, wait) in judex_lights(at, |n| pick(0, n - 1)) {
+            for id in JUDEX_LIGHTS {
+                self.launch_world_after(gpu, grf, table, id, None, point, wait);
+            }
+        }
+    }
+
+    /// Whether Axe Tornado's whirl still turns on `unit` (None = the player).
+    pub fn axe_tornado_turning(&self, table: &Table, unit: Option<u32>) -> bool {
+        self.worlds.playing(Some(unit), table.min_id(AXE_TORNADO, self.min))
     }
 
     /// `unit`'s (None = the player) cast was cancelled: Competentia's sparkles, Nipelheim Requiem's cast STR and its funnel go.
@@ -8078,6 +8165,116 @@ mod tests {
     }
 
     #[test]
+    fn casts_start_their_world_effects_for_the_other_jobs() {
+        let table = Table::load();
+        // A cast pair on the caster: an Arch Mage's, an Arch Bishop's, a Genetic's and a homunculus's (in Bash's burst).
+        for (skill, ids) in [(5214, vec![1738, 1739]), (5237, vec![1782, 1783]), (2038, vec![1629, 1630]), (2477, vec![1422, 1423]), (8057, vec![2333])] {
+            assert_eq!(table.cast_extras(skill), ids, "{skill}");
+        }
+        assert_eq!(table.cast_aura(8057, 12), Some(16));
+        // Under /mineffect: Cart Cannon's pair has its own files, and the second of a few pairs is left out.
+        assert_eq!([1422, 1423, 1290, 1284].map(|id| table.min_id(id, true)), [1499, 1500, 1456, 1452]);
+        assert!([1688, 1563, 1621, 1822, 1925, 1888].iter().all(|&id| table.off_in_min(id, true) && !table.off_in_min(id, false)));
+        // Psychic Wave's and Diamond Dust's marks are their casts' own rows; Climax's loop starts 200 ms in.
+        assert!(CAST_AT_CELL.iter().all(|id| table.cast_extras(2449).contains(id) || table.cast_extras(2447).contains(id)));
+        assert_eq!((table.cast_extras(5232), table.world(1803).unwrap().delay, UNCUT_CASTS), (vec![1802, 1803], 200, [1635, 1802]));
+        // Every extra from 1200 on (the older ones are made in code) is an STR world effect, under /mineffect too.
+        for (&skill, ids) in &table.casts {
+            for id in ids.iter().skip(1).map(|&id| id as u32).filter(|&id| id >= 1200) {
+                assert!(table.world(id).is_some() && table.world(table.min_id(id, true)).is_some(), "{skill}: {id}");
+            }
+        }
+    }
+
+    #[test]
+    fn uses_start_their_world_effects_for_the_other_jobs() {
+        let table = Table::load();
+        // On the target: a Summoner's Grooming (and Purring), Bite and Hiss, a Cardinal's Mediale Votum.
+        for (skill, id) in [(5049, 1123), (5050, 1123), (5019, 1105), (5047, 1126), (5269, 1808)] {
+            assert_eq!(table.used(skill), Some(&[(Who::Target, id)][..]), "{skill}");
+        }
+        // On the caster and on the target: Dragonic Aura's two pairs; Frozen Slash's flash and its eight shards on the caster.
+        assert_eq!(table.used(5210), Some(&[(Who::Caster, 1722), (Who::Caster, 1723), (Who::Target, 1724), (Who::Target, 1725)][..]));
+        assert_eq!(table.used(5237).unwrap().len(), 9);
+        // A skill that showed something keeps it: Mother Net's own row comes first.
+        assert_eq!(table.used(5304).unwrap()[0], (Who::Caster, MOTHER_NET));
+        // Under /mineffect: Sacrament has its own file; the second of Counter Slash's pair, Reparatio's first and Competentia's
+        // second are left out.
+        assert_eq!(table.min_id(1287, true), 1453);
+        assert!([1393, 1831, 1850].iter().all(|&id| table.off_in_min(id, true)));
+        // Cold Force's ground ring: its folder and file have a space in their names.
+        assert_eq!(table.used(8446), Some(&[(Who::Target, 2260), (Who::Target, 2261)][..]));
+        assert_eq!(table.world(2261).unwrap().file, world_str::Source::Named("diluvio/diluvio_cold_force _bottom/diluvio_cold_force _bottom".into()));
+        // Wind Cutter's blade is one of two by the way its caster faces: not a plain row.
+        assert_eq!(table.used(2005), None);
+        // Each is an STR world effect, under /mineffect too.
+        let ids = [1123, 1105, 1126, 1808, 1722, 1723, 1724, 1725, 1781, 1785, 1792, 1287, 2139, 2340];
+        assert!(ids.iter().all(|&id| table.world(id).is_some() && table.world(table.min_id(id, true)).is_some()));
+    }
+
+    #[test]
+    fn damage_and_ground_packets_start_their_world_effects() {
+        let table = Table::load();
+        let rows = |skill: u16| table.struck(skill).unwrap().to_vec();
+        let (caster, target) = (|id: u32| (Who::Caster, id), |id: u32| (Who::Target, id));
+        // Fatal Menace (and its monster skill), Judex, Adoramus, Axe Tornado; Tiger Cannon's whirl before its old burst.
+        assert_eq!(rows(2284), [caster(1396), caster(1397), target(1394), target(1395)]);
+        assert_eq!(rows(732), rows(2284));
+        assert_eq!(rows(2038), [caster(1627), caster(1628), target(1631), target(1632)]);
+        assert_eq!((rows(2040), rows(2280)), (vec![target(1258), target(1259)], vec![caster(1363), caster(1364)]));
+        assert_eq!(rows(2330), [caster(1323), target(TIGER_CANNON_FX)]);
+        assert_eq!(
+            [1258, 1259, 1363, 1364, 1323, 1369, 1372, 1374, 1376].map(|id| table.min_id(id, true)),
+            [1428, 1429, 1494, 1495, 1532, 1503, 1506, 1508, 1510]
+        );
+        // By the screen direction the caster faces: Aimed Bolt's arrow on the caster, Power Swing's arc on the target, Banishing
+        // Point's thrust on the caster; the edges of the four quadrants.
+        assert_eq!((rows(2236), rows(2279)), (vec![target(1650), caster(1646)], vec![target(1701), target(1702)]));
+        assert_eq!(rows(2308), [caster(1374), target(1369), target(1370), caster(1371), caster(1372)]);
+        let phis = [0, 1, 89, 90, 179, 180, 269, 270, 359];
+        assert_eq!(phis.map(quadrant), [3, 0, 0, 1, 1, 2, 2, 3, 3]);
+        assert_eq!(phis.map(|phi| table.faced(1646, phi)), [1647, 1646, 1646, 1645, 1645, 1648, 1648, 1647, 1647]);
+        assert_eq!([45, 135, 225, 315].map(|phi| table.faced(1701, phi)), [1701, 1700, 1699, 1698]);
+        assert_eq!([45, 135, 225, 315].map(|phi| table.faced(1374, phi)), [1374, 1373, 1376, 1375]);
+        assert_eq!(table.faced(1650, 45), 1650);
+        // The files say which way each points: facing 1 … 89 is the 5 o'clock arrow and thrust, and the 11 o'clock arc on the target.
+        let file = |id: u32| match &table.world(id).unwrap().file {
+            world_str::Source::Named(name) => name.clone(),
+            _ => String::new(),
+        };
+        assert!(
+            file(table.faced(1646, 45)).ends_with("_05clock")
+                && file(table.faced(1374, 45)).ends_with("_05")
+                && file(table.faced(1701, 45)).ends_with("_11_clock")
+        );
+        assert!(
+            file(table.faced(1646, 135)).ends_with("_01clock")
+                && file(table.faced(1374, 225)).ends_with("_11")
+                && file(table.faced(1701, 315)).ends_with("_01_clock")
+        );
+        // After the caster's swing: Fatal Menace's burst 150 ms on, Banishing Point's thrust and hit 100 ms on (as Cannon Spear's).
+        assert_eq!([1394, 1395, 1374, 1369, 1370, 1396, 1371].map(|id| table.swing(id)), [Some(150), Some(150), Some(100), Some(100), Some(100), None, None]);
+        assert_eq!((swing_delay_ms(4.0, 150), swing_delay_ms(4.0, 100), cannon_delay_ms(4.0)), (550, 500, 500));
+        // Judex's lights: 12 round the target, 2 … 14 away, each after 0 … 450 ms; here every draw is its largest, then 0.
+        let lights = judex_lights([100.0, -3.0, 200.0], |n| n - 1);
+        assert!(lights.iter().all(|(point, wait)| *wait == 450 && point[1] == -3.0 && ((point[0] - 100.0).hypot(point[2] - 200.0) - 14.0).abs() < 1e-3));
+        assert_eq!(judex_lights([100.0, -3.0, 200.0], |_| 0), [([102.0, -3.0, 200.0], 0); 12]);
+        // The older looks are gone with them: Judex shows no hit effect of its own, Diamond Dust nothing on a unit it hits.
+        assert!(table.hit(2038).is_none() && table.skill(2038, "hitEffectId").is_empty() && table.skill(2447, "effectId").is_empty());
+        // Their sounds come with the damage.
+        let heard = |skill: u16| table.hit_sounds[&skill][0].file.clone();
+        assert_eq!([2038, 2040, 2308, 2330].map(heard), ["effect\\AB_judex", "effect\\AB_adoramus", "effect\\LG_BANISHINGPOINT", "effect\\SR_TIGERCANNON"]);
+        // On the ground: Diamond Dust's cloud and its mark (their lighter files under /mineffect), Rain of Meteor's pair, and
+        // Abyss Strike's four, the last two 880 ms on.
+        let at_cell = |ids: &[u32]| ids.iter().map(|&id| (Who::Ground, id)).collect::<Vec<_>>();
+        assert_eq!(table.ground(2447), Some(&at_cell(&[1282, 1283])[..]));
+        assert_eq!([table.min_id(1282, true), table.min_id(1283, true)], [1450, 1451]);
+        assert_eq!(table.ground(769), Some(&at_cell(&[1255, 1254])[..]));
+        assert_eq!(table.ground(5319), Some(&at_cell(&[2087, 2088, 2091, 2092])[..]));
+        assert_eq!([2087, 2088, 2091, 2092].map(|id| table.world(id).unwrap().delay), [0, 0, 880, 880]);
+    }
+
+    #[test]
     fn warlock_skills_start_their_world_effects() {
         let table = Table::load();
         // Casts: Soul Expansion, Hell Inferno and Chain Lightning glow in no aura and still start theirs.
@@ -8143,8 +8340,8 @@ mod tests {
         assert_eq!([5401, 5507, 6001, 6006, 6525, 6606].map(|skill| table.cast_aura(skill, 12)), [None; 6]);
         assert_eq!([5400, 6007, 6607].map(|skill| table.cast_aura(skill, 12)).len(), 3);
         // The table's rows, as the issue lists them: 766 skills and 5 None rows, and the four ninja casts' dark ribbons.
-        assert_eq!(table.casts.len(), 780);
-        assert!(include_str!("effects.txt").lines().filter(|line| line.starts_with("cast\t")).count() == 795);
+        assert_eq!(table.casts.len(), 781);
+        assert!(include_str!("effects.txt").lines().filter(|line| line.starts_with("cast\t")).count() == 897);
     }
 
     #[test]
