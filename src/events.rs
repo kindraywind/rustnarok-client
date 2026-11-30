@@ -3580,7 +3580,9 @@ impl App {
                 {
                     for extra in table.cast_extras(skill) {
                         // An STR world effect lasts the cast (Tetra Vortex's ball and ring).
-                        if table.world(table.min_id(extra, game.effects.min)).is_some() {
+                        if effects::CAST_AT_CELL.contains(&extra) {
+                            game.cast_world_at(gpu, grf, table, extra, cell, cast_ms);
+                        } else if table.world(table.min_id(extra, game.effects.min)).is_some() {
                             game.cast_world(gpu, grf, table, extra, source, cast_ms);
                         } else {
                             game.play_effect(gpu, grf, table, extra, source);

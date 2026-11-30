@@ -402,10 +402,10 @@ impl World {
     }
 
     /// Ends the picture with a cast of `cast_ms`, or after its last key if that comes first; a looping one goes on to the
-    /// cast's end (Jack Frost's cast ring).
+    /// cast's end (Jack Frost's cast ring). One that starts late is given that much less (Climax's loop: 200 ms).
     pub fn cut_with_cast(&mut self, cast_ms: u32) {
         let own = if self.row.looped { u32::MAX } else { 17 * (self.last_key() + 1) as u32 };
-        self.timeline.cut = cast_ms.min(own) as i32;
+        self.timeline.cut = cast_ms.saturating_sub(self.timeline.delay.max(0) as u32).clamp(1, own) as i32;
     }
 
     /// Runs the STR step, `steps` times for a fast-forward.
@@ -844,6 +844,19 @@ mod tests {
         let fired = run(&mut worlds, 1, [0.0; 3], &HashMap::new());
         assert_eq!(fired, vec![Fired::Sound("effect\\a.wav".into(), [0.0; 3]), Fired::Quake]);
         assert!(run(&mut worlds, 5, [0.0; 3], &HashMap::new()).is_empty());
+    }
+
+    #[test]
+    fn a_late_start_takes_its_delay_off_the_cast() {
+        // Climax's loop starts 200 ms into the cast and ends with it; one without a delay gets the whole cast.
+        let mut worlds = Worlds::default();
+        let serial = worlds.launch(&row("loop", vec![]), &launch(1, None), |_| Some(small(100))).unwrap();
+        let copy = worlds.get_mut(serial).unwrap();
+        copy.cut_with_cast(1000);
+        assert_eq!(copy.timeline.cut, 1000);
+        copy.timeline.delay = 200;
+        copy.cut_with_cast(1000);
+        assert_eq!(copy.timeline.cut, 800);
     }
 
     #[test]
