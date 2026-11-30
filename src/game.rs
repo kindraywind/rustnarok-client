@@ -368,6 +368,23 @@ impl Game {
         self.attack_step(Instant::now());
     }
 
+    /// Extras' wheel target: moves the attack to the next monster within 15 cells, nearest first, or the other way to
+    /// the one before (`cycled`), and attacks it.
+    pub(crate) fn cycle_target(&mut self, rows: i32) {
+        let me = self.player.cell;
+        let dist = |cell: [i32; 2]| (cell[0] - me[0]).abs().max((cell[1] - me[1]).abs());
+        let near = self
+            .units
+            .iter()
+            .filter(|(_, unit)| unit.kind == MONSTER && unit.vanish.is_none() && unit.remove_at.is_none() && !unit.hidden && !unit.dead)
+            .map(|(&id, unit)| (dist(unit.cell), id))
+            .filter(|&(dist, _)| dist <= 15)
+            .collect();
+        if let Some(target) = cycled(near, self.attack.as_ref().map(|attack| attack.target), rows) {
+            self.attack(target);
+        }
+    }
+
     /// An attack on `target` as clicked: fast or slow, and whether it's a skill unit on the ground.
     pub(crate) fn new_attack(&self, target: u32, continuous: bool) -> Attack {
         let ground = !self.units.contains_key(&target) && self.skill_units.contains_key(&target);
@@ -477,6 +494,15 @@ impl Game {
         let view = self.camera.view(screen()[0] / screen()[1]);
         // Through the pointer's whole canvas pixel (its corner), as the game picks.
         view.pick_ground([cursor[0].floor() / screen()[0], cursor[1].floor() / screen()[1]], &self.world.gat)
+    }
+
+    /// A point on screen a sixth of its height from the player's cell `toward` a screen direction (Extras' WASD walking).
+    pub(crate) fn screen_step(&self, toward: [f32; 2]) -> Option<[f32; 2]> {
+        let screen = screen();
+        let cell = actor::drawn_cell(self.player.position(control::now()));
+        let at = self.camera.view(screen[0] / screen[1]).project(self.world.cell_position([cell[0] as f32, cell[1] as f32]))?;
+        let reach = screen[1] * 0.16;
+        Some([at[0] * screen[0] + toward[0] * reach, at[1] * screen[1] + toward[1] * reach])
     }
 
     /// Walks to a cell, or as close to it as can be walked (`world::walk_goal`), judged from the cell the player is
@@ -3152,13 +3178,13 @@ impl Game {
     pub(crate) fn on_window(&self, cursor: [f32; 2], message: [f32; 2]) -> bool {
         // What a press there reaches (`top_at` lists every window once), or what holds every click while it's up,
         // wherever the pointer is.
-        self.top_at(cursor, message).is_some()
-            || self.talk_blocks()
-            || self.amount.is_some()
-            || self.escape.is_some()
-            || self.menu.is_some()
-            || self.cashshop_buy_asked
-            || self.link_at(cursor).is_some()
+        self.top_at(cursor, message).is_some() || self.clicks_held() || self.link_at(cursor).is_some()
+    }
+
+    /// Something holds every click while it's up, wherever the pointer is: an NPC talk, the Amount box, the Esc or death
+    /// box, a menu, the cash shop's question.
+    pub(crate) fn clicks_held(&self) -> bool {
+        self.talk_blocks() || self.amount.is_some() || self.escape.is_some() || self.menu.is_some() || self.cashshop_buy_asked
     }
 
     /// Moves an item between the inventory and storage, asking how many when there's more than one.
@@ -5064,6 +5090,15 @@ fn world_lock(trade_or_storage: bool, deal: bool, casting: bool) -> bool {
     trade_or_storage || (deal && !casting)
 }
 
+/// The monster the wheel moves to among `near` (distance, id): the nearest when `current` isn't among them, else the
+/// next farther one for a wheel toward you (`rows` < 0) and the next nearer away from you, round the ends.
+fn cycled(mut near: Vec<(i32, u32)>, current: Option<u32>, rows: i32) -> Option<u32> {
+    near.sort_unstable();
+    let at = current.and_then(|current| near.iter().position(|&(_, id)| id == current));
+    let next = at.map_or(0, |at| (at as i32 + if rows > 0 { -1 } else { 1 }).rem_euclid(near.len() as i32) as usize);
+    near.get(next).map(|&(_, id)| id)
+}
+
 #[cfg(test)]
 mod tests {
     /// The `Frame` fields of each module, as (in `Game::frames`, moved by the module's own code). The second kind:
@@ -5214,6 +5249,17 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn the_wheel_moves_the_target_nearest_first_and_wraps() {
+        let near = vec![(9, 30), (2, 10), (5, 20)];
+        assert_eq!(cycled(near.clone(), None, -1), Some(10), "no target yet: the nearest");
+        assert_eq!(cycled(near.clone(), Some(99), 1), Some(10), "the target left the 15 cells: the nearest");
+        assert_eq!(cycled(near.clone(), Some(10), -1), Some(20), "toward you: farther");
+        assert_eq!(cycled(near.clone(), Some(30), -1), Some(10), "round the far end");
+        assert_eq!(cycled(near.clone(), Some(10), 1), Some(30), "away from you: nearer, round the near end");
+        assert_eq!(cycled(Vec::new(), Some(10), 1), None, "no monster near");
+    }
 
     #[test]
     fn locks_the_world_while_trading_or_dealing() {

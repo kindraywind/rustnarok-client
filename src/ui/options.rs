@@ -45,7 +45,8 @@ pub struct GraphicsSettings {
     /// bar, its level after its name, the camera going out much further, an item's random options in its inventory
     /// name box, the seconds left on a cooling skill's hotkey, the exp bar's hover to a hundredth of a percent, a
     /// kill's base and job exp over where the monster died, the interface growing with the window (`crate::canvas`), and
-    /// the frames a second and the map server's round trip in the bottom-right corner (`crate::meter`).
+    /// the frames a second and the map server's round trip in the bottom-right corner (`crate::meter`), W/A/S/D walking
+    /// while battle mode's chat line is shut, the wheel picking the attack target, and a ring under that target.
     pub monster_hp: bool,
     pub monster_level: bool,
     pub far_zoom: bool,
@@ -55,6 +56,9 @@ pub struct GraphicsSettings {
     pub kill_exp: bool,
     pub ui_scale: bool,
     pub fps_ping: bool,
+    pub wasd_walk: bool,
+    pub wheel_target: bool,
+    pub target_ring: bool,
     /// Which of the eight sets of navigation arrows lies on the ground (the Navigation window's picker), the first at
     /// first.
     pub navi_icons: u8,
@@ -88,6 +92,9 @@ impl Default for GraphicsSettings {
             kill_exp: false,
             ui_scale: false,
             fps_ping: false,
+            wasd_walk: false,
+            wheel_target: false,
+            target_ring: false,
             navi_icons: 1,
             ui_size: 768,
             font: DEFAULT_FONT.into(),
@@ -148,6 +155,9 @@ impl GraphicsSettings {
             ui_size: words.next().and_then(|rows| rows.parse().ok()).filter(|rows| UI_SIZES.contains(rows)).unwrap_or(768),
             navi_icons: words.next().and_then(|set| set.parse().ok()).filter(|set| (1..=8).contains(set)).unwrap_or(1),
             fps_ping: words.next().is_some_and(|value| value != "0"),
+            wasd_walk: words.next().is_some_and(|value| value != "0"),
+            wheel_target: words.next().is_some_and(|value| value != "0"),
+            target_ring: words.next().is_some_and(|value| value != "0"),
             font: Some(font.trim()).filter(|font| !font.is_empty()).unwrap_or(DEFAULT_FONT).to_owned(),
             skin: skin.trim_end_matches('\r').to_owned(),
         }
@@ -180,7 +190,7 @@ impl GraphicsSettings {
             + &self.ui_size.to_string()
             + " "
             + &self.navi_icons.to_string()
-            + if self.fps_ping { " 1" } else { " 0" }
+            + &[self.fps_ping, self.wasd_walk, self.wheel_target, self.target_ring].map(|on| if on { " 1" } else { " 0" }).concat()
             + "\n"
             + &self.font
             + "\n"
@@ -244,6 +254,9 @@ mod tests {
             kill_exp: true,
             ui_scale: true,
             fps_ping: true,
+            wasd_walk: true,
+            wheel_target: true,
+            target_ring: true,
             navi_icons: 5,
             ui_size: 960,
             font: "MS Gothic (Japan)".into(),
@@ -270,6 +283,12 @@ mod tests {
         assert!(!GraphicsSettings::load_from(&path).fps_ping);
         std::fs::write(&path, "1 1 0 1 0 0 1 1 0 0 0 0 0 1 1 0 0 0 768 5 1\nTahoma").unwrap();
         assert_eq!(GraphicsSettings::load_from(&path), GraphicsSettings { navi_icons: 5, fps_ping: true, ..GraphicsSettings::default() });
+        // WASD walking, the wheel's target and the target ring follow it, off in a file from before them.
+        std::fs::write(&path, "1 1 0 1 0 0 1 1 0 0 0 0 0 1 1 0 0 0 768 5 1 0 1 1\nTahoma").unwrap();
+        assert_eq!(
+            GraphicsSettings::load_from(&path),
+            GraphicsSettings { navi_icons: 5, fps_ping: true, wheel_target: true, target_ring: true, ..GraphicsSettings::default() }
+        );
         let _ = std::fs::remove_file(path);
     }
 

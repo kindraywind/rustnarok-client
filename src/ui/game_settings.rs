@@ -79,6 +79,8 @@ const OFF: (usize, &str) = (4148, "Off");
 /// The Effect page's rows, 387×26 from page y 1: the switch at (8, 5), the title at (47, 6), the description 252
 /// wide at (138, 6).
 const ROW: f32 = 26.0;
+/// The Extras page's rows are shorter, so its switches and the two value rows fit the page.
+const EXTRA_ROW: f32 = 20.0;
 const SWITCH: [f32; 2] = [8.0, 5.0];
 const ROW_TITLE: f32 = 47.0;
 const ROW_TEXT: f32 = 138.0;
@@ -100,7 +102,7 @@ const SWITCHES: [(Worded, Worded); 5] = [
 /// the quick slot window. Its words are ours; the game's come from GameSettings.lub, which this data lacks.
 const CONTROL_ROWS: [(&str, &str); 1] = [("Quick Slots", "The two quick slots in a window of their own")];
 /// The Extras page's rows, laid out as the Effect page's: title and description (`extras`, `extra`).
-const EXTRA_ROWS: [(&str, &str); 9] = [
+const EXTRA_ROWS: [(&str, &str); 12] = [
     ("Monster HP", "A hurt monster's HP in numbers under its bar"),
     ("Monster level", "A monster's level after its name"),
     ("Far zoom", "The camera goes out much further"),
@@ -110,6 +112,9 @@ const EXTRA_ROWS: [(&str, &str); 9] = [
     ("Kill exp", "Base and job exp over each monster killed"),
     ("UI scale", "The interface grows with the window"),
     ("FPS and ping", "Frames a second and the server's round trip"),
+    ("WASD walk", "W A S D walk while battle mode's chat is shut"),
+    ("Wheel target", "The wheel picks a monster; Ctrl+wheel zooms"),
+    ("Target ring", "A ring under the monster being attacked"),
 ];
 /// The Extras rows under the switches, each a value between a left and a right arrow that step through its choices:
 /// the UI scale's size (`options::UI_SIZES`, the right arrow a bigger interface), then the font's name
@@ -272,11 +277,11 @@ impl GameSettings {
                     _ => None,
                 })
                 .unwrap_or(Hit::Window),
-            EXTRAS if ((y - 1.0) / ROW).floor() >= SIZE_ROW as f32 => {
-                let row = ((y - 1.0) / ROW).floor();
+            EXTRAS if ((y - 1.0) / EXTRA_ROW).floor() >= SIZE_ROW as f32 => {
+                let row = ((y - 1.0) / EXTRA_ROW).floor();
                 let arrow = [(FONT_LESS, -1), (FONT_MORE, 1)]
                     .into_iter()
-                    .find(|&(left, _)| (left..left + ARROW).contains(&x) && (5.0..5.0 + ARROW).contains(&(y - 1.0 - row * ROW)));
+                    .find(|&(left, _)| (left..left + ARROW).contains(&x) && (5.0..5.0 + ARROW).contains(&(y - row_top(EXTRAS, row as usize))));
                 match (arrow, row as usize) {
                     (Some((_, by)), SIZE_ROW) => Hit::Size(by),
                     (Some((_, by)), FONT_ROW) => Hit::Font(by),
@@ -284,7 +289,7 @@ impl GameSettings {
                 }
             }
             EFFECT | CONTROL | EXTRAS => {
-                let row = ((y - 1.0) / ROW).floor();
+                let row = ((y - 1.0) / row_height(self.tab)).floor();
                 if (0.0..row_count(self.tab) as f32).contains(&row) && x < ROW_TITLE { Hit::Switch(row as usize) } else { Hit::Window }
             }
             GRAPHICS if (SCREEN_TOP..SCREEN_TOP + 32.0).contains(&y) => {
@@ -461,11 +466,11 @@ impl GameSettings {
             EFFECT | CONTROL | EXTRAS => {
                 boxes.extend(
                     (0..row_count(self.tab))
-                        .map(|row| (format!("switch:{row}"), place([SWITCH[0], PAGE_TOP + 1.0 + row as f32 * ROW + SWITCH[1]], [20.0, 15.0]))),
+                        .map(|row| (format!("switch:{row}"), place([SWITCH[0], PAGE_TOP + row_top(self.tab, row) + SWITCH[1]], [20.0, 15.0]))),
                 );
                 if self.tab == EXTRAS {
                     for (row, names) in [(SIZE_ROW, ["ui_size_less", "ui_size_more"]), (FONT_ROW, ["font_less", "font_more"])] {
-                        let top = PAGE_TOP + 1.0 + row as f32 * ROW + 5.0;
+                        let top = PAGE_TOP + row_top(EXTRAS, row) + 5.0;
                         boxes.extend(names.into_iter().zip([FONT_LESS, FONT_MORE]).map(|(name, x)| (name.to_owned(), place([x, top], [ARROW, ARROW]))));
                     }
                 }
@@ -558,7 +563,7 @@ impl GameSettings {
                     _ => EXTRA_ROWS.iter().zip(extras(graphics)).map(|(&(title, text), on)| (title.to_owned(), text.to_owned(), on)).collect(),
                 };
                 for (row, (title, text, on)) in rows.into_iter().enumerate() {
-                    let top = 1.0 + row as f32 * ROW;
+                    let top = row_top(self.tab, row);
                     let check = &options.check[usize::from(on)];
                     layer.sprites.push((check, page([SWITCH[0], top + SWITCH[1] + 2.0]), check.size));
                     layer.texts.push((window::fit(font, &title, ROW_TEXT - ROW_TITLE - 4.0), page([ROW_TITLE, top + 6.0]), black));
@@ -573,7 +578,7 @@ impl GameSettings {
                         (FONT_ROW, FONT_TITLE, choices[text::index_of(choices, &graphics.font)].name.clone()),
                     ];
                     for (row, title, value) in values {
-                        let top = 1.0 + row as f32 * ROW;
+                        let top = row_top(EXTRAS, row);
                         layer.texts.push((title.to_owned(), page([ROW_TITLE, top + 6.0]), black));
                         let [less, more] = &options.arrows;
                         layer.sprites.push((less, page([FONT_LESS, top + 5.0]), less.size));
@@ -671,6 +676,17 @@ fn size_label(rows: u16) -> String {
     format!("As at {}x{rows}", u32::from(rows) * 4 / 3)
 }
 
+/// A page's row height: Effect's and Control's are the game's 26 px, Extras' shorter.
+fn row_height(tab: usize) -> f32 {
+    if tab == EXTRAS { EXTRA_ROW } else { ROW }
+}
+
+/// Where a row's 26 px layout starts, its contents centred in the page's row height (`row_height`).
+fn row_top(tab: usize, row: usize) -> f32 {
+    let height = row_height(tab);
+    1.0 + row as f32 * height - (ROW - height) / 2.0
+}
+
 /// How many switch rows a page has: Effect's, Control's, Extras'.
 fn row_count(tab: usize) -> usize {
     match tab {
@@ -693,8 +709,9 @@ pub fn switch_on(graphics: &GraphicsSettings, row: usize) -> bool {
 }
 
 /// The Extras page's switches, in its rows' order: monster HP, monster level, far zoom, item options, cooldown numbers,
-/// exp to a hundredth, exp over monsters, the interface's scale, the frames a second and ping.
-fn extras(graphics: &GraphicsSettings) -> [bool; 9] {
+/// exp to a hundredth, exp over monsters, the interface's scale, the frames a second and ping, WASD walking, the
+/// wheel's target, the target ring.
+fn extras(graphics: &GraphicsSettings) -> [bool; 12] {
     [
         graphics.monster_hp,
         graphics.monster_level,
@@ -705,6 +722,9 @@ fn extras(graphics: &GraphicsSettings) -> [bool; 9] {
         graphics.kill_exp,
         graphics.ui_scale,
         graphics.fps_ping,
+        graphics.wasd_walk,
+        graphics.wheel_target,
+        graphics.target_ring,
     ]
 }
 
@@ -718,7 +738,10 @@ fn extra(graphics: &mut GraphicsSettings, row: usize) -> &mut bool {
         5 => &mut graphics.exp_hundredths,
         6 => &mut graphics.kill_exp,
         7 => &mut graphics.ui_scale,
-        _ => &mut graphics.fps_ping,
+        8 => &mut graphics.fps_ping,
+        9 => &mut graphics.wasd_walk,
+        10 => &mut graphics.wheel_target,
+        _ => &mut graphics.target_ring,
     }
 }
 
@@ -836,7 +859,7 @@ mod tests {
         window.click(Hit::Tab(EXTRAS), &mut sound, &mut graphics);
         let corner = window.frame.position;
         let at = |local: [f32; 2]| [corner[0] + local[0], corner[1] + local[1]];
-        let row = PAGE_TOP + 1.0 + FONT_ROW as f32 * ROW + 8.0;
+        let row = PAGE_TOP + 1.0 + FONT_ROW as f32 * EXTRA_ROW + 6.0;
         assert_eq!(window.hit(at([FONT_LESS + 3.0, row])), Some(Hit::Font(-1)));
         assert_eq!(window.hit(at([FONT_MORE + 3.0, row])), Some(Hit::Font(1)));
         assert_eq!(window.hit(at([FONT_LESS + 40.0, row])), Some(Hit::Window), "the name itself does nothing");
@@ -867,12 +890,12 @@ mod tests {
         window.click(Hit::Tab(EXTRAS), &mut sound, &mut graphics);
         let corner = window.frame.position;
         let at = |local: [f32; 2]| [corner[0] + local[0], corner[1] + local[1]];
-        let row = PAGE_TOP + 1.0 + SIZE_ROW as f32 * ROW + 8.0;
+        let row = PAGE_TOP + 1.0 + SIZE_ROW as f32 * EXTRA_ROW + 6.0;
         assert_eq!(window.hit(at([FONT_LESS + 3.0, row])), Some(Hit::Size(-1)));
         assert_eq!(window.hit(at([FONT_MORE + 3.0, row])), Some(Hit::Size(1)));
-        assert_eq!(window.hit(at([FONT_MORE + 3.0, row + ROW])), Some(Hit::Font(1)), "the font row under it");
+        assert_eq!(window.hit(at([FONT_MORE + 3.0, row + EXTRA_ROW])), Some(Hit::Font(1)), "the font row under it");
         // Under it the page ends (the footer's Close button is there): no third row of arrows.
-        assert!(!matches!(window.hit(at([FONT_MORE + 3.0, row + 2.0 * ROW])), Some(Hit::Size(_) | Hit::Font(_))), "no third row");
+        assert!(!matches!(window.hit(at([FONT_MORE + 3.0, row + 2.0 * EXTRA_ROW])), Some(Hit::Size(_) | Hit::Font(_))), "no third row");
         assert_eq!(window.hit(at([FONT_LESS + 40.0, row])), Some(Hit::Window));
         assert!(["ui_size_less", "ui_size_more", "font_less", "font_more"].iter().all(|name| window.button_boxes().iter().any(|(target, _)| target == name)));
         // A smaller size, and the UI scale is on at it.
@@ -956,13 +979,16 @@ mod tests {
     fn extras_start_off_and_switch_on_their_own_page() {
         let mut window = GameSettings::new([1024.0, 768.0], false);
         let (mut sound, mut graphics) = (Settings::default(), GraphicsSettings::default());
-        assert_eq!(extras(&graphics), [false; 9]);
+        assert_eq!(extras(&graphics), [false; 12]);
         window.click(Hit::Tab(EXTRAS), &mut sound, &mut graphics);
         let corner = window.frame.position;
         let at = |local: [f32; 2]| [corner[0] + local[0], corner[1] + local[1]];
-        assert_eq!(window.hit(at([12.0, PAGE_TOP + 1.0 + 2.0 * ROW + 8.0])), Some(Hit::Switch(2)));
-        assert_eq!(window.hit(at([12.0, PAGE_TOP + 1.0 + 8.0 * ROW + 8.0])), Some(Hit::Switch(8)));
-        assert_eq!(window.hit(at([12.0, PAGE_TOP + 1.0 + 9.0 * ROW + 8.0])), Some(Hit::Window), "nine switches only");
+        let row = |row: f32| PAGE_TOP + 1.0 + row * EXTRA_ROW + 6.0;
+        assert_eq!(window.hit(at([12.0, row(2.0)])), Some(Hit::Switch(2)));
+        assert_eq!(window.hit(at([12.0, row(11.0)])), Some(Hit::Switch(11)));
+        assert_eq!(window.hit(at([12.0, row(12.0)])), Some(Hit::Window), "twelve switches only");
+        // The last row (the font) still ends inside the page.
+        assert!(row_top(EXTRAS, FONT_ROW) + ROW - (ROW - EXTRA_ROW) / 2.0 <= PAGE_HEIGHT);
         assert_eq!(window.click(Hit::Switch(2), &mut sound, &mut graphics), Some(Action::Graphics));
         assert!(graphics.far_zoom);
         window.click(Hit::Switch(0), &mut sound, &mut graphics);
@@ -972,8 +998,10 @@ mod tests {
         window.click(Hit::Switch(5), &mut sound, &mut graphics);
         window.click(Hit::Switch(6), &mut sound, &mut graphics);
         window.click(Hit::Switch(7), &mut sound, &mut graphics);
-        window.click(Hit::Switch(8), &mut sound, &mut graphics);
-        assert_eq!(extras(&graphics), [true; 9]);
+        for switch in 8..12 {
+            window.click(Hit::Switch(switch), &mut sound, &mut graphics);
+        }
+        assert_eq!(extras(&graphics), [true; 12]);
         // The Effect page's switches didn't move.
         let all = GraphicsSettings {
             monster_hp: true,
@@ -985,11 +1013,14 @@ mod tests {
             kill_exp: true,
             ui_scale: true,
             fps_ping: true,
+            wasd_walk: true,
+            wheel_target: true,
+            target_ring: true,
             ..GraphicsSettings::default()
         };
         assert_eq!(graphics, all);
         assert!(window.button_boxes().iter().any(|(name, _)| name == "switch:2"));
         reset(&mut sound, &mut graphics);
-        assert_eq!(extras(&graphics), [false; 9]);
+        assert_eq!(extras(&graphics), [false; 12]);
     }
 }

@@ -26,10 +26,11 @@
 //!   reaches the ground (the middle when nothing covers it), as `{"point": [x, y]}`. Refused for a cell off screen
 //!   or covered (by a window, or a unit, an item or a skill unit the click would talk to, attack or pick up). A warp
 //!   portal doesn't cover: a click on one walks to the ground under it, as in the game.
-//! - `key` `{key, repeat?, hold?}`: "Enter", "Escape", "Tab", "Backspace", "Space", "Insert", "Delete", "Home", "End",
+//! - `key` `{key, repeat?, hold?, down?}`: "Enter", "Escape", "Tab", "Backspace", "Space", "Insert", "Delete", "Home", "End",
 //!   "PageUp", "PageDown", "Up"/"Down"/"Left"/"Right", "F1"–"F12", "PrintScreen", "ScrollLock" or one
 //!   character, after modifiers like "Alt+" or "Ctrl+". `repeat` is an auto-repeat; a shortcut fires again only
 //!   for the key pressed last. `hold` is milliseconds to keep the key down, auto-repeating after the first press.
+//!   `down` true only presses it and false only lets it go, so it stays down between commands (W, A, S, D walking).
 //! - `type` `{text}`: into the focused field; non-ASCII runs (Hangul) come in as the input method's commit.
 //! - `say` `{text}`: a chat line or a GM command.
 //! - `state`: the scene and the login server; at character select the characters, selected slot and `pin` ("ask",
@@ -168,6 +169,9 @@ pub enum Command {
         /// Hold the key this many milliseconds, sending auto-repeats. One command, so a following `wait` still sees what the first press caused.
         #[serde(default)]
         hold: Option<u64>,
+        /// Only press the key (true) or only let it go (false): held between commands, while the event loop runs.
+        #[serde(default)]
+        down: Option<bool>,
     },
     /// The wheel at a point: `rows` notches, positive toward the player (scrolls down). Or `pixels`, a trackpad's
     /// delta in canvas pixels (positive scrolls up; 0 is a gesture's start or end), adding up to notches as the
@@ -688,9 +692,14 @@ fn execute(app: &mut App, event_loop: &ActiveEventLoop, command: Command) -> Res
             app.wheel(rows);
             Ok(Value::Null)
         }
-        Command::Key { key, repeat, hold: held_ms } => {
+        Command::Key { key, repeat, hold: held_ms, down } => {
             let (mods, mut key) = parse_key(&key)?;
             key.repeat = repeat;
+            if let Some(down) = down {
+                key.state = if down { ElementState::Pressed } else { ElementState::Released };
+                hold(app, mods, |app| app.key(&key));
+                return Ok(Value::Null);
+            }
             hold(app, mods, |app| {
                 app.key(&key);
                 // Let go as a keyboard does, before the modifiers (Print Screen acts on its release).
@@ -2306,6 +2315,7 @@ fn game_state(app: &App, game: &Game) -> Value {
         "monster_hp": app.graphics.monster_hp, "monster_level": app.graphics.monster_level, "far_zoom": app.graphics.far_zoom,
         "item_options": app.graphics.item_options, "cooldown_numbers": app.graphics.cooldown_numbers, "exp_hundredths": app.graphics.exp_hundredths,
         "kill_exp": app.graphics.kill_exp, "ui_scale": app.graphics.ui_scale, "ui_size": app.graphics.ui_size,
+        "wasd_walk": app.graphics.wasd_walk, "wheel_target": app.graphics.wheel_target, "target_ring": app.graphics.target_ring,
         "fps_ping": app.graphics.fps_ping, "meter": {"fps": app.meter.fps, "ping_ms": app.meter.ping.map(|ping| ping.as_millis() as u64), "frame_ms": app.meter.frame_ms},
         "navi_icons": app.graphics.navi_icons,
         "extended_damage": app.graphics.extended_damage, "font": app.graphics.font,
@@ -3166,9 +3176,10 @@ mod tests {
                 sent: None,
                 fresh: false,
                 pause: true,
-                first: Some(Box::new(Command::Key { key: "F1".into(), repeat: false, hold: None }))
+                first: Some(Box::new(Command::Key { key: "F1".into(), repeat: false, hold: None, down: None }))
             }
         );
+        assert!(matches!(parse(r#"{"cmd":"key","key":"d","down":true}"#), Ok(Command::Key { down: Some(true), .. })));
         assert!(matches!(parse(r#"{"cmd":"wait","packet":2248,"ms":500}"#), Ok(Command::Wait { packet: Some(0x08c8), ms: Some(500), .. })));
         assert!(matches!(parse(r#"{"cmd":"wait","sent":"0x0447"}"#), Ok(Command::Wait { sent: Some(0x0447), packet: None, .. })));
         assert_eq!(parse(r#"{"cmd":"clock","action":"step","ms":50}"#).unwrap(), Command::Clock { action: ClockAction::Step, ms: Some(50) });
