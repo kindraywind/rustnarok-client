@@ -27,6 +27,8 @@
 # trap <skill unit type> <effect>: what a trap shows at its cell when it goes off (its look turning into 0x8c)
 # status <EFST id> <effect id>: what a status (ZC_MSG_STATE_CHANGE*) plays again and again on its unit while it's on
 # minid <effect id> <effect id under /mineffect>: with /mineffect on, starting the first starts the second instead (- : starts nothing)
+# facing <effect id> <id for 90-179> <id for 180-269> <id for the rest>: started for a skill, the first id (its own for 1-89) is one of these four by the screen direction its caster faces (degrees, as Cannon Spear's blades)
+# swing <effect id> <ms>: on a damage packet that STR world effect starts after its caster's swing: the frame delay of the caster's action x 100, plus this many ms
 str	10	maemor	-	1
 str	13	safetywall	-	0
 str	23	stonecurse	-	1
@@ -679,7 +681,6 @@ skill	2230	effectId	751
 skill	2021	effectId	788
 skill	2036	effectId	775
 skill	2038	effectId	718
-skill	2038	hitEffectId	152
 skill	2040	effectId	721
 skill	2043	effectId	313
 skill	2044	effectId	883
@@ -718,7 +719,6 @@ skill	2427	effectIdOnCaster	865
 skill	2428	effectIdOnCaster	867
 skill	2432	effectIdOnCaster	873
 skill	2433	effectIdOnCaster	875
-skill	2447	effectId	928
 skill	2449	effectId	922
 skill	2454	beforeHitEffectId	930
 skill	2483	effectId	915
@@ -4529,6 +4529,8 @@ struck	2343	target	1574
 struck	2329	target	1572
 wdelay	1572	100
 wdelay	1803	200
+wdelay	2091	880
+wdelay	2092	880
 struck	2344	caster	885
 struck	2344	caster	886
 struck	2413	caster	1584
@@ -4605,6 +4607,7 @@ struck	2327	target	548
 struck	2327	target	550
 struck	2327	caster	886
 struck	2327	caster	890
+struck	2330	caster	1323
 struck	2330	target	889
 struck	2332	caster	886
 struck	2332	caster	1310
@@ -4626,6 +4629,31 @@ struck	3006	target	990
 struck	2582	target	1202
 struck	2600	target	1233
 struck	2610	target	1242
+struck	732	caster	1396
+struck	732	caster	1397
+struck	732	target	1394
+struck	732	target	1395
+struck	2284	caster	1396
+struck	2284	caster	1397
+struck	2284	target	1394
+struck	2284	target	1395
+struck	2038	caster	1627
+struck	2038	caster	1628
+struck	2038	target	1631
+struck	2038	target	1632
+struck	2040	target	1258
+struck	2040	target	1259
+struck	2236	target	1650
+struck	2236	caster	1646
+struck	2279	target	1701
+struck	2279	target	1702
+struck	2280	caster	1363
+struck	2280	caster	1364
+struck	2308	caster	1374
+struck	2308	target	1369
+struck	2308	target	1370
+struck	2308	caster	1371
+struck	2308	caster	1372
 used	6	target	67
 used	7	caster	17
 used	8202	caster	17
@@ -5237,11 +5265,13 @@ ground	5006	ground	102
 ground	737	ground	1424
 ground	2321	ground	1424
 ground	769	ground	1255
+ground	769	ground	1254
 ground	770	ground	1399
 ground	774	ground	1062
 ground	2260	caster	791
 ground	2446	caster	886
-ground	2447	ground	1450
+ground	2447	ground	1282
+ground	2447	ground	1283
 ground	2449	ground	922
 ground	2449	caster	886
 ground	2450	caster	886
@@ -5254,6 +5284,9 @@ ground	5042	ground	1112
 ground	5219	ground	1760
 ground	5223	ground	1798
 ground	5319	ground	2087
+ground	5319	ground	2088
+ground	5319	ground	2091
+ground	5319	ground	2092
 ground	3009	ground	984
 ground	3009	ground	1000
 ground	3009	ground	1002
@@ -5825,6 +5858,29 @@ minid	1393	-
 minid	1287	1453
 minid	1831	-
 minid	1850	-
+minid	1258	1428
+minid	1259	1429
+minid	1363	1494
+minid	1364	1495
+minid	1373	1507
+minid	1374	1508
+minid	1375	1509
+minid	1376	1510
+minid	1369	1503
+minid	1370	1504
+minid	1371	1505
+minid	1372	1506
+minid	1323	1532
+minid	1282	1450
+minid	1283	1451
+facing	1646	1645	1648	1647
+facing	1701	1700	1699	1698
+facing	1374	1373	1376	1375
+swing	1394	150
+swing	1395	150
+swing	1374	100
+swing	1369	100
+swing	1370	100
 # Poison Smoke's cell sends up a violet puff now and then: one draw a tick, 1 or 2 of 100.
 unitr	225	1546	1
 unitr	225	1547	2
@@ -5874,6 +5930,10 @@ hitquake	8421	0	650
 hitwav	8422	_stonecurse	0	listener
 hitwav	8423	evil_cloud_hermit_attack	0	listener
 hitwav	8424	effect\wizard_earthspike	0	listener
+hitwav	2038	effect\AB_judex	0	listener
+hitwav	2040	effect\AB_adoramus	0	listener
+hitwav	2308	effect\LG_BANISHINGPOINT	0	listener
+hitwav	2330	effect\SR_TIGERCANNON	0	listener
 hitquake	8424	0	650
 skillwav	2350	effect\스윙댄스	0	listener
 skillwav	2351	effect\연인들을위한심포니	0	listener

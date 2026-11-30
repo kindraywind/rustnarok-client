@@ -121,7 +121,7 @@
 1279	tetravortex/tetra_04_water_sub_explosion/tetra_04_water_sub_expn	-	-	-	-	-
 1280	tetravortex/tetra_02_wind_sub_explosion/tetra_02_wind_sub_expn	-	-	-	-	-
 1281	tetravortex/tetra_03_earth_sub_explosion/tetra_03_earth_sub_expn	-	-	-	-	-
-1282	new_diamonddust/new_diamonddust/new_diamonddust	-	-	-	-	-
+1282	new_diamonddust/new_diamonddust/new_diamonddust	-	-	-	-	w0:effect\wl_jackfrost.wav
 1283	new_diamonddust/new_diamonddust_bottom/new_diamonddust_bottom	-	-	-	-	-
 1284	new_diamonddust/new_diamonddust_cast/new_diamonddust_cast	-	-	-	-	-
 1285	new_severerainstorm/new_severerainstorm_cast/new_severerainstorm_cast	-	-	-	-	-
@@ -253,7 +253,7 @@
 1445	new_jackfrost/new_jackfrost/new_jackfrost_02	-	-	-	-	-
 1446	new_jackfrost/new_jackfrost_cast/new_jackfrost_cast	-	single,loop	-	-	-
 1447	new_jackfrost/new_jackfrost_magicrune/new_jackfrost_frost	-	-	-	-	-
-1450	mineffect/new_diamonddust/new_diamonddust/new_diamonddust	-	-	-	-	-
+1450	mineffect/new_diamonddust/new_diamonddust/new_diamonddust	-	-	-	-	w0:effect\wl_jackfrost.wav
 1451	mineffect/new_diamonddust/new_diamonddust_bottom/new_diamonddust_bottom	-	-	-	-	-
 1452	mineffect/new_diamonddust/new_diamonddust_cast/new_diamonddust_cast	-	-	-	-	-
 1453	mineffect/new_secrament/new_secrament/new_secrament	-	-	-	-	-
