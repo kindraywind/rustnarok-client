@@ -3795,10 +3795,14 @@ impl App {
                     if skill == effects::MOONLIGHT_SKILL {
                         game.play_effect_hits(gpu, grf, table, effects::moonlight_effect(act.hits), act.target, Instant::now(), act.hits);
                     }
-                    if let Some(struck) = table.struck(skill) {
+                    // Axe Tornado starts nothing while its whirl still turns on the caster.
+                    let turning = skill == effects::AXE_TORNADO_SKILL && game.axe_tornado_turning(table, act.source);
+                    if let Some(struck) = table.struck(skill).filter(|_| !turning) {
                         // Told the hit count, as the game tells them: a bolt drops an arrow a hit.
-                        for &(who, effect) in struck {
-                            let effect = effects::rampage_effect(skill, effect, game.effects.min);
+                        for &(who, row) in struck {
+                            let effect = effects::rampage_effect(skill, row, game.effects.min);
+                            // One of four by the way the caster faces on the screen (Aimed Bolt's arrow, Power Swing's arc).
+                            let effect = game.facing_phi(act.source).map_or(effect, |phi| table.faced(effect, phi));
                             // What flies or runs from the caster to the target (Soul Strike's ghosts, Frost Diver's ice…).
                             if effects::AIMED.contains(&effect) {
                                 // Duple Light's sphere always has 3 hits; the other counts follow the game's rule.
@@ -3807,8 +3811,16 @@ impl App {
                                 continue;
                             }
                             let unit = if who == effects::Who::Caster { act.source } else { act.target };
+                            // What waits for the caster's swing (Fatal Menace's burst, Banishing Point's thrust).
+                            if let Some(base) = table.swing(row) {
+                                game.struck_after_swing(gpu, grf, table, effect, act.source, unit, base);
+                                continue;
+                            }
                             game.play_effect_hits(gpu, grf, table, effect, unit, Instant::now(), act.hits);
                         }
+                    }
+                    if skill == effects::JUDEX_SKILL {
+                        game.judex_lights(gpu, grf, table, act.target);
                     }
                     // Hell Inferno's four side pillars stand round the target.
                     if skill == effects::HELL_INFERNO_SKILL {

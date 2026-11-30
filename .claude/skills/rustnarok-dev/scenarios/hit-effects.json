@@ -1,0 +1,1092 @@
+{
+ "about": "What a damage packet and a ground skill start through the STR world effects, on a training dummy: an Arch Bishop's Judex (its marks on the caster and the target and exactly 12 lights with their ground marks round the target: 24 if a wandering monster stands in its splash, which is another packet) and Adoramus, a Shadow Chaser's Fatal Menace (its burst after the swing), a Royal Guard's Banishing Point, a Mechanic's Axe Tornado (one whirl) and Power Swing, a Ranger's Aimed Bolt, and on the ground a Sorcerer's Diamond Dust. The weapons come from npc/qa-equip.txt. Each effect is checked in the state's world_strs. Ends a Novice without skills, items or hotkey, the NPC unloaded.",
+ "account": "",
+ "slot": 0,
+ "steps": [
+  {
+   "say": "@warp prt_fild08 170 360"
+  },
+  {
+   "settle": 1500
+  },
+  {
+   "say": "@killmonster2"
+  },
+  {
+   "wait": 500
+  },
+  {
+   "say": "@set BaseLevel 98"
+  },
+  {
+   "wait": 500
+  },
+  {
+   "say": "@loadnpc {repo}/.claude/skills/rustnarok-dev/npc/qa-equip.txt"
+  },
+  {
+   "wait": 500
+  },
+  {
+   "say": "@monster 2408 1"
+  },
+  {
+   "wait": 1500
+  },
+  {
+   "say": "@job 4063"
+  },
+  {
+   "wait": 600
+  },
+  {
+   "say": "@allskill"
+  },
+  {
+   "wait": 500
+  },
+  {
+   "say": "@item 717 20"
+  },
+  {
+   "wait": 500
+  },
+  {
+   "say": "@heal"
+  },
+  {
+   "wait": 400
+  },
+  {
+   "say": "@heal"
+  },
+  {
+   "wait": 400
+  },
+  {
+   "key": "Alt+S"
+  },
+  {
+   "wait": 400
+  },
+  {
+   "click_on": {
+    "button": "skill_tab:4063"
+   }
+  },
+  {
+   "wait": 300
+  },
+  {
+   "drag_on": [
+    {
+     "skill": 2038
+    },
+    {
+     "hotkey": 0
+    }
+   ]
+  },
+  {
+   "wait": 300
+  },
+  {
+   "key": "Alt+S"
+  },
+  {
+   "wait": 300
+  },
+  {
+   "key": "F1"
+  },
+  {
+   "wait": 200
+  },
+  {
+   "click_unit": {
+    "kind": "monster",
+    "name": "Dummy 10"
+   }
+  },
+  {
+   "wait_for": {
+    "event": "SkillHit",
+    "pause": true,
+    "ms": 15000
+   }
+  },
+  {
+   "move": [
+    1000,
+    700
+   ]
+  },
+  {
+   "cmd": {
+    "cmd": "clock",
+    "action": "step",
+    "ms": 250
+   }
+  },
+  {
+   "expect": {
+    "state_at_least": {
+     "world_strs.1627": 1,
+     "world_strs.1628": 1,
+     "world_strs.1631": 1,
+     "world_strs.1632": 1
+    },
+    "state": {
+     "world_strs.1633": 12,
+     "world_strs.1634": 12
+    }
+   }
+  },
+  {
+   "shot": "hit-judex",
+   "crop": [
+    212,
+    60,
+    600,
+    560
+   ],
+   "threshold": 30
+  },
+  {
+   "cmd": {
+    "cmd": "clock",
+    "action": "resume"
+   }
+  },
+  {
+   "wait": 4000
+  },
+  {
+   "drag_on": [
+    {
+     "hotkey": 0
+    },
+    {
+     "point": [
+      700,
+      500
+     ]
+    }
+   ]
+  },
+  {
+   "wait": 300
+  },
+  {
+   "say": "@heal"
+  },
+  {
+   "wait": 400
+  },
+  {
+   "key": "Alt+S"
+  },
+  {
+   "wait": 400
+  },
+  {
+   "click_on": {
+    "button": "skill_tab:4063"
+   }
+  },
+  {
+   "wait": 300
+  },
+  {
+   "drag_on": [
+    {
+     "skill": 2040
+    },
+    {
+     "hotkey": 0
+    }
+   ]
+  },
+  {
+   "wait": 300
+  },
+  {
+   "key": "Alt+S"
+  },
+  {
+   "wait": 300
+  },
+  {
+   "key": "F1"
+  },
+  {
+   "wait": 200
+  },
+  {
+   "click_unit": {
+    "kind": "monster",
+    "name": "Dummy 10"
+   }
+  },
+  {
+   "wait_for": {
+    "event": "SkillHit",
+    "pause": true,
+    "ms": 15000
+   }
+  },
+  {
+   "move": [
+    1000,
+    700
+   ]
+  },
+  {
+   "cmd": {
+    "cmd": "clock",
+    "action": "step",
+    "ms": 250
+   }
+  },
+  {
+   "expect": {
+    "state_at_least": {
+     "world_strs.1258": 1,
+     "world_strs.1259": 1
+    }
+   }
+  },
+  {
+   "shot": "hit-adoramus",
+   "crop": [
+    212,
+    60,
+    600,
+    560
+   ],
+   "threshold": 30
+  },
+  {
+   "cmd": {
+    "cmd": "clock",
+    "action": "resume"
+   }
+  },
+  {
+   "wait": 4000
+  },
+  {
+   "drag_on": [
+    {
+     "hotkey": 0
+    },
+    {
+     "point": [
+      700,
+      500
+     ]
+    }
+   ]
+  },
+  {
+   "wait": 300
+  },
+  {
+   "say": "@job 4072"
+  },
+  {
+   "wait": 600
+  },
+  {
+   "say": "@allskill"
+  },
+  {
+   "wait": 500
+  },
+  {
+   "say": "@heal"
+  },
+  {
+   "wait": 400
+  },
+  {
+   "say": "@heal"
+  },
+  {
+   "wait": 400
+  },
+  {
+   "key": "Alt+S"
+  },
+  {
+   "wait": 400
+  },
+  {
+   "click_on": {
+    "button": "skill_tab:4072"
+   }
+  },
+  {
+   "wait": 300
+  },
+  {
+   "drag_on": [
+    {
+     "skill": 2284
+    },
+    {
+     "hotkey": 0
+    }
+   ]
+  },
+  {
+   "wait": 300
+  },
+  {
+   "key": "Alt+S"
+  },
+  {
+   "wait": 300
+  },
+  {
+   "key": "F1"
+  },
+  {
+   "wait": 200
+  },
+  {
+   "click_unit": {
+    "kind": "monster",
+    "name": "Dummy 10"
+   }
+  },
+  {
+   "wait_for": {
+    "event": "SkillHit",
+    "pause": true,
+    "ms": 15000
+   }
+  },
+  {
+   "move": [
+    1000,
+    700
+   ]
+  },
+  {
+   "cmd": {
+    "cmd": "clock",
+    "action": "step",
+    "ms": 700
+   }
+  },
+  {
+   "expect": {
+    "state_at_least": {
+     "world_strs.1396": 1,
+     "world_strs.1397": 1,
+     "world_strs.1394": 1,
+     "world_strs.1395": 1
+    }
+   }
+  },
+  {
+   "shot": "hit-fatal-menace",
+   "crop": [
+    212,
+    60,
+    600,
+    560
+   ],
+   "threshold": 30
+  },
+  {
+   "cmd": {
+    "cmd": "clock",
+    "action": "resume"
+   }
+  },
+  {
+   "wait": 4000
+  },
+  {
+   "drag_on": [
+    {
+     "hotkey": 0
+    },
+    {
+     "point": [
+      700,
+      500
+     ]
+    }
+   ]
+  },
+  {
+   "wait": 300
+  },
+  {
+   "say": "@job 4066"
+  },
+  {
+   "wait": 600
+  },
+  {
+   "say": "@allskill"
+  },
+  {
+   "wait": 500
+  },
+  {
+   "say": "@qaequip 1401"
+  },
+  {
+   "wait": 500
+  },
+  {
+   "say": "@heal"
+  },
+  {
+   "wait": 400
+  },
+  {
+   "say": "@heal"
+  },
+  {
+   "wait": 400
+  },
+  {
+   "key": "Alt+S"
+  },
+  {
+   "wait": 400
+  },
+  {
+   "click_on": {
+    "button": "skill_tab:4066"
+   }
+  },
+  {
+   "wait": 300
+  },
+  {
+   "drag_on": [
+    {
+     "skill": 2308
+    },
+    {
+     "hotkey": 0
+    }
+   ]
+  },
+  {
+   "wait": 300
+  },
+  {
+   "key": "Alt+S"
+  },
+  {
+   "wait": 300
+  },
+  {
+   "key": "F1"
+  },
+  {
+   "wait": 200
+  },
+  {
+   "click_unit": {
+    "kind": "monster",
+    "name": "Dummy 10"
+   }
+  },
+  {
+   "wait_for": {
+    "event": "SkillHit",
+    "pause": true,
+    "ms": 15000
+   }
+  },
+  {
+   "move": [
+    1000,
+    700
+   ]
+  },
+  {
+   "cmd": {
+    "cmd": "clock",
+    "action": "step",
+    "ms": 700
+   }
+  },
+  {
+   "expect": {
+    "state_at_least": {
+     "world_strs.1371": 1,
+     "world_strs.1372": 1,
+     "world_strs.1369": 1,
+     "world_strs.1370": 1
+    }
+   }
+  },
+  {
+   "shot": "hit-banishing-point",
+   "crop": [
+    212,
+    60,
+    600,
+    560
+   ],
+   "threshold": 30
+  },
+  {
+   "cmd": {
+    "cmd": "clock",
+    "action": "resume"
+   }
+  },
+  {
+   "wait": 4000
+  },
+  {
+   "drag_on": [
+    {
+     "hotkey": 0
+    },
+    {
+     "point": [
+      700,
+      500
+     ]
+    }
+   ]
+  },
+  {
+   "wait": 300
+  },
+  {
+   "say": "@job 4058"
+  },
+  {
+   "wait": 600
+  },
+  {
+   "say": "@allskill"
+  },
+  {
+   "wait": 500
+  },
+  {
+   "say": "@qaequip 1301"
+  },
+  {
+   "wait": 500
+  },
+  {
+   "say": "@heal"
+  },
+  {
+   "wait": 400
+  },
+  {
+   "say": "@heal"
+  },
+  {
+   "wait": 400
+  },
+  {
+   "key": "Alt+S"
+  },
+  {
+   "wait": 400
+  },
+  {
+   "click_on": {
+    "button": "skill_tab:4058"
+   }
+  },
+  {
+   "wait": 300
+  },
+  {
+   "drag_on": [
+    {
+     "skill": 2280
+    },
+    {
+     "hotkey": 0
+    }
+   ]
+  },
+  {
+   "wait": 300
+  },
+  {
+   "key": "Alt+S"
+  },
+  {
+   "wait": 300
+  },
+  {
+   "key": "F1"
+  },
+  {
+   "wait_for": {
+    "event": "SkillHit",
+    "pause": true,
+    "ms": 15000
+   }
+  },
+  {
+   "move": [
+    1000,
+    700
+   ]
+  },
+  {
+   "cmd": {
+    "cmd": "clock",
+    "action": "step",
+    "ms": 250
+   }
+  },
+  {
+   "expect": {
+    "state_at_least": {
+     "world_strs.1363": 1,
+     "world_strs.1364": 1
+    },
+    "state": {
+     "world_strs.1363": 1
+    }
+   }
+  },
+  {
+   "shot": "hit-axe-tornado",
+   "crop": [
+    212,
+    60,
+    600,
+    560
+   ],
+   "threshold": 30
+  },
+  {
+   "cmd": {
+    "cmd": "clock",
+    "action": "resume"
+   }
+  },
+  {
+   "wait": 4000
+  },
+  {
+   "drag_on": [
+    {
+     "hotkey": 0
+    },
+    {
+     "point": [
+      700,
+      500
+     ]
+    }
+   ]
+  },
+  {
+   "wait": 300
+  },
+  {
+   "say": "@heal"
+  },
+  {
+   "wait": 400
+  },
+  {
+   "key": "Alt+S"
+  },
+  {
+   "wait": 400
+  },
+  {
+   "click_on": {
+    "button": "skill_tab:4058"
+   }
+  },
+  {
+   "wait": 300
+  },
+  {
+   "drag_on": [
+    {
+     "skill": 2279
+    },
+    {
+     "hotkey": 0
+    }
+   ]
+  },
+  {
+   "wait": 300
+  },
+  {
+   "key": "Alt+S"
+  },
+  {
+   "wait": 300
+  },
+  {
+   "key": "F1"
+  },
+  {
+   "wait": 200
+  },
+  {
+   "click_unit": {
+    "kind": "monster",
+    "name": "Dummy 10"
+   }
+  },
+  {
+   "wait_for": {
+    "event": "SkillHit",
+    "pause": true,
+    "ms": 15000
+   }
+  },
+  {
+   "move": [
+    1000,
+    700
+   ]
+  },
+  {
+   "cmd": {
+    "cmd": "clock",
+    "action": "step",
+    "ms": 250
+   }
+  },
+  {
+   "expect": {
+    "state_at_least": {
+     "world_strs.1702": 1
+    }
+   }
+  },
+  {
+   "shot": "hit-power-swing",
+   "crop": [
+    212,
+    60,
+    600,
+    560
+   ],
+   "threshold": 30
+  },
+  {
+   "cmd": {
+    "cmd": "clock",
+    "action": "resume"
+   }
+  },
+  {
+   "wait": 4000
+  },
+  {
+   "drag_on": [
+    {
+     "hotkey": 0
+    },
+    {
+     "point": [
+      700,
+      500
+     ]
+    }
+   ]
+  },
+  {
+   "wait": 300
+  },
+  {
+   "say": "@job 4056"
+  },
+  {
+   "wait": 600
+  },
+  {
+   "say": "@allskill"
+  },
+  {
+   "wait": 500
+  },
+  {
+   "say": "@qaequip 1701"
+  },
+  {
+   "wait": 500
+  },
+  {
+   "say": "@item 1750 50"
+  },
+  {
+   "wait": 500
+  },
+  {
+   "say": "@qaequip 1750"
+  },
+  {
+   "wait": 500
+  },
+  {
+   "say": "@heal"
+  },
+  {
+   "wait": 400
+  },
+  {
+   "say": "@heal"
+  },
+  {
+   "wait": 400
+  },
+  {
+   "key": "Alt+S"
+  },
+  {
+   "wait": 400
+  },
+  {
+   "click_on": {
+    "button": "skill_tab:4056"
+   }
+  },
+  {
+   "wait": 300
+  },
+  {
+   "drag_on": [
+    {
+     "skill": 2236
+    },
+    {
+     "hotkey": 0
+    }
+   ]
+  },
+  {
+   "wait": 300
+  },
+  {
+   "key": "Alt+S"
+  },
+  {
+   "wait": 300
+  },
+  {
+   "key": "F1"
+  },
+  {
+   "wait": 200
+  },
+  {
+   "click_unit": {
+    "kind": "monster",
+    "name": "Dummy 10"
+   }
+  },
+  {
+   "wait_for": {
+    "event": "SkillHit",
+    "pause": true,
+    "ms": 15000
+   }
+  },
+  {
+   "move": [
+    1000,
+    700
+   ]
+  },
+  {
+   "cmd": {
+    "cmd": "clock",
+    "action": "step",
+    "ms": 250
+   }
+  },
+  {
+   "expect": {
+    "state_at_least": {
+     "world_strs.1650": 1
+    }
+   }
+  },
+  {
+   "shot": "hit-aimed-bolt",
+   "crop": [
+    212,
+    60,
+    600,
+    560
+   ],
+   "threshold": 30
+  },
+  {
+   "cmd": {
+    "cmd": "clock",
+    "action": "resume"
+   }
+  },
+  {
+   "wait": 4000
+  },
+  {
+   "drag_on": [
+    {
+     "hotkey": 0
+    },
+    {
+     "point": [
+      700,
+      500
+     ]
+    }
+   ]
+  },
+  {
+   "wait": 300
+  },
+  {
+   "say": "@job 4067"
+  },
+  {
+   "wait": 600
+  },
+  {
+   "say": "@allskill"
+  },
+  {
+   "wait": 500
+  },
+  {
+   "say": "@item 717 20"
+  },
+  {
+   "wait": 500
+  },
+  {
+   "say": "@heal"
+  },
+  {
+   "wait": 400
+  },
+  {
+   "say": "@heal"
+  },
+  {
+   "wait": 400
+  },
+  {
+   "move": [
+    1000,
+    700
+   ]
+  },
+  {
+   "say": "@useskill 2447 5 {first}"
+  },
+  {
+   "wait_for": {
+    "event": "GroundSkill",
+    "pause": true,
+    "ms": 15000
+   }
+  },
+  {
+   "move": [
+    1000,
+    700
+   ]
+  },
+  {
+   "cmd": {
+    "cmd": "clock",
+    "action": "step",
+    "ms": 250
+   }
+  },
+  {
+   "expect": {
+    "state_at_least": {
+     "world_strs.1282": 1,
+     "world_strs.1283": 1
+    }
+   }
+  },
+  {
+   "shot": "ground-diamond-dust",
+   "crop": [
+    212,
+    60,
+    600,
+    560
+   ],
+   "threshold": 30
+  },
+  {
+   "cmd": {
+    "cmd": "clock",
+    "action": "resume"
+   }
+  },
+  {
+   "wait": 5000
+  },
+  {
+   "say": "@killmonster2"
+  },
+  {
+   "wait": 300
+  },
+  {
+   "say": "@unloadnpcfile {repo}/.claude/skills/rustnarok-dev/npc/qa-equip.txt"
+  },
+  {
+   "wait": 300
+  },
+  {
+   "expect": {
+    "hotkeys": {
+     "0": null
+    }
+   }
+  },
+  {
+   "say": "@itemreset"
+  },
+  {
+   "wait": 300
+  },
+  {
+   "say": "@skreset"
+  },
+  {
+   "wait": 300
+  },
+  {
+   "say": "@set BaseLevel 1"
+  },
+  {
+   "wait": 300
+  },
+  {
+   "say": "@job 0"
+  },
+  {
+   "wait": 500
+  }
+ ]
+}
