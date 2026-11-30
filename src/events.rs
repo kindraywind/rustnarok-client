@@ -906,7 +906,7 @@ impl App {
                 PET => job_names.get(&unit.job).and_then(|name| pet_sprites(grf, name, pets.tables.accessory_acts.get(&unit.head_bottom))),
                 MERCENARY if (6017..=6046).contains(&unit.job) => job_names.get(&unit.job).and_then(|name| SpriteSet::mercenary(grf, unit.job, name)),
                 // Hidden NPCs (script triggers) have no sprite in the client either; a warp portal is only its rings.
-                _ if HIDDEN_JOBS.contains(&unit.job) || unit.job == WARP_JOB => None,
+                _ if hidden_job(unit.job) => None,
                 _ => job_names.get(&unit.job).and_then(|name| SpriteSet::single(grf, name, unit.kind)),
             };
             let mut actor = Actor::new(unit.name.clone(), sprites, unit.position.map(i32::from), unit.direction, unit.speed);
@@ -915,7 +915,7 @@ impl App {
             actor.job = unit.job;
             actor.level = unit.level;
             actor.look = drawn_as_player(unit.kind, unit.job).then(|| unit_look(unit));
-            actor.hidden = HIDDEN_JOBS.contains(&unit.job) || unit.job == WARP_JOB;
+            actor.hidden = hidden_job(unit.job);
             actor.cloaked = unit.option & actor::UNSEEN_OPTIONS != 0;
             actor.hide_option = unit.option;
             actor.pick_size = unit.size;
