@@ -1988,8 +1988,14 @@ impl Game {
     /// A cast start by `source` of the STR world effect `effect` for `cast_ms`; nothing for a caster not in sight.
     pub(crate) fn cast_world(&mut self, gpu: &Gpu, grf: &Grf, table: &effects::Table, effect: u32, source: u32, cast_ms: u32) {
         if let Some(at) = self.feet(source, control::now()) {
-            self.effects.cast_world(gpu, grf, table, effect, (source != self.account_id).then_some(source), at, cast_ms);
+            self.effects.cast_world(gpu, grf, table, effect, Some((source != self.account_id).then_some(source)), at, cast_ms);
         }
+    }
+
+    /// A cast start of the STR world effect `effect` at the cell the cast aims at, for `cast_ms`.
+    pub(crate) fn cast_world_at(&mut self, gpu: &Gpu, grf: &Grf, table: &effects::Table, effect: u32, cell: [u16; 2], cast_ms: u32) {
+        let at = self.world.cell_position(cell.map(f32::from));
+        self.effects.cast_world(gpu, grf, table, effect, None, at, cast_ms);
     }
 
     /// A use packet of Petitio (or its damage) or Gale Storm at `level` on `target`; nothing for a target not in sight.

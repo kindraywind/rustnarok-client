@@ -2853,8 +2853,10 @@ pub const MOONLIGHT_SKILL: u16 = 8009;
 pub const HELL_INFERNO_SKILL: u16 = 2212;
 /// Hell Inferno's side pillar and its ground mark.
 const HELL_INFERNO_SIDES: [u32; 2] = [1553, 1554];
-/// Chain Lightning's cast ball: it plays to its own end, not cut with the cast.
-const CHAIN_LIGHTNING_CAST: u32 = 1635;
+/// Chain Lightning's cast ball and Climax's cast flash: they play to their own end, not cut with the cast.
+const UNCUT_CASTS: [u32; 2] = [1635, 1802];
+/// Psychic Wave's and Diamond Dust's cast marks: at the cell the cast aims at, owned by no unit.
+pub const CAST_AT_CELL: [u32; 2] = [1290, 1284];
 
 /// Where Hell Inferno's four side pillars stand round a target at `at`: 15 units out on the diagonals.
 pub fn hell_inferno_sides(at: Vector) -> [Vector; 4] {
@@ -3584,14 +3586,15 @@ impl Effects {
         }
     }
 
-    /// A cast start by `unit` (None = the player) standing at `at`: the STR world effect `effect` for the cast's `cast_ms`.
-    pub fn cast_world(&mut self, gpu: &Gpu, grf: &Grf, table: &Table, effect: u32, unit: Option<u32>, at: Vector, cast_ms: u32) {
+    /// A cast start by `owner` (Some(None) = the player; None = no unit, at the cell) at `at`: the STR world effect `effect` for
+    /// the cast's `cast_ms`.
+    pub fn cast_world(&mut self, gpu: &Gpu, grf: &Grf, table: &Table, effect: u32, owner: Option<Option<u32>>, at: Vector, cast_ms: u32) {
         let id = table.min_id(effect, self.min);
         if table.off_in_min(effect, self.min) {
             return;
         }
-        if let Some(copy) = self.launch_world(gpu, grf, table, id, Some(unit), at, false, 0).and_then(|serial| self.worlds.get_mut(serial))
-            && effect != CHAIN_LIGHTNING_CAST
+        if let Some(copy) = self.launch_world(gpu, grf, table, id, owner, at, false, 0).and_then(|serial| self.worlds.get_mut(serial))
+            && !UNCUT_CASTS.contains(&effect)
         {
             copy.cut_with_cast(cast_ms);
         }
@@ -8078,6 +8081,28 @@ mod tests {
     }
 
     #[test]
+    fn casts_start_their_world_effects_for_the_other_jobs() {
+        let table = Table::load();
+        // A cast pair on the caster: an Arch Mage's, an Arch Bishop's, a Genetic's and a homunculus's (in Bash's burst).
+        for (skill, ids) in [(5214, vec![1738, 1739]), (5237, vec![1782, 1783]), (2038, vec![1629, 1630]), (2477, vec![1422, 1423]), (8057, vec![2333])] {
+            assert_eq!(table.cast_extras(skill), ids, "{skill}");
+        }
+        assert_eq!(table.cast_aura(8057, 12), Some(16));
+        // Under /mineffect: Cart Cannon's pair has its own files, and the second of a few pairs is left out.
+        assert_eq!([1422, 1423, 1290, 1284].map(|id| table.min_id(id, true)), [1499, 1500, 1456, 1452]);
+        assert!([1688, 1563, 1621, 1822, 1925, 1888].iter().all(|&id| table.off_in_min(id, true) && !table.off_in_min(id, false)));
+        // Psychic Wave's and Diamond Dust's marks are their casts' own rows; Climax's loop starts 200 ms in.
+        assert!(CAST_AT_CELL.iter().all(|id| table.cast_extras(2449).contains(id) || table.cast_extras(2447).contains(id)));
+        assert_eq!((table.cast_extras(5232), table.world(1803).unwrap().delay, UNCUT_CASTS), (vec![1802, 1803], 200, [1635, 1802]));
+        // Every extra from 1200 on (the older ones are made in code) is an STR world effect, under /mineffect too.
+        for (&skill, ids) in &table.casts {
+            for id in ids.iter().skip(1).map(|&id| id as u32).filter(|&id| id >= 1200) {
+                assert!(table.world(id).is_some() && table.world(table.min_id(id, true)).is_some(), "{skill}: {id}");
+            }
+        }
+    }
+
+    #[test]
     fn warlock_skills_start_their_world_effects() {
         let table = Table::load();
         // Casts: Soul Expansion, Hell Inferno and Chain Lightning glow in no aura and still start theirs.
@@ -8143,8 +8168,8 @@ mod tests {
         assert_eq!([5401, 5507, 6001, 6006, 6525, 6606].map(|skill| table.cast_aura(skill, 12)), [None; 6]);
         assert_eq!([5400, 6007, 6607].map(|skill| table.cast_aura(skill, 12)).len(), 3);
         // The table's rows, as the issue lists them: 766 skills and 5 None rows, and the four ninja casts' dark ribbons.
-        assert_eq!(table.casts.len(), 780);
-        assert!(include_str!("effects.txt").lines().filter(|line| line.starts_with("cast\t")).count() == 795);
+        assert_eq!(table.casts.len(), 781);
+        assert!(include_str!("effects.txt").lines().filter(|line| line.starts_with("cast\t")).count() == 897);
     }
 
     #[test]

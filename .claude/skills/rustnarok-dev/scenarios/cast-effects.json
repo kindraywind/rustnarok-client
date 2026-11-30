@@ -1,0 +1,488 @@
+{
+  "about": "What a cast starts beside its aura, for jobs other than the Warlock: an Arch Mage's Destructive Hurricane and Crystal Impact, an Arch Bishop's Judex, a Genetic's Mandragora Howling, a Cardinal's Benedictum and a Sorcerer's Psychic Wave (its mark at the cell the cast aims at), each cast on the character itself with @useskill and checked in the state's world_strs 600 ms into the cast. Ends a Novice without skills.",
+  "account": "",
+  "slot": 0,
+  "steps": [
+    {
+      "say": "@warp prt_fild08 170 360"
+    },
+    {
+      "settle": 1500
+    },
+    {
+      "say": "@killmonster2"
+    },
+    {
+      "wait": 500
+    },
+    {
+      "say": "@set BaseLevel 98"
+    },
+    {
+      "wait": 500
+    },
+    {
+      "say": "@job 4255"
+    },
+    {
+      "wait": 600
+    },
+    {
+      "say": "@allskill"
+    },
+    {
+      "wait": 500
+    },
+    {
+      "say": "@heal"
+    },
+    {
+      "wait": 400
+    },
+    {
+      "move": [
+        1000,
+        740
+      ]
+    },
+    {
+      "say": "@useskill 5215 5 {first}"
+    },
+    {
+      "wait_for": {
+        "event": "Casting",
+        "pause": true,
+        "ms": 15000
+      }
+    },
+    {
+      "move": [
+        1000,
+        740
+      ]
+    },
+    {
+      "cmd": {
+        "cmd": "clock",
+        "action": "step",
+        "ms": 600
+      }
+    },
+    {
+      "expect": {
+        "state_at_least": {
+          "world_strs.1734": 1,
+          "world_strs.1735": 1
+        }
+      }
+    },
+    {
+      "shot": "cast-destructive-hurricane",
+      "crop": [
+        212,
+        60,
+        600,
+        560
+      ],
+      "threshold": 30
+    },
+    {
+      "cmd": {
+        "cmd": "clock",
+        "action": "resume"
+      }
+    },
+    {
+      "wait": 6000
+    },
+    {
+      "say": "@job 4255"
+    },
+    {
+      "wait": 600
+    },
+    {
+      "say": "@allskill"
+    },
+    {
+      "wait": 500
+    },
+    {
+      "say": "@heal"
+    },
+    {
+      "wait": 400
+    },
+    {
+      "move": [
+        1000,
+        740
+      ]
+    },
+    {
+      "say": "@useskill 5225 5 {first}"
+    },
+    {
+      "wait_for": {
+        "event": "Casting",
+        "pause": true,
+        "ms": 15000
+      }
+    },
+    {
+      "move": [
+        1000,
+        740
+      ]
+    },
+    {
+      "cmd": {
+        "cmd": "clock",
+        "action": "step",
+        "ms": 600
+      }
+    },
+    {
+      "expect": {
+        "state_at_least": {
+          "world_strs.1856": 1,
+          "world_strs.1857": 1
+        }
+      }
+    },
+    {
+      "shot": "cast-crystal-impact",
+      "crop": [
+        212,
+        60,
+        600,
+        560
+      ],
+      "threshold": 30
+    },
+    {
+      "cmd": {
+        "cmd": "clock",
+        "action": "resume"
+      }
+    },
+    {
+      "wait": 6000
+    },
+    {
+      "say": "@job 4063"
+    },
+    {
+      "wait": 600
+    },
+    {
+      "say": "@allskill"
+    },
+    {
+      "wait": 500
+    },
+    {
+      "say": "@heal"
+    },
+    {
+      "wait": 400
+    },
+    {
+      "move": [
+        1000,
+        740
+      ]
+    },
+    {
+      "say": "@useskill 2038 5 {first}"
+    },
+    {
+      "wait_for": {
+        "event": "Casting",
+        "pause": true,
+        "ms": 15000
+      }
+    },
+    {
+      "move": [
+        1000,
+        740
+      ]
+    },
+    {
+      "cmd": {
+        "cmd": "clock",
+        "action": "step",
+        "ms": 600
+      }
+    },
+    {
+      "expect": {
+        "state_at_least": {
+          "world_strs.1629": 1,
+          "world_strs.1630": 1
+        }
+      }
+    },
+    {
+      "shot": "cast-judex",
+      "crop": [
+        212,
+        60,
+        600,
+        560
+      ],
+      "threshold": 30
+    },
+    {
+      "cmd": {
+        "cmd": "clock",
+        "action": "resume"
+      }
+    },
+    {
+      "wait": 6000
+    },
+    {
+      "say": "@job 4078"
+    },
+    {
+      "wait": 600
+    },
+    {
+      "say": "@allskill"
+    },
+    {
+      "wait": 500
+    },
+    {
+      "say": "@heal"
+    },
+    {
+      "wait": 400
+    },
+    {
+      "move": [
+        1000,
+        740
+      ]
+    },
+    {
+      "say": "@useskill 2492 5 {first}"
+    },
+    {
+      "wait_for": {
+        "event": "Casting",
+        "pause": true,
+        "ms": 15000
+      }
+    },
+    {
+      "move": [
+        1000,
+        740
+      ]
+    },
+    {
+      "cmd": {
+        "cmd": "clock",
+        "action": "step",
+        "ms": 600
+      }
+    },
+    {
+      "expect": {
+        "state_at_least": {
+          "world_strs.1641": 1
+        }
+      }
+    },
+    {
+      "shot": "cast-mandragora",
+      "crop": [
+        212,
+        60,
+        600,
+        560
+      ],
+      "threshold": 30
+    },
+    {
+      "cmd": {
+        "cmd": "clock",
+        "action": "resume"
+      }
+    },
+    {
+      "wait": 6000
+    },
+    {
+      "say": "@job 4256"
+    },
+    {
+      "wait": 600
+    },
+    {
+      "say": "@allskill"
+    },
+    {
+      "wait": 500
+    },
+    {
+      "say": "@heal"
+    },
+    {
+      "wait": 400
+    },
+    {
+      "move": [
+        1000,
+        740
+      ]
+    },
+    {
+      "say": "@useskill 5282 5 {first}"
+    },
+    {
+      "wait_for": {
+        "event": "Casting",
+        "pause": true,
+        "ms": 15000
+      }
+    },
+    {
+      "move": [
+        1000,
+        740
+      ]
+    },
+    {
+      "cmd": {
+        "cmd": "clock",
+        "action": "step",
+        "ms": 600
+      }
+    },
+    {
+      "expect": {
+        "state_at_least": {
+          "world_strs.1888": 1,
+          "world_strs.1889": 1
+        }
+      }
+    },
+    {
+      "shot": "cast-benedictum",
+      "crop": [
+        212,
+        60,
+        600,
+        560
+      ],
+      "threshold": 30
+    },
+    {
+      "cmd": {
+        "cmd": "clock",
+        "action": "resume"
+      }
+    },
+    {
+      "wait": 6000
+    },
+    {
+      "say": "@job 4067"
+    },
+    {
+      "wait": 600
+    },
+    {
+      "say": "@allskill"
+    },
+    {
+      "wait": 500
+    },
+    {
+      "say": "@heal"
+    },
+    {
+      "wait": 400
+    },
+    {
+      "move": [
+        1000,
+        740
+      ]
+    },
+    {
+      "say": "@useskill 2449 5 {first}"
+    },
+    {
+      "wait_for": {
+        "event": "Casting",
+        "pause": true,
+        "ms": 15000
+      }
+    },
+    {
+      "move": [
+        1000,
+        740
+      ]
+    },
+    {
+      "cmd": {
+        "cmd": "clock",
+        "action": "step",
+        "ms": 600
+      }
+    },
+    {
+      "expect": {
+        "state_at_least": {
+          "world_strs.1290": 1
+        }
+      }
+    },
+    {
+      "shot": "cast-psychic-wave",
+      "crop": [
+        212,
+        60,
+        600,
+        560
+      ],
+      "threshold": 30
+    },
+    {
+      "cmd": {
+        "cmd": "clock",
+        "action": "resume"
+      }
+    },
+    {
+      "wait": 6000
+    },
+    {
+      "wait": 6000
+    },
+    {
+      "say": "@skreset"
+    },
+    {
+      "wait": 300
+    },
+    {
+      "say": "@set BaseLevel 1"
+    },
+    {
+      "wait": 300
+    },
+    {
+      "say": "@job 0"
+    },
+    {
+      "wait": 500
+    }
+  ]
+}
