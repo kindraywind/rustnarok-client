@@ -8103,6 +8103,32 @@ mod tests {
     }
 
     #[test]
+    fn uses_start_their_world_effects_for_the_other_jobs() {
+        let table = Table::load();
+        // On the target: a Summoner's Grooming (and Purring), Bite and Hiss, a Cardinal's Mediale Votum.
+        for (skill, id) in [(5049, 1123), (5050, 1123), (5019, 1105), (5047, 1126), (5269, 1808)] {
+            assert_eq!(table.used(skill), Some(&[(Who::Target, id)][..]), "{skill}");
+        }
+        // On the caster and on the target: Dragonic Aura's two pairs; Frozen Slash's flash and its eight shards on the caster.
+        assert_eq!(table.used(5210), Some(&[(Who::Caster, 1722), (Who::Caster, 1723), (Who::Target, 1724), (Who::Target, 1725)][..]));
+        assert_eq!(table.used(5237).unwrap().len(), 9);
+        // A skill that showed something keeps it: Mother Net's own row comes first.
+        assert_eq!(table.used(5304).unwrap()[0], (Who::Caster, MOTHER_NET));
+        // Under /mineffect: Sacrament has its own file; the second of Counter Slash's pair, Reparatio's first and Competentia's
+        // second are left out.
+        assert_eq!(table.min_id(1287, true), 1453);
+        assert!([1393, 1831, 1850].iter().all(|&id| table.off_in_min(id, true)));
+        // Cold Force's ground ring: its folder and file have a space in their names.
+        assert_eq!(table.used(8446), Some(&[(Who::Target, 2260), (Who::Target, 2261)][..]));
+        assert_eq!(table.world(2261).unwrap().file, world_str::Source::Named("diluvio/diluvio_cold_force _bottom/diluvio_cold_force _bottom".into()));
+        // Wind Cutter's blade is one of two by the way its caster faces: not a plain row.
+        assert_eq!(table.used(2005), None);
+        // Each is an STR world effect, under /mineffect too.
+        let ids = [1123, 1105, 1126, 1808, 1722, 1723, 1724, 1725, 1781, 1785, 1792, 1287, 2139, 2340];
+        assert!(ids.iter().all(|&id| table.world(id).is_some() && table.world(table.min_id(id, true)).is_some()));
+    }
+
+    #[test]
     fn warlock_skills_start_their_world_effects() {
         let table = Table::load();
         // Casts: Soul Expansion, Hell Inferno and Chain Lightning glow in no aura and still start theirs.
