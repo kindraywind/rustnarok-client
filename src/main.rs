@@ -4145,6 +4145,14 @@ fn may_move(last: Option<u64>, now: u64) -> bool {
     last.is_none_or(|last| now > last + MOVE_GAP_MS)
 }
 
+/// The screen direction W, A, S, D held point (up, left, down, right; diagonals combine), one long; none when nothing
+/// is held or they cancel out.
+fn wasd_toward([w, a, s, d]: [bool; 4]) -> Option<[f32; 2]> {
+    let [x, y] = [f32::from(u8::from(d)) - f32::from(u8::from(a)), f32::from(u8::from(s)) - f32::from(u8::from(w))];
+    let length = x.hypot(y);
+    (length > 0.0).then(|| [x / length, y / length])
+}
+
 /// Whether the held button walks toward the pointer now: held, nothing pending (an item being picked up), and more
 /// than MOVE_GAP_MS whole milliseconds since the last try.
 fn follows_pointer(held: bool, pending: bool, last_try: Option<u64>, now: u64) -> bool {
@@ -4732,6 +4740,8 @@ struct App {
     quitting: bool,
     /// Tab is held down (the fourth shortcut modifier).
     tab_held: bool,
+    /// Extras' WASD walking: which of W, A, S, D are held (`input::wasd_key`).
+    wasd_held: [bool; 4],
     /// The key pressed last. An auto-repeat fires its shortcut only for this key.
     last_key: Option<Key>,
     /// The game went back to character select at least once.
@@ -5419,6 +5429,8 @@ impl ApplicationHandler<NetEvent> for App {
             }
             // Shown again after being covered or minimised: draw now, not when the slow covered pace comes round.
             WindowEvent::Occluded(false) => gpu.window.request_redraw(),
+            // A key let go in another app never comes back here: WASD stops walking.
+            WindowEvent::Focused(false) => self.wasd_held = [false; 4],
             // A game frame asked for too soon after the last waits for `request_frame`, which asks again once it's due. A
             // command that draws (`state`, a screenshot) calls `redraw` itself.
             WindowEvent::RedrawRequested if self.loading.is_none() && matches!(self.scene, Scene::Game(_)) && gpu.too_soon() => {}
@@ -5487,13 +5499,16 @@ impl ApplicationHandler<NetEvent> for App {
                 if let Some(goal) = game.stored_walk.frame(game.player.busy(control::now()), game.player.dead) {
                     game.send_walk(goal, now);
                 }
-                // Each try decides again: Ctrl does nothing, Shift, a chat room or sitting turn, else a walk.
-                if follows_pointer(game.walk_held, game.pending.is_some() || game.attack.is_some(), game.last_walk_try, whole_ms(now))
+                // Each try decides again: Ctrl does nothing, Shift, a chat room or sitting turn, else a walk. Extras' W, A,
+                // S, D held take the pointer's place (unless something holds the clicks) with a point a little off the
+                // player that way on screen, so the walk follows the camera's turn.
+                let wasd = wasd_toward(self.wasd_held).filter(|_| !game.clicks_held()).and_then(|toward| game.screen_step(toward));
+                if follows_pointer(game.walk_held || wasd.is_some(), game.pending.is_some() || game.attack.is_some(), game.last_walk_try, whole_ms(now))
                     && !game.world_locked()
                     && let Some(assets) = &self.assets
-                    && !game.on_ui(self.cursor, assets.message.size)
+                    && let Some(point) = wasd.or_else(|| (!game.on_ui(self.cursor, assets.message.size)).then_some(self.cursor))
                 {
-                    let cell = game.ground_cell(self.cursor);
+                    let cell = game.ground_cell(point);
                     let (ctrl, shift) = (self.modifiers.control_key(), self.modifiers.shift_key());
                     if let (Some(cell), Some(act)) = (cell, held_try(ctrl, shift, game.player.sitting, game.room.is_some(), cell.is_some())) {
                         game.last_walk_try = Some(whole_ms(now));
@@ -5948,6 +5963,7 @@ fn main() {
         char_server: 0,
         quitting: false,
         tab_held: false,
+        wasd_held: [false; 4],
         last_key: None,
         returned: false,
         account: None,
@@ -7308,6 +7324,13 @@ mod tests {
         assert_eq!(stuck(Some(PICKUP_RETRY_MS + 1), PICKUP_RETRIES - 1), PickStep::Retry);
         assert_eq!(stuck(Some(PICKUP_RETRY_MS + 1), PICKUP_RETRIES), PickStep::Drop);
         assert_eq!(stuck(Some(0), PICKUP_RETRIES), PickStep::Wait, "a walk just sent finishes first");
+        // W, A, S, D held point up, left, down, right on screen; two combine one long, opposite ones cancel.
+        assert_eq!(wasd_toward([false; 4]), None);
+        assert_eq!(wasd_toward([true, false, false, false]), Some([0.0, -1.0]));
+        assert_eq!(wasd_toward([false, true, false, false]), Some([-1.0, 0.0]));
+        assert_eq!(wasd_toward([true, true, true, false]), Some([-1.0, 0.0]), "W and S cancel");
+        let [x, y] = wasd_toward([false, false, true, true]).unwrap();
+        assert!((x - y).abs() < 1e-6 && (x.hypot(y) - 1.0).abs() < 1e-6, "S+D: down-right, one long");
         // The held button follows the pointer only once nothing is pending, more than MOVE_GAP_MS after its last try.
         assert!(!follows_pointer(true, true, None, 0));
         assert!(follows_pointer(true, false, None, 0));

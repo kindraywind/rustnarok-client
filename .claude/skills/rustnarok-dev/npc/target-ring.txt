@@ -1,0 +1,9 @@
+// Extras' wheel target and target ring: a Pupa (it never moves) that doesn't die, on the open path of gef_fild07 at
+// 56,228, beside where the player stands. Loaded and unloaded by scenarios/wasd-extras.json.
+gef_fild07,1,1,0	script	RingPupa	-1,{
+OnInit:
+	monster "gef_fild07", 56, 228, "--ja--", 1008, 1;
+	setunitdata $@mobid[0], UMOB_MAXHP, 50000000;
+	setunitdata $@mobid[0], UMOB_HP, 50000000;
+	end;
+}

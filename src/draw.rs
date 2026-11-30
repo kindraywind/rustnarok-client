@@ -3444,6 +3444,30 @@ impl App {
                 tile(&assets.navi_marker[navigation::marker_frame(ms)], cell, world::CELL / 2.0, tint);
             }
         }
+        // Extras' target ring: the navigation's turning marker, tinted blue, under the monster being attacked.
+        if let Some(unit) = game
+            .attack
+            .as_ref()
+            .filter(|_| self.graphics.target_ring)
+            .and_then(|attack| game.units.get(&attack.target))
+            .filter(|unit| unit.vanish.is_none() && !unit.dead)
+        {
+            let cell = actor::drawn_cell(unit.position(now));
+            if let Some(corners) = game.world.cell_quad(cell) {
+                let grow = world::CELL * 0.75;
+                let tint = [0.25, 0.6, 1.0, 1.0];
+                let vertex = |corner: usize, uv: [f32; 2]| {
+                    let [x, y, z] = corners[corner];
+                    world::MeshVertex { position: [x + (uv[0] * 2.0 - 1.0) * grow, y + CAST_SQUARE_LIFT, z + (uv[1] * 2.0 - 1.0) * grow], uv, tint }
+                };
+                let [a, b, c, e] = [vertex(0, [0.0, 0.0]), vertex(1, [1.0, 0.0]), vertex(2, [0.0, 1.0]), vertex(3, [1.0, 1.0])];
+                // The marker's last frame, held: the full ring (the navigation plays the four, growing from a dot that
+                // the monster would hide). Drawn twice so it reads solid over bright ground, not see-through.
+                for _ in 0..2 {
+                    effect_meshes.push((&assets.navi_marker[3], vec![a, b, e, a, e, c], false));
+                }
+            }
+        }
         // The ground cursor: its square over the cell, at the corner heights of the ground tile it's part of.
         if let (Some(texture), Some(corners)) = (&assets.ground_grid, game.ground_mark.and_then(|cell| game.world.cell_quad(cell))) {
             let vertex = |corner: usize, uv| {
