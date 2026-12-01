@@ -2930,6 +2930,7 @@ impl App {
         if let Some(amount) = &game.amount {
             amount.draw(shop_layer.window(), &assets.chrome, &assets.message, [&assets.ok, &assets.cancel], messages, pointer);
         }
+        let mut item_links = Vec::new();
         // The description and the worn piece beside it, their option rows level.
         let unix_now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |time| time.as_secs());
         let mut compared = compared.map(|mut window| {
@@ -2943,19 +2944,56 @@ impl App {
                 iteminfo::pair(window, beside);
             }
             let names = (card_names, &messages[..], &game.char_names);
-            window.draw(shop_layer.esc(W::ItemInfo), &mut tooltip, &assets.chrome, &assets.item_window, icons, items, names, font, &lines, &options, pointer.0);
+            item_links.extend(window.draw(
+                shop_layer.esc(W::ItemInfo),
+                &mut tooltip,
+                &assets.chrome,
+                &assets.item_window,
+                icons,
+                items,
+                names,
+                font,
+                &lines,
+                &options,
+                pointer.0,
+            ));
         }
         if let Some((window, lines, options)) = compared {
             let names = (card_names, &messages[..], &game.char_names);
-            window.draw(shop_layer.esc(W::ItemInfo), &mut tooltip, &assets.chrome, &assets.item_window, icons, items, names, font, &lines, &options, pointer.0);
+            item_links.extend(window.draw(
+                shop_layer.esc(W::ItemInfo),
+                &mut tooltip,
+                &assets.chrome,
+                &assets.item_window,
+                icons,
+                items,
+                names,
+                font,
+                &lines,
+                &options,
+                pointer.0,
+            ));
         }
         if let Some(window) = &mut game.card_window {
             let lines = window.lines(items, messages, unix_now);
             window.fit(lines.len());
             game.card_lines = lines.len();
             let names = (card_names, &messages[..], &game.char_names);
-            window.draw(shop_layer.esc(W::CardInfo), &mut tooltip, &assets.chrome, &assets.item_window, icons, items, names, font, &lines, &[], pointer.0);
+            item_links.extend(window.draw(
+                shop_layer.esc(W::CardInfo),
+                &mut tooltip,
+                &assets.chrome,
+                &assets.item_window,
+                icons,
+                items,
+                names,
+                font,
+                &lines,
+                &[],
+                pointer.0,
+            ));
         }
+        game.item_links = item_links;
         if let Some(view) = &game.card_view {
             view.draw(shop_layer.esc(W::CardPicture), &assets.chrome, &assets.item_window, icons, pointer.0);
         }

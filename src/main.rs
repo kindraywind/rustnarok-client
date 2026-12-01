@@ -1665,6 +1665,8 @@ struct Game {
     /// (over them).
     chat_links: Vec<([f32; 4], links::Target)>,
     dialog_links: Vec<([f32; 4], links::Target)>,
+    /// The links in the item and card description windows' text.
+    item_links: Vec<([f32; 4], links::Target)>,
     /// The room we're in, and the window making one.
     room: Option<chatroom::Room>,
     room_make: Option<chatroom::Make>,
@@ -2252,7 +2254,7 @@ fn esc_reached(top: Option<Top>, menu: bool) -> Option<escape::WindowId> {
 /// Whether a click with `top` on top may open a link under it: the NPC window's, or the chat log's. The log takes no
 /// click of its own (it lets the world have it), so nothing is on top over it; any other window over the log covers it.
 fn takes_link(top: Option<Top>) -> bool {
-    matches!(top, None | Some(Top::NpcDialog | Top::Chat))
+    matches!(top, None | Some(Top::NpcDialog | Top::Chat | Top::Esc(escape::WindowId::ItemInfo | escape::WindowId::CardInfo)))
 }
 
 fn esc_panel(id: Panel) -> Option<escape::WindowId> {

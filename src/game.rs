@@ -1707,12 +1707,15 @@ impl Game {
         };
     }
 
-    /// The item link under the pointer: the NPC window's, else the chat log's where no window covers it.
+    /// The item link under the pointer: the NPC window's, else an item description's where the NPC window doesn't
+    /// cover it, else the chat log's where no window covers it.
     pub(crate) fn link_at(&self, cursor: [f32; 2]) -> Option<&links::Target> {
         if self.minimap_window.covers(cursor) {
             return None;
         }
-        links::at(&self.dialog_links, cursor).or_else(|| self.window_at(cursor).is_none().then(|| links::at(&self.chat_links, cursor)).flatten())
+        links::at(&self.dialog_links, cursor)
+            .or_else(|| (!self.on_npc_window(cursor)).then(|| links::at(&self.item_links, cursor)).flatten())
+            .or_else(|| self.window_at(cursor).is_none().then(|| links::at(&self.chat_links, cursor)).flatten())
     }
 
     pub(crate) fn on_control(&self, cursor: [f32; 2]) -> bool {
