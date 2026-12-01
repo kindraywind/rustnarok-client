@@ -4748,7 +4748,7 @@ struct App {
     /// Extras' WASD walking: which of W, A, S, D are held (`input::wasd_key`).
     wasd_held: [bool; 4],
     /// Extras' WASD walking: the last key went (let go, the window or a text box took it), so the walk stops on the
-    /// player's cell once a walk may go out (`wasd_stops`).
+    /// cell its step under way enters once a walk may go out (`wasd_stops`).
     wasd_stop: bool,
     /// The key pressed last. An auto-repeat fires its shortcut only for this key.
     last_key: Option<Key>,
@@ -5518,11 +5518,15 @@ impl ApplicationHandler<NetEvent> for App {
                     self.wasd_held = [false; 4];
                     self.wasd_stop = true;
                 }
-                // With the last one gone the walk ends on the cell the player is drawn on, not a step's length ahead.
+                // With the last one gone the walk ends on the cell its step under way enters, not a step's length ahead.
+                // rathena takes a new goal only when that step ends and paths from there, and it is REMOTE_DELAY ahead of
+                // the drawn walk: the cell the player is drawn on is mostly the one it leaves, and it would walk one back.
+                // An attack or pickup begun since leads its own walk.
                 if wasd_stops(self.wasd_stop, self.wasd_held, game.last_move, whole_ms(now)) {
                     self.wasd_stop = false;
-                    if game.player.moving() && !game.world_locked() {
-                        let cell = actor::drawn_cell(game.player.position(control::now()));
+                    let server_ms = shown_ms(control::now()) + actor::REMOTE_DELAY.as_millis() as u64;
+                    let free = !game.world_locked() && game.attack.is_none() && game.pending.is_none();
+                    if let Some(cell) = game.player.entering(server_ms).filter(|_| free) {
                         game.send_walk(cell, now);
                     }
                 }
