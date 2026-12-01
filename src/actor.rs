@@ -3156,6 +3156,12 @@ impl Actor {
         self.sitting || (!flurry && matches!(timing, Timing::Once(..) | Timing::Span(_)) && action != flinch && action != death && !held_cast)
     }
 
+    /// The cell its walk is entering at shown time `at_ms` (whole ms): the first node reached after it, else the last;
+    /// none while it stands.
+    pub fn entering(&self, at_ms: u64) -> Option<[i32; 2]> {
+        self.path.iter().find(|&&(_, arrives)| arrives > at_ms).or(self.path.last()).map(|&(cell, _)| cell)
+    }
+
     /// Stops walking once the step under way is done (a slide goes on).
     pub fn stop_after_step(&mut self) {
         if !self.sliding {
@@ -4683,6 +4689,19 @@ mod tests {
         assert_eq!(local_time((1000, start), 1500), start + Duration::from_millis(500));
         assert_eq!(local_time((1000, now), 900), now - Duration::from_millis(100));
         assert_eq!(local_time((u32::MAX - 10, start), 5), start + Duration::from_millis(16));
+    }
+
+    #[test]
+    fn enters_the_next_node_of_its_walk() {
+        let start = ms(0);
+        let mut actor = Actor::new("a".into(), None, [10, 10], 0, 150);
+        assert_eq!(actor.entering(0), None, "standing");
+        // Arrivals 112, 324 and 474 ms in (walks_in_step_with_the_server).
+        actor.walk_from([10, 10], [12, 8], vec![[11, 10], [12, 11], [13, 11]], start, start, false);
+        let t = crate::shown_ms(start);
+        assert_eq!(actor.entering(t + 111), Some([11, 10]));
+        assert_eq!(actor.entering(t + 112), Some([12, 11]), "reached: the next one");
+        assert_eq!(actor.entering(t + 9_999), Some([13, 11]), "past the end: the last");
     }
 
     #[test]

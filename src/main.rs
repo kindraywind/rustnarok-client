@@ -4155,6 +4155,11 @@ fn wasd_toward([w, a, s, d]: [bool; 4]) -> Option<[f32; 2]> {
     (length > 0.0).then(|| [x / length, y / length])
 }
 
+/// Whether Extras' WASD walk stops now: a stop is due, no W, A, S or D is held, and a walk may go out (`may_move`).
+fn wasd_stops(due: bool, held: [bool; 4], last_move: Option<u64>, now: u64) -> bool {
+    due && !held.contains(&true) && may_move(last_move, now)
+}
+
 /// Whether the held button walks toward the pointer now: held, nothing pending (an item being picked up), and more
 /// than MOVE_GAP_MS whole milliseconds since the last try.
 fn follows_pointer(held: bool, pending: bool, last_try: Option<u64>, now: u64) -> bool {
@@ -4744,6 +4749,9 @@ struct App {
     tab_held: bool,
     /// Extras' WASD walking: which of W, A, S, D are held (`input::wasd_key`).
     wasd_held: [bool; 4],
+    /// Extras' WASD walking: the last key went (let go, the window or a text box took it), so the walk stops on the
+    /// cell its step under way enters once a walk may go out (`wasd_stops`).
+    wasd_stop: bool,
     /// The key pressed last. An auto-repeat fires its shortcut only for this key.
     last_key: Option<Key>,
     /// The game went back to character select at least once.
@@ -5432,7 +5440,10 @@ impl ApplicationHandler<NetEvent> for App {
             // Shown again after being covered or minimised: draw now, not when the slow covered pace comes round.
             WindowEvent::Occluded(false) => gpu.window.request_redraw(),
             // A key let go in another app never comes back here: WASD stops walking.
-            WindowEvent::Focused(false) => self.wasd_held = [false; 4],
+            WindowEvent::Focused(false) => {
+                self.wasd_stop |= self.wasd_held.contains(&true);
+                self.wasd_held = [false; 4];
+            }
             // A game frame asked for too soon after the last waits for `request_frame`, which asks again once it's due. A
             // command that draws (`state`, a screenshot) calls `redraw` itself.
             WindowEvent::RedrawRequested if self.loading.is_none() && matches!(self.scene, Scene::Game(_)) && gpu.too_soon() => {}
@@ -5504,6 +5515,23 @@ impl ApplicationHandler<NetEvent> for App {
                 // Each try decides again: Ctrl does nothing, Shift, a chat room or sitting turn, else a walk. Extras' W, A,
                 // S, D held take the pointer's place (unless something holds the clicks) with a point a little off the
                 // player that way on screen, so the walk follows the camera's turn.
+                // A text box taking the letters (Enter opened the chat line) lets W, A, S, D go: no walk while typing.
+                if game.text_box_focused() && self.wasd_held.contains(&true) {
+                    self.wasd_held = [false; 4];
+                    self.wasd_stop = true;
+                }
+                // With the last one gone the walk ends on the cell its step under way enters, not a step's length ahead.
+                // rathena takes a new goal only when that step ends and paths from there, and it is REMOTE_DELAY ahead of
+                // the drawn walk: the cell the player is drawn on is mostly the one it leaves, and it would walk one back.
+                // An attack or pickup begun since leads its own walk.
+                if wasd_stops(self.wasd_stop, self.wasd_held, game.last_move, whole_ms(now)) {
+                    self.wasd_stop = false;
+                    let server_ms = shown_ms(control::now()) + actor::REMOTE_DELAY.as_millis() as u64;
+                    let free = !game.world_locked() && game.attack.is_none() && game.pending.is_none();
+                    if let Some(cell) = game.player.entering(server_ms).filter(|_| free) {
+                        game.send_walk(cell, now);
+                    }
+                }
                 let wasd = wasd_toward(self.wasd_held).filter(|_| !game.clicks_held()).and_then(|toward| game.screen_step(toward));
                 if follows_pointer(game.walk_held || wasd.is_some(), game.pending.is_some() || game.attack.is_some(), game.last_walk_try, whole_ms(now))
                     && !game.world_locked()
@@ -5966,6 +5994,7 @@ fn main() {
         quitting: false,
         tab_held: false,
         wasd_held: [false; 4],
+        wasd_stop: false,
         last_key: None,
         returned: false,
         account: None,
@@ -7333,6 +7362,12 @@ mod tests {
         assert_eq!(wasd_toward([true, true, true, false]), Some([-1.0, 0.0]), "W and S cancel");
         let [x, y] = wasd_toward([false, false, true, true]).unwrap();
         assert!((x - y).abs() < 1e-6 && (x.hypot(y) - 1.0).abs() < 1e-6, "S+D: down-right, one long");
+        // The last one let go stops the walk, once a walk may go out; not while another is still held.
+        assert!(wasd_stops(true, [false; 4], None, 0));
+        assert!(!wasd_stops(false, [false; 4], None, 0), "no stop due");
+        assert!(!wasd_stops(true, [false, true, false, false], None, 0), "A still held");
+        assert!(!wasd_stops(true, [false; 4], Some(100), 100 + MOVE_GAP_MS), "a walk went out too lately");
+        assert!(wasd_stops(true, [false; 4], Some(100), 101 + MOVE_GAP_MS));
         // The held button follows the pointer only once nothing is pending, more than MOVE_GAP_MS after its last try.
         assert!(!follows_pointer(true, true, None, 0));
         assert!(follows_pointer(true, false, None, 0));
