@@ -1718,6 +1718,16 @@ impl Game {
             .or_else(|| self.window_at(cursor).is_none().then(|| links::at(&self.chat_links, cursor)).flatten())
     }
 
+    /// The link a click at `cursor` opens, with `top` the window it reaches: an item description's own links there,
+    /// else `link_at` where nothing covers the log.
+    pub(crate) fn link_for(&self, top: Option<Top>, cursor: [f32; 2]) -> Option<&links::Target> {
+        match top {
+            Some(Top::Esc(escape::WindowId::ItemInfo | escape::WindowId::CardInfo)) => links::at(&self.item_links, cursor),
+            top if crate::takes_link(top) => self.link_at(cursor),
+            _ => None,
+        }
+    }
+
     pub(crate) fn on_control(&self, cursor: [f32; 2]) -> bool {
         let inside = |area: [f32; 4]| contains([area[0], area[1]], [area[2], area[3]], cursor);
         let title = self
