@@ -8272,12 +8272,13 @@ mod tests {
         assert_eq!(table.used(2005), Some(&[caster(1690), caster(1692)][..]));
         assert_eq!(ways.map(|phi| table.faced(1692, phi)), [1692, 1691, 1692, 1691]);
         assert_eq!(table.faced(1690, 135), 1690);
-        // The renewed effects of Ignition Break (with its sound), Rolling Cutter and Clearance, in place of the old ones.
-        assert_eq!(table.used(2006), Some(&[caster(1624), caster(1625)][..]));
-        assert!(table.world(1624).unwrap().events.iter().any(|event| matches!(event, world_str::Event::Sound(0, file) if file.ends_with("wl_jackfrost.wav"))));
+        // The renewed effects of Rolling Cutter and Clearance, in place of the old ones.
+        // ponytail: Ignition Break keeps its old burst (722): its renewed pair (1624, 1625) drew only a short swirl over the
+        // head, no beams and no ground mark. Give it its use rows again once that pair is drawn as the game draws it.
+        assert_eq!((table.used(2006), table.skill(2006, "effectIdOnCaster")), (None, vec![722]));
         assert_eq!((table.used(2036), table.min_id(1299, true)), (Some(&[caster(1299)][..]), 1466));
         assert_eq!(table.used(2052), Some(&[target(1557), target(1558)][..]));
-        assert!([2006, 2036, 2052].iter().all(|&skill| table.skill(skill, "effectId").is_empty() && table.skill(skill, "effectIdOnCaster").is_empty()));
+        assert!([2036, 2052].iter().all(|&skill| table.skill(skill, "effectId").is_empty() && table.skill(skill, "effectIdOnCaster").is_empty()));
         // Owned by no unit: Earth Drive's two where its caster stands, smaller at the low levels; Massive Flame Blaster's;
         // Mass Spiral's where its target stands.
         assert_eq!(table.used(2323), Some(&[caster(1706), caster(1707)][..]));

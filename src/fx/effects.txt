@@ -664,6 +664,7 @@ skill	1019	effectId	257
 skill	2001	effectId	756
 skill	2002	effectId	832
 skill	2004	effectId	723
+skill	2006	effectIdOnCaster	722
 skill	2008	hitEffectId	587
 skill	2009	effectId	731
 skill	2011	effectId	749
@@ -5235,8 +5236,6 @@ used	8455	target	2259
 used	8456	target	2013
 used	2005	caster	1690
 used	2005	caster	1692
-used	2006	caster	1624
-used	2006	caster	1625
 used	2036	caster	1299
 used	2052	target	1557
 used	2052	target	1558

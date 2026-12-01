@@ -1,5 +1,5 @@
 {
- "about": "What this batch starts through the STR world effects, each checked in the state's world_strs after its packet: a Rune Knight's Wind Cutter (its blade and the ground mark along the way it faces) and Ignition Break, a Royal Guard's Earth Drive at levels 5 and 1 (owned by no unit, smaller at level 1), a Guillotine Cross's Rolling Cutter, an Arch Bishop's Clearance on a training dummy, and a Mechanic's Arms Cannon cast at it (the shot by the way it faces, and the cast pair). The weapons come from npc/qa-equip.txt. Ends a Novice without skills, items or hotkey, the NPC unloaded.",
+ "about": "What this batch starts through the STR world effects, each checked in the state's world_strs after its packet: a Rune Knight's Wind Cutter (its blade and the ground mark along the way it faces), a Royal Guard's Earth Drive at levels 5 and 1 (owned by no unit, smaller at level 1), a Guillotine Cross's Rolling Cutter, an Arch Bishop's Clearance on a training dummy, and a Mechanic's Arms Cannon cast at it (the shot by the way it faces, and the cast pair). The weapons come from npc/qa-equip.txt. Ends a Novice without skills, items or hotkey, the NPC unloaded.",
  "account": "",
  "slot": 0,
  "steps": [
@@ -109,75 +109,6 @@
   },
   {
    "shot": "use-wind-cutter",
-   "crop": [
-    212,
-    60,
-    600,
-    560
-   ],
-   "threshold": 30
-  },
-  {
-   "cmd": {
-    "cmd": "clock",
-    "action": "resume"
-   }
-  },
-  {
-   "wait": 4500
-  },
-  {
-   "say": "@heal"
-  },
-  {
-   "wait": 400
-  },
-  {
-   "move": [
-    1000,
-    740
-   ]
-  },
-  {
-   "say": "@useskill 2006 5 {first}"
-  },
-  {
-   "wait_for": {
-    "event": "SkillUsed",
-    "pause": true,
-    "ms": 15000
-   }
-  },
-  {
-   "move": [
-    1000,
-    740
-   ]
-  },
-  {
-   "cmd": {
-    "cmd": "clock",
-    "action": "step",
-    "ms": 100
-   }
-  },
-  {
-   "cmd": {
-    "cmd": "clock",
-    "action": "step",
-    "ms": 100
-   }
-  },
-  {
-   "expect": {
-    "state_at_least": {
-     "world_strs.1624": 1,
-     "world_strs.1625": 1
-    }
-   }
-  },
-  {
-   "shot": "use-ignition-break",
    "crop": [
     212,
     60,
