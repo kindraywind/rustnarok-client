@@ -3574,12 +3574,20 @@ impl App {
                         game.effects.play_aura(gpu, grf, (source != game.account_id).then_some(source), effect, cast_ms, Instant::now());
                     }
                 }
+                // The caster turns to its goal first: Arms Cannon's shot goes by the way it faces.
+                let me = game.account_id;
+                let goal = if target == me { Some(game.player.cell) } else { game.units.get(&target).map(|actor| actor.cell) };
+                let caster = if source == me { Some(&mut game.player) } else { game.units.get_mut(&source) };
+                if let Some(caster) = caster.filter(|_| skill_motions::cast_moves(cast_ms, skill)) {
+                    caster.face(goal.unwrap_or([i32::from(cell[0]), i32::from(cell[1])]));
+                }
                 // What the cast starts beside its aura (Elemental Action's crescents and flicker), with an aura or without
                 // (Hell Inferno, Soul Expansion and Chain Lightning have none).
                 if cast_ms > 0
                     && let Some(gpu) = gpu
                 {
                     for extra in table.cast_extras(skill) {
+                        let extra = game.facing_phi(source).map_or(extra, |phi| table.faced(extra, phi));
                         // An STR world effect lasts the cast (Tetra Vortex's ball and ring).
                         if effects::CAST_AT_CELL.contains(&extra) {
                             game.cast_world_at(gpu, grf, table, extra, cell, cast_ms);
@@ -3600,18 +3608,12 @@ impl App {
                         }
                     }
                 }
-                let me = game.account_id;
                 // Fallen Angel's jump (cast at once) starts its feathers on the caster.
                 if cast_ms == 0
                     && skill == crate::world_fx::jobs3::FALLEN_ANGEL_SKILL
                     && let Some(gpu) = gpu
                 {
                     game.fallen_angel(gpu, grf, source);
-                }
-                let goal = if target == me { Some(game.player.cell) } else { game.units.get(&target).map(|actor| actor.cell) };
-                let caster = if source == me { Some(&mut game.player) } else { game.units.get_mut(&source) };
-                if let Some(caster) = caster.filter(|_| skill_motions::cast_moves(cast_ms, skill)) {
-                    caster.face(goal.unwrap_or([i32::from(cell[0]), i32::from(cell[1])]));
                 }
                 if cast_ms > 0 {
                     let (start, length) = (Instant::now(), Duration::from_millis(u64::from(cast_ms)));
@@ -3922,6 +3924,11 @@ impl App {
                             }
                             if effect == effects::EF_FROSTDIVER3 {
                                 game.jack_frost(gpu, grf, source, target);
+                                continue;
+                            }
+                            let effect = game.facing_phi(source).map_or(effect, |phi| table.faced(effect, phi));
+                            if table.point(effect) {
+                                game.used_point(gpu, grf, table, effect, unit, effects::point_scale(skill, amount));
                                 continue;
                             }
                             if effects::USED_WORLDS.contains(&effect) {

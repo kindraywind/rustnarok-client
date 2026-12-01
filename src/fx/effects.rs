@@ -136,6 +136,8 @@ pub struct Table {
     facing: HashMap<u32, [u32; 4]>,
     /// The STR world effects a damage packet starts after its caster's swing, with the ms on top of it (`swing`).
     swings: HashMap<u32, i32>,
+    /// STR world effects a use packet starts with no owner (`point` lines).
+    points: HashSet<u32>,
     /// The effects that start nothing under /mineffect (`minid` with a -).
     min_none: HashSet<u32>,
     /// The STR world effects (world_str.txt), but for the ids a `str` row here plays.
@@ -187,6 +189,7 @@ impl Table {
             unit_rolls: HashMap::new(),
             facing: HashMap::new(),
             swings: HashMap::new(),
+            points: HashSet::new(),
             areas: HashMap::new(),
             keeps: HashMap::new(),
             everys: HashMap::new(),
@@ -267,6 +270,9 @@ impl Table {
                     if let (Some(first), Some(second), Some(third), Some(rest)) = (number(1), number(2), number(3), number(4)) {
                         table.facing.insert(first, [first, second, third, rest]);
                     }
+                }
+                ["point", ..] => {
+                    table.points.extend(number(1));
                 }
                 ["swing", ..] => {
                     if let (Some(id), Some(ms)) = (number(1), number(2)) {
@@ -462,6 +468,11 @@ impl Table {
     }
 
     /// The ms a damage packet's effect `id` waits on top of its caster's swing, when it waits for it.
+    /// Whether a use packet starts the STR world effect `id` with no owner, where its unit stands.
+    pub fn point(&self, id: u32) -> bool {
+        self.points.contains(&id)
+    }
+
     pub fn swing(&self, id: u32) -> Option<i32> {
         self.swings.get(&id).copied()
     }
@@ -2897,6 +2908,20 @@ pub const HELL_INFERNO_SKILL: u16 = 2212;
 const HELL_INFERNO_SIDES: [u32; 2] = [1553, 1554];
 /// Chain Lightning's cast ball and Climax's cast flash: they play to their own end, not cut with the cast.
 const UNCUT_CASTS: [u32; 2] = [1635, 1802];
+/// Arms Cannon's cast shots (four ways) and its cast pair: not cut with the cast either.
+const ARMS_CANNON_CASTS: [std::ops::RangeInclusive<u32>; 2] = [1347..=1354, 1384..=1385];
+/// Earth Drive (LG_EARTHDRIVE): its two use effects are drawn smaller below level 6.
+const EARTH_DRIVE_SKILL: u16 = 2323;
+
+/// The size a use of `skill` at `level` draws its `point` effects at.
+pub fn point_scale(skill: u16, level: i32) -> f32 {
+    match (skill, level) {
+        (EARTH_DRIVE_SKILL, 1 | 2) => 0.5,
+        (EARTH_DRIVE_SKILL, 3 | 4) => 0.7,
+        (EARTH_DRIVE_SKILL, 5) => 0.9,
+        _ => 1.0,
+    }
+}
 /// Judex (AB_JUDEX): its damage scatters twelve lights and their ground marks round the target.
 pub const JUDEX_SKILL: u16 = 2038;
 const JUDEX_LIGHTS: [u32; 2] = [1633, 1634];
@@ -3644,6 +3669,17 @@ impl Effects {
         }
     }
 
+    /// A use packet's `point` effect `effect` at `at`, where its unit stands: owned by no unit, drawn at `scale`.
+    pub fn used_point(&mut self, gpu: &Gpu, grf: &Grf, table: &Table, effect: u32, at: Vector, scale: f32) {
+        if table.off_in_min(effect, self.min) {
+            return;
+        }
+        let id = table.min_id(effect, self.min);
+        if let Some(copy) = self.launch_world(gpu, grf, table, id, None, at, false, 0).and_then(|serial| self.worlds.get_mut(serial)) {
+            copy.controls.scale = scale;
+        }
+    }
+
     /// A cast start by `owner` (Some(None) = the player; None = no unit, at the cell) at `at`: the STR world effect `effect` for
     /// the cast's `cast_ms`.
     pub fn cast_world(&mut self, gpu: &Gpu, grf: &Grf, table: &Table, effect: u32, owner: Option<Option<u32>>, at: Vector, cast_ms: u32) {
@@ -3653,6 +3689,7 @@ impl Effects {
         }
         if let Some(copy) = self.launch_world(gpu, grf, table, id, owner, at, false, 0).and_then(|serial| self.worlds.get_mut(serial))
             && !UNCUT_CASTS.contains(&effect)
+            && !ARMS_CANNON_CASTS.iter().any(|ids| ids.contains(&effect))
         {
             copy.cut_with_cast(cast_ms);
         }
@@ -8205,11 +8242,51 @@ mod tests {
         // Cold Force's ground ring: its folder and file have a space in their names.
         assert_eq!(table.used(8446), Some(&[(Who::Target, 2260), (Who::Target, 2261)][..]));
         assert_eq!(table.world(2261).unwrap().file, world_str::Source::Named("diluvio/diluvio_cold_force _bottom/diluvio_cold_force _bottom".into()));
-        // Wind Cutter's blade is one of two by the way its caster faces: not a plain row.
-        assert_eq!(table.used(2005), None);
         // Each is an STR world effect, under /mineffect too.
         let ids = [1123, 1105, 1126, 1808, 1722, 1723, 1724, 1725, 1781, 1785, 1792, 1287, 2139, 2340];
         assert!(ids.iter().all(|&id| table.world(id).is_some() && table.world(table.min_id(id, true)).is_some()));
+    }
+
+    #[test]
+    fn facing_and_point_rows_of_casts_and_uses() {
+        let table = Table::load();
+        let (caster, target) = (|id: u32| (Who::Caster, id), |id: u32| (Who::Target, id));
+        let file = |id: u32| match &table.world(id).unwrap().file {
+            world_str::Source::Named(name) => name.clone(),
+            _ => String::new(),
+        };
+        // Arms Cannon's cast: its shot up and down by the way the caster faces, then the cast pair; none cut with the cast.
+        assert_eq!(table.cast_extras(2261), [1349, 1350, 1384, 1385]);
+        let ways = [45, 135, 225, 315];
+        assert_eq!(ways.map(|phi| table.faced(1349, phi)), [1349, 1347, 1353, 1351]);
+        assert_eq!(ways.map(|phi| table.faced(1350, phi)), [1350, 1348, 1354, 1352]);
+        for (phi, clock) in ways.into_iter().zip(["05", "01", "11", "07"]) {
+            assert!(file(table.faced(1349, phi)).ends_with(&format!("_{clock}_clock_up")), "{phi}");
+            assert!(file(table.faced(1350, phi)).ends_with(&format!("_{clock}_clock_down")), "{phi}");
+            assert!(file(table.min_id(table.faced(1349, phi), true)).ends_with(&format!("new_armscannon_{clock}")), "{phi}");
+            assert!(table.off_in_min(table.faced(1350, phi), true));
+        }
+        assert_eq!((table.min_id(1384, true), table.min_id(1385, true)), (1492, 1493));
+        assert!((1347..=1354).chain([1384, 1385]).all(|id| ARMS_CANNON_CASTS.iter().any(|ids| ids.contains(&id))));
+        // Wind Cutter's use: its blade, and the ground mark along the diagonal the caster faces.
+        assert_eq!(table.used(2005), Some(&[caster(1690), caster(1692)][..]));
+        assert_eq!(ways.map(|phi| table.faced(1692, phi)), [1692, 1691, 1692, 1691]);
+        assert_eq!(table.faced(1690, 135), 1690);
+        // The renewed effects of Ignition Break (with its sound), Rolling Cutter and Clearance, in place of the old ones.
+        assert_eq!(table.used(2006), Some(&[caster(1624), caster(1625)][..]));
+        assert!(table.world(1624).unwrap().events.iter().any(|event| matches!(event, world_str::Event::Sound(0, file) if file.ends_with("wl_jackfrost.wav"))));
+        assert_eq!((table.used(2036), table.min_id(1299, true)), (Some(&[caster(1299)][..]), 1466));
+        assert_eq!(table.used(2052), Some(&[target(1557), target(1558)][..]));
+        assert!([2006, 2036, 2052].iter().all(|&skill| table.skill(skill, "effectId").is_empty() && table.skill(skill, "effectIdOnCaster").is_empty()));
+        // Owned by no unit: Earth Drive's two where its caster stands, smaller at the low levels; Massive Flame Blaster's;
+        // Mass Spiral's where its target stands.
+        assert_eq!(table.used(2323), Some(&[caster(1706), caster(1707)][..]));
+        assert_eq!((table.used(5243), table.used(2553)), (Some(&[caster(2094)][..]), Some(&[target(1063)][..])));
+        assert!([1706, 1707, 2094, 1063].iter().all(|&id| table.point(id) && table.world(id).is_some()) && !table.point(1690));
+        assert_eq!([0, 1, 2, 3, 4, 5, 6, 10].map(|level| point_scale(2323, level)), [1.0, 0.5, 0.5, 0.7, 0.7, 0.9, 1.0, 1.0]);
+        assert_eq!(point_scale(5243, 1), 1.0);
+        // Earth Drive's own sound comes with its damage.
+        assert_eq!(table.hit_sounds[&2323][0].file, "effect\\LG_EARTHDRIVE");
     }
 
     #[test]
@@ -8341,7 +8418,7 @@ mod tests {
         assert_eq!([5400, 6007, 6607].map(|skill| table.cast_aura(skill, 12)).len(), 3);
         // The table's rows, as the issue lists them: 766 skills and 5 None rows, and the four ninja casts' dark ribbons.
         assert_eq!(table.casts.len(), 781);
-        assert!(include_str!("effects.txt").lines().filter(|line| line.starts_with("cast\t")).count() == 897);
+        assert!(include_str!("effects.txt").lines().filter(|line| line.starts_with("cast\t")).count() == 901);
     }
 
     #[test]
