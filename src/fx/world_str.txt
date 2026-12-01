@@ -404,7 +404,7 @@
 1621	new_wallofthorn/new_wallofthorn_cast_bottom/new_wallofthorn_cast_bottom	-	-	-	-	-
 1622	new_earthgrave/new_earthgrave_bottom/new_earthgrave_bottom	mineffect/new_earthgrave/new_earthgrave_bottom/new_earthgrave_bottom	-	-	-	-
 1623	new_earthgrave/new_earthgrave_hit/new_earthgrave_hit	mineffect/new_earthgrave/new_earthgrave_hit/new_earthgrave_hit	-	0.0,-3	-	-
-1624	new_ignitionbreak/new_ignitionbreak/new_ignitionbreak	mineffect/new_ignitionbreak/new_ignitionbreak/new_ignitionbreak	-	0.0,0	-	-
+1624	new_ignitionbreak/new_ignitionbreak/new_ignitionbreak	mineffect/new_ignitionbreak/new_ignitionbreak/new_ignitionbreak	-	0.0,0	-	w0:effect\wl_jackfrost.wav
 1625	new_ignitionbreak/new_ignitionbreak_bottom/new_ignitionbreak_bottom	mineffect/new_ignitionbreak/new_ignitionbreak_bottom/new_ignitionbreak_bottom	-	0.0,0	-	-
 1626	new_ignitionbreak/new_ignitionbreak_cast/new_ignitionbreak_cast	-	-	0.0,0	-	-
 1627	new_judex/new_judex_cast/new_judex_cast	mineffect/new_judex/new_judex_cast/new_judex_cast	-	0.0,0	-	-

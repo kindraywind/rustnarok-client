@@ -1,0 +1,920 @@
+{
+ "about": "What this batch starts through the STR world effects, each checked in the state's world_strs after its packet: a Rune Knight's Wind Cutter (its blade and the ground mark along the way it faces) and Ignition Break, a Royal Guard's Earth Drive at levels 5 and 1 (owned by no unit, smaller at level 1), a Guillotine Cross's Rolling Cutter, an Arch Bishop's Clearance on a training dummy, and a Mechanic's Arms Cannon cast at it (the shot by the way it faces, and the cast pair). The weapons come from npc/qa-equip.txt. Ends a Novice without skills, items or hotkey, the NPC unloaded.",
+ "account": "",
+ "slot": 0,
+ "steps": [
+  {
+   "say": "@warp gef_fild07 61 229"
+  },
+  {
+   "settle": 1500
+  },
+  {
+   "say": "@set BaseLevel 98"
+  },
+  {
+   "wait": 500
+  },
+  {
+   "say": "@loadnpc {repo}/.claude/skills/rustnarok-dev/npc/qa-equip.txt"
+  },
+  {
+   "wait": 500
+  },
+  {
+   "say": "@job 4060"
+  },
+  {
+   "wait": 600
+  },
+  {
+   "say": "@allskill"
+  },
+  {
+   "wait": 500
+  },
+  {
+   "say": "@qaequip 1116"
+  },
+  {
+   "wait": 500
+  },
+  {
+   "say": "@heal"
+  },
+  {
+   "wait": 400
+  },
+  {
+   "say": "@heal"
+  },
+  {
+   "wait": 400
+  },
+  {
+   "say": "@heal"
+  },
+  {
+   "wait": 400
+  },
+  {
+   "move": [
+    1000,
+    740
+   ]
+  },
+  {
+   "say": "@useskill 2005 5 {first}"
+  },
+  {
+   "wait_for": {
+    "event": "SkillUsed",
+    "pause": true,
+    "ms": 15000
+   }
+  },
+  {
+   "move": [
+    1000,
+    740
+   ]
+  },
+  {
+   "cmd": {
+    "cmd": "clock",
+    "action": "step",
+    "ms": 100
+   }
+  },
+  {
+   "cmd": {
+    "cmd": "clock",
+    "action": "step",
+    "ms": 100
+   }
+  },
+  {
+   "cmd": {
+    "cmd": "clock",
+    "action": "step",
+    "ms": 100
+   }
+  },
+  {
+   "expect": {
+    "state_at_least": {
+     "world_strs.1690": 1
+    }
+   }
+  },
+  {
+   "shot": "use-wind-cutter",
+   "crop": [
+    212,
+    60,
+    600,
+    560
+   ],
+   "threshold": 30
+  },
+  {
+   "cmd": {
+    "cmd": "clock",
+    "action": "resume"
+   }
+  },
+  {
+   "wait": 4500
+  },
+  {
+   "say": "@heal"
+  },
+  {
+   "wait": 400
+  },
+  {
+   "move": [
+    1000,
+    740
+   ]
+  },
+  {
+   "say": "@useskill 2006 5 {first}"
+  },
+  {
+   "wait_for": {
+    "event": "SkillUsed",
+    "pause": true,
+    "ms": 15000
+   }
+  },
+  {
+   "move": [
+    1000,
+    740
+   ]
+  },
+  {
+   "cmd": {
+    "cmd": "clock",
+    "action": "step",
+    "ms": 100
+   }
+  },
+  {
+   "cmd": {
+    "cmd": "clock",
+    "action": "step",
+    "ms": 100
+   }
+  },
+  {
+   "expect": {
+    "state_at_least": {
+     "world_strs.1624": 1,
+     "world_strs.1625": 1
+    }
+   }
+  },
+  {
+   "shot": "use-ignition-break",
+   "crop": [
+    212,
+    60,
+    600,
+    560
+   ],
+   "threshold": 30
+  },
+  {
+   "cmd": {
+    "cmd": "clock",
+    "action": "resume"
+   }
+  },
+  {
+   "wait": 4500
+  },
+  {
+   "say": "@job 4066"
+  },
+  {
+   "wait": 600
+  },
+  {
+   "say": "@allskill"
+  },
+  {
+   "wait": 500
+  },
+  {
+   "say": "@qaequip 2101"
+  },
+  {
+   "wait": 500
+  },
+  {
+   "say": "@heal"
+  },
+  {
+   "wait": 400
+  },
+  {
+   "say": "@heal"
+  },
+  {
+   "wait": 400
+  },
+  {
+   "say": "@heal"
+  },
+  {
+   "wait": 400
+  },
+  {
+   "move": [
+    1000,
+    740
+   ]
+  },
+  {
+   "say": "@useskill 2323 5 {first}"
+  },
+  {
+   "wait_for": {
+    "event": "SkillUsed",
+    "pause": true,
+    "ms": 15000
+   }
+  },
+  {
+   "move": [
+    1000,
+    740
+   ]
+  },
+  {
+   "cmd": {
+    "cmd": "clock",
+    "action": "step",
+    "ms": 100
+   }
+  },
+  {
+   "cmd": {
+    "cmd": "clock",
+    "action": "step",
+    "ms": 100
+   }
+  },
+  {
+   "cmd": {
+    "cmd": "clock",
+    "action": "step",
+    "ms": 100
+   }
+  },
+  {
+   "cmd": {
+    "cmd": "clock",
+    "action": "step",
+    "ms": 100
+   }
+  },
+  {
+   "cmd": {
+    "cmd": "clock",
+    "action": "step",
+    "ms": 100
+   }
+  },
+  {
+   "cmd": {
+    "cmd": "clock",
+    "action": "step",
+    "ms": 100
+   }
+  },
+  {
+   "cmd": {
+    "cmd": "clock",
+    "action": "step",
+    "ms": 100
+   }
+  },
+  {
+   "cmd": {
+    "cmd": "clock",
+    "action": "step",
+    "ms": 100
+   }
+  },
+  {
+   "expect": {
+    "state_at_least": {
+     "world_strs.1706": 1,
+     "world_strs.1707": 1
+    }
+   }
+  },
+  {
+   "shot": "use-earth-drive-5",
+   "crop": [
+    212,
+    60,
+    600,
+    560
+   ],
+   "threshold": 30
+  },
+  {
+   "cmd": {
+    "cmd": "clock",
+    "action": "resume"
+   }
+  },
+  {
+   "wait": 4500
+  },
+  {
+   "say": "@heal"
+  },
+  {
+   "wait": 400
+  },
+  {
+   "move": [
+    1000,
+    740
+   ]
+  },
+  {
+   "say": "@useskill 2323 1 {first}"
+  },
+  {
+   "wait_for": {
+    "event": "SkillUsed",
+    "pause": true,
+    "ms": 15000
+   }
+  },
+  {
+   "move": [
+    1000,
+    740
+   ]
+  },
+  {
+   "cmd": {
+    "cmd": "clock",
+    "action": "step",
+    "ms": 100
+   }
+  },
+  {
+   "cmd": {
+    "cmd": "clock",
+    "action": "step",
+    "ms": 100
+   }
+  },
+  {
+   "cmd": {
+    "cmd": "clock",
+    "action": "step",
+    "ms": 100
+   }
+  },
+  {
+   "cmd": {
+    "cmd": "clock",
+    "action": "step",
+    "ms": 100
+   }
+  },
+  {
+   "cmd": {
+    "cmd": "clock",
+    "action": "step",
+    "ms": 100
+   }
+  },
+  {
+   "cmd": {
+    "cmd": "clock",
+    "action": "step",
+    "ms": 100
+   }
+  },
+  {
+   "cmd": {
+    "cmd": "clock",
+    "action": "step",
+    "ms": 100
+   }
+  },
+  {
+   "cmd": {
+    "cmd": "clock",
+    "action": "step",
+    "ms": 100
+   }
+  },
+  {
+   "expect": {
+    "state_at_least": {
+     "world_strs.1706": 1,
+     "world_strs.1707": 1
+    }
+   }
+  },
+  {
+   "shot": "use-earth-drive-1",
+   "crop": [
+    212,
+    60,
+    600,
+    560
+   ],
+   "threshold": 30
+  },
+  {
+   "cmd": {
+    "cmd": "clock",
+    "action": "resume"
+   }
+  },
+  {
+   "wait": 4500
+  },
+  {
+   "say": "@job 4065"
+  },
+  {
+   "wait": 600
+  },
+  {
+   "say": "@allskill"
+  },
+  {
+   "wait": 500
+  },
+  {
+   "say": "@qaequip 1250"
+  },
+  {
+   "wait": 500
+  },
+  {
+   "say": "@heal"
+  },
+  {
+   "wait": 400
+  },
+  {
+   "say": "@heal"
+  },
+  {
+   "wait": 400
+  },
+  {
+   "say": "@heal"
+  },
+  {
+   "wait": 400
+  },
+  {
+   "move": [
+    1000,
+    740
+   ]
+  },
+  {
+   "say": "@useskill 2036 5 {first}"
+  },
+  {
+   "wait_for": {
+    "event": "SkillUsed",
+    "pause": true,
+    "ms": 15000
+   }
+  },
+  {
+   "move": [
+    1000,
+    740
+   ]
+  },
+  {
+   "cmd": {
+    "cmd": "clock",
+    "action": "step",
+    "ms": 100
+   }
+  },
+  {
+   "expect": {
+    "state_at_least": {
+     "world_strs.1299": 1
+    }
+   }
+  },
+  {
+   "shot": "use-rolling-cutter",
+   "crop": [
+    212,
+    60,
+    600,
+    560
+   ],
+   "threshold": 30
+  },
+  {
+   "cmd": {
+    "cmd": "clock",
+    "action": "resume"
+   }
+  },
+  {
+   "wait": 4500
+  },
+  {
+   "say": "@monster 2408 1"
+  },
+  {
+   "wait": 1500
+  },
+  {
+   "say": "@job 4063"
+  },
+  {
+   "wait": 600
+  },
+  {
+   "say": "@allskill"
+  },
+  {
+   "wait": 500
+  },
+  {
+   "say": "@heal"
+  },
+  {
+   "wait": 400
+  },
+  {
+   "say": "@heal"
+  },
+  {
+   "wait": 400
+  },
+  {
+   "say": "@heal"
+  },
+  {
+   "wait": 400
+  },
+  {
+   "key": "Alt+S"
+  },
+  {
+   "wait": 400
+  },
+  {
+   "click_on": {
+    "button": "skill_tab:4063"
+   }
+  },
+  {
+   "wait": 300
+  },
+  {
+   "drag_on": [
+    {
+     "skill": 2052
+    },
+    {
+     "hotkey": 0
+    }
+   ]
+  },
+  {
+   "wait": 300
+  },
+  {
+   "key": "Alt+S"
+  },
+  {
+   "wait": 300
+  },
+  {
+   "key": "F1"
+  },
+  {
+   "wait": 200
+  },
+  {
+   "click_unit": {
+    "kind": "monster",
+    "name": "Dummy 10"
+   }
+  },
+  {
+   "wait_for": {
+    "event": "SkillUsed",
+    "pause": true,
+    "ms": 15000
+   }
+  },
+  {
+   "move": [
+    1000,
+    740
+   ]
+  },
+  {
+   "cmd": {
+    "cmd": "clock",
+    "action": "step",
+    "ms": 100
+   }
+  },
+  {
+   "cmd": {
+    "cmd": "clock",
+    "action": "step",
+    "ms": 100
+   }
+  },
+  {
+   "cmd": {
+    "cmd": "clock",
+    "action": "step",
+    "ms": 100
+   }
+  },
+  {
+   "cmd": {
+    "cmd": "clock",
+    "action": "step",
+    "ms": 100
+   }
+  },
+  {
+   "expect": {
+    "state_at_least": {
+     "world_strs.1557": 1,
+     "world_strs.1558": 1
+    }
+   }
+  },
+  {
+   "shot": "use-clearance",
+   "crop": [
+    212,
+    60,
+    600,
+    560
+   ],
+   "threshold": 30
+  },
+  {
+   "cmd": {
+    "cmd": "clock",
+    "action": "resume"
+   }
+  },
+  {
+   "wait": 4500
+  },
+  {
+   "drag_on": [
+    {
+     "hotkey": 0
+    },
+    {
+     "point": [
+      700,
+      500
+     ]
+    }
+   ]
+  },
+  {
+   "wait": 300
+  },
+  {
+   "say": "@job 4058"
+  },
+  {
+   "wait": 600
+  },
+  {
+   "say": "@allskill"
+  },
+  {
+   "wait": 500
+  },
+  {
+   "say": "@heal"
+  },
+  {
+   "wait": 400
+  },
+  {
+   "say": "@heal"
+  },
+  {
+   "wait": 400
+  },
+  {
+   "say": "@mount"
+  },
+  {
+   "wait": 500
+  },
+  {
+   "say": "@item 6146 5"
+  },
+  {
+   "wait": 500
+  },
+  {
+   "say": "@heal"
+  },
+  {
+   "wait": 400
+  },
+  {
+   "key": "Alt+S"
+  },
+  {
+   "wait": 400
+  },
+  {
+   "click_on": {
+    "button": "skill_tab:4058"
+   }
+  },
+  {
+   "wait": 300
+  },
+  {
+   "drag_on": [
+    {
+     "skill": 2261
+    },
+    {
+     "hotkey": 0
+    }
+   ]
+  },
+  {
+   "wait": 300
+  },
+  {
+   "key": "Alt+S"
+  },
+  {
+   "wait": 300
+  },
+  {
+   "key": "F1"
+  },
+  {
+   "wait": 200
+  },
+  {
+   "click_unit": {
+    "kind": "monster",
+    "name": "Dummy 10"
+   }
+  },
+  {
+   "wait_for": {
+    "event": "Casting",
+    "pause": true,
+    "ms": 15000
+   }
+  },
+  {
+   "move": [
+    1000,
+    740
+   ]
+  },
+  {
+   "cmd": {
+    "cmd": "clock",
+    "action": "step",
+    "ms": 100
+   }
+  },
+  {
+   "cmd": {
+    "cmd": "clock",
+    "action": "step",
+    "ms": 100
+   }
+  },
+  {
+   "cmd": {
+    "cmd": "clock",
+    "action": "step",
+    "ms": 100
+   }
+  },
+  {
+   "expect": {
+    "state_at_least": {
+     "world_strs.1384": 1,
+     "world_strs.1385": 1
+    }
+   }
+  },
+  {
+   "shot": "cast-arms-cannon",
+   "crop": [
+    212,
+    60,
+    600,
+    560
+   ],
+   "threshold": 30
+  },
+  {
+   "cmd": {
+    "cmd": "clock",
+    "action": "resume"
+   }
+  },
+  {
+   "wait": 4500
+  },
+  {
+   "drag_on": [
+    {
+     "hotkey": 0
+    },
+    {
+     "point": [
+      700,
+      500
+     ]
+    }
+   ]
+  },
+  {
+   "wait": 300
+  },
+  {
+   "say": "@killmonster2"
+  },
+  {
+   "wait": 300
+  },
+  {
+   "say": "@unloadnpcfile {repo}/.claude/skills/rustnarok-dev/npc/qa-equip.txt"
+  },
+  {
+   "wait": 300
+  },
+  {
+   "expect": {
+    "hotkeys": {
+     "0": null
+    }
+   }
+  },
+  {
+   "say": "@mount"
+  },
+  {
+   "wait": 300
+  },
+  {
+   "say": "@itemreset"
+  },
+  {
+   "wait": 300
+  },
+  {
+   "say": "@skreset"
+  },
+  {
+   "wait": 300
+  },
+  {
+   "say": "@set BaseLevel 1"
+  },
+  {
+   "wait": 300
+  },
+  {
+   "say": "@job 0"
+  },
+  {
+   "wait": 500
+  }
+ ]
+}

@@ -28,6 +28,7 @@
 # status <EFST id> <effect id>: what a status (ZC_MSG_STATE_CHANGE*) plays again and again on its unit while it's on
 # minid <effect id> <effect id under /mineffect>: with /mineffect on, starting the first starts the second instead (- : starts nothing)
 # facing <effect id> <id for 90-179> <id for 180-269> <id for the rest>: started for a skill, the first id (its own for 1-89) is one of these four by the screen direction its caster faces (degrees, as Cannon Spear's blades)
+# point <effect id>: started by a use packet, that STR world effect is owned by no unit: it stays where the row's unit stood
 # swing <effect id> <ms>: on a damage packet that STR world effect starts after its caster's swing: the frame delay of the caster's action x 100, plus this many ms
 str	10	maemor	-	1
 str	13	safetywall	-	0
@@ -663,7 +664,6 @@ skill	1019	effectId	257
 skill	2001	effectId	756
 skill	2002	effectId	832
 skill	2004	effectId	723
-skill	2006	effectIdOnCaster	722
 skill	2008	hitEffectId	587
 skill	2009	effectId	731
 skill	2011	effectId	749
@@ -679,7 +679,6 @@ skill	2217	effectId	804
 skill	2217	beginCastEffectId	805
 skill	2230	effectId	751
 skill	2021	effectId	788
-skill	2036	effectId	775
 skill	2038	effectId	718
 skill	2040	effectId	721
 skill	2043	effectId	313
@@ -688,7 +687,6 @@ skill	2044	groundEffectId	754
 skill	2046	effectId	755
 skill	2051	effectId	325
 skill	2051	hitEffectId	320
-skill	2052	effectId	753
 skill	2233	effectId	746
 skill	2236	effectId	745
 skill	2237	effectId	750
@@ -3946,6 +3944,10 @@ cast	2258	12
 cast	2259	12
 cast	2260	12
 cast	2261	-1
+cast	2261	1349
+cast	2261	1350
+cast	2261	1384
+cast	2261	1385
 cast	2262	12
 cast	2267	775
 cast	2268	12
@@ -5231,6 +5233,21 @@ used	8453	target	2108
 used	8455	target	2258
 used	8455	target	2259
 used	8456	target	2013
+used	2005	caster	1690
+used	2005	caster	1692
+used	2006	caster	1624
+used	2006	caster	1625
+used	2036	caster	1299
+used	2052	target	1557
+used	2052	target	1558
+used	2323	caster	1706
+used	2323	caster	1707
+used	2553	target	1063
+used	5243	caster	2094
+point	1706
+point	1707
+point	1063
+point	2094
 ground	21	ground	30
 ground	69	ground	91
 ground	694	ground	91
@@ -5873,9 +5890,23 @@ minid	1372	1506
 minid	1323	1532
 minid	1282	1450
 minid	1283	1451
+minid	1349	1487
+minid	1347	1486
+minid	1353	1489
+minid	1351	1488
+minid	1350	-
+minid	1348	-
+minid	1354	-
+minid	1352	-
+minid	1384	1492
+minid	1385	1493
+minid	1299	1466
 facing	1646	1645	1648	1647
 facing	1701	1700	1699	1698
 facing	1374	1373	1376	1375
+facing	1349	1347	1353	1351
+facing	1350	1348	1354	1352
+facing	1692	1691	1692	1691
 swing	1394	150
 swing	1395	150
 swing	1374	100
@@ -5934,6 +5965,7 @@ hitwav	2038	effect\AB_judex	0	listener
 hitwav	2040	effect\AB_adoramus	0	listener
 hitwav	2308	effect\LG_BANISHINGPOINT	0	listener
 hitwav	2330	effect\SR_TIGERCANNON	0	listener
+hitwav	2323	effect\LG_EARTHDRIVE	0	listener
 hitquake	8424	0	650
 skillwav	2350	effect\스윙댄스	0	listener
 skillwav	2351	effect\연인들을위한심포니	0	listener

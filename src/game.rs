@@ -2026,6 +2026,13 @@ impl Game {
         }
     }
 
+    /// A use packet's `point` effect `effect` where `unit` stands, at `scale`; nothing for a unit not in sight.
+    pub(crate) fn used_point(&mut self, gpu: &Gpu, grf: &Grf, table: &effects::Table, effect: u32, unit: u32, scale: f32) {
+        if let Some(at) = self.feet(unit, control::now()) {
+            self.effects.used_point(gpu, grf, table, effect, at, scale);
+        }
+    }
+
     /// Hell Inferno's side pillars round `target`; nothing for a target not in sight.
     pub(crate) fn hell_inferno_ring(&mut self, gpu: &Gpu, grf: &Grf, table: &effects::Table, target: u32) {
         if let Some(at) = self.feet(target, control::now()) {
