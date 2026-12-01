@@ -1707,12 +1707,25 @@ impl Game {
         };
     }
 
-    /// The item link under the pointer: the NPC window's, else the chat log's where no window covers it.
+    /// The item link under the pointer: the NPC window's, else an item description's where the NPC window doesn't
+    /// cover it, else the chat log's where no window covers it.
     pub(crate) fn link_at(&self, cursor: [f32; 2]) -> Option<&links::Target> {
         if self.minimap_window.covers(cursor) {
             return None;
         }
-        links::at(&self.dialog_links, cursor).or_else(|| self.window_at(cursor).is_none().then(|| links::at(&self.chat_links, cursor)).flatten())
+        links::at(&self.dialog_links, cursor)
+            .or_else(|| (!self.on_npc_window(cursor)).then(|| links::at(&self.item_links, cursor)).flatten())
+            .or_else(|| self.window_at(cursor).is_none().then(|| links::at(&self.chat_links, cursor)).flatten())
+    }
+
+    /// The link a click at `cursor` opens, with `top` the window it reaches: an item description's own links there,
+    /// else `link_at` where nothing covers the log.
+    pub(crate) fn link_for(&self, top: Option<Top>, cursor: [f32; 2]) -> Option<&links::Target> {
+        match top {
+            Some(Top::Esc(escape::WindowId::ItemInfo | escape::WindowId::CardInfo)) => links::at(&self.item_links, cursor),
+            top if crate::takes_link(top) => self.link_at(cursor),
+            _ => None,
+        }
     }
 
     pub(crate) fn on_control(&self, cursor: [f32; 2]) -> bool {

@@ -653,6 +653,7 @@ impl App {
                     sign_rects: Vec::new(),
                     chat_links: Vec::new(),
                     dialog_links: Vec::new(),
+                    item_links: Vec::new(),
                     room: None,
                     room_make: None,
                     emotion_list: None,

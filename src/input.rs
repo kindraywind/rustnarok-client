@@ -121,8 +121,8 @@ impl App {
                 }
             }
             // A link in the chat log or the NPC window: an item's information, or a navigation to the place.
-            Scene::Game(game) if takes_link(top) && game.link_at(cursor).is_some() => {
-                match game.link_at(cursor).cloned().unwrap() {
+            Scene::Game(game) if game.link_for(top, cursor).is_some() => {
+                match game.link_for(top, cursor).cloned().unwrap() {
                     links::Target::Item(item) => {
                         let card = self.card_pictures.name(item.id).is_some();
                         game.toggle_item(iteminfo::Shown::of_link(item.id, item.refine, item.cards, card, &self.items).with_link(&item));

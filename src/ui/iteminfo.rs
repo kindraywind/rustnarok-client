@@ -9,6 +9,7 @@ use rustnarok_client::net::{self, InventoryItem, ItemOption};
 use rustnarok_client::text::Font;
 
 use crate::inventory::{self, CardNames};
+use crate::links::{self, LinkedLines};
 use crate::render::{Gpu, Texture};
 use crate::window::Chrome;
 use crate::{Layer, UI, contains, offset, pickup};
@@ -81,6 +82,8 @@ pub struct Assets {
     compare_disabled_slot: Texture,
     /// The picture button: normal, pointed at, pressed.
     view: [Texture; 3],
+    /// A link's underline.
+    link_line: Texture,
 }
 
 impl Assets {
@@ -99,6 +102,7 @@ impl Assets {
             compare_empty_slot: image("comparison_empty_card_slot"),
             compare_disabled_slot: image("comparison_disable_card_slot"),
             view: ["", "_a", "_b"].map(|look| gpu.load_texture(grf, &format!("{UI}btn_view{look}.bmp"), false)),
+            link_line: gpu.solid([links::NPC_COLOR[0], links::NPC_COLOR[1], links::NPC_COLOR[2], 0xFF]),
         }
     }
 }
@@ -271,37 +275,41 @@ pub fn rental_line(template: &str, expires: u32, now: u64) -> Option<String> {
 }
 
 /// A description line cut every `columns` characters, not at word ends: ^RRGGBB codes take none, a character its bytes in
-/// the data's code page (two for Korean, one for Thai) and is never split, and "\r\n" breaks it too. `color` carries from line to line.
-pub fn cut(line: &str, columns: usize, color: &mut [u8; 3]) -> ColoredLines {
-    let mut lines: ColoredLines = vec![Vec::new()];
+/// the data's code page (two for Korean, one for Thai) and is never split, and "\r\n" breaks it too. `color` carries from
+/// line to line. The line may hold marked links (`links::mark`): only their words take room, and each piece of them
+/// keeps its target.
+pub fn cut(line: &str, columns: usize, color: &mut [u8; 3]) -> LinkedLines {
+    let mut lines: LinkedLines = vec![Vec::new()];
     let mut used = 0;
-    let mut rest = line;
-    while let Some(character) = rest.chars().next() {
-        if let Some(code) =
-            rest.strip_prefix('^').filter(|code| code.len() >= 6 && code.is_char_boundary(6) && code[..6].chars().all(|digit| digit.is_ascii_hexdigit()))
-        {
-            let value = u32::from_str_radix(&code[..6], 16).unwrap();
-            *color = [(value >> 16) as u8, (value >> 8) as u8, value as u8];
-            rest = &code[6..];
-            continue;
-        }
-        rest = &rest[character.len_utf8()..];
-        if character == '\r' {
-            continue;
-        }
-        let width = net::text_bytes(character);
-        if character == '\n' || used + width > columns {
-            lines.push(Vec::new());
-            used = 0;
-            if character == '\n' {
+    for (text, target) in links::pieces(line) {
+        let mut rest = text.as_str();
+        while let Some(character) = rest.chars().next() {
+            if let Some(code) =
+                rest.strip_prefix('^').filter(|code| code.len() >= 6 && code.is_char_boundary(6) && code[..6].chars().all(|digit| digit.is_ascii_hexdigit()))
+            {
+                let value = u32::from_str_radix(&code[..6], 16).unwrap();
+                *color = [(value >> 16) as u8, (value >> 8) as u8, value as u8];
+                rest = &code[6..];
                 continue;
             }
-        }
-        used += width;
-        let line = lines.last_mut().unwrap();
-        match line.last_mut() {
-            Some((last, piece)) if last == color => piece.push(character),
-            _ => line.push((*color, character.to_string())),
+            rest = &rest[character.len_utf8()..];
+            if character == '\r' {
+                continue;
+            }
+            let width = net::text_bytes(character);
+            if character == '\n' || used + width > columns {
+                lines.push(Vec::new());
+                used = 0;
+                if character == '\n' {
+                    continue;
+                }
+            }
+            used += width;
+            let line = lines.last_mut().unwrap();
+            match line.last_mut() {
+                Some((last, piece, link)) if last == color && *link == target => piece.push(character),
+                _ => line.push((*color, character.to_string(), target.clone())),
+            }
         }
     }
     lines
@@ -413,7 +421,7 @@ impl ItemWindow {
     }
 
     /// Its text and option rows for this frame: fitted once, the rows each time.
-    pub fn layout(&mut self, items: &HashMap<u32, ItemInfo>, messages: &[String], now: u64, texts: &HashMap<u16, String>) -> (ColoredLines, Vec<String>) {
+    pub fn layout(&mut self, items: &HashMap<u32, ItemInfo>, messages: &[String], now: u64, texts: &HashMap<u16, String>) -> (LinkedLines, Vec<String>) {
         let lines = self.lines(items, messages, now);
         self.fit(lines.len());
         let options = self.shown.option_lines(texts);
@@ -572,16 +580,18 @@ impl ItemWindow {
         self.scroll = (self.scroll as i32 + notches * WHEEL_LINES).clamp(0, last as i32) as usize;
     }
 
-    /// The description's lines, cut to their characters: a rental's time left (by `now`, Unix seconds) first.
-    pub fn lines(&self, items: &HashMap<u32, ItemInfo>, messages: &[String], now: u64) -> ColoredLines {
+    /// The description's lines, cut to their characters: a rental's time left (by `now`, Unix seconds) first. Its
+    /// `<NAVI>`, `<ITEM>` and other link tags become links, as in NPC text.
+    pub fn lines(&self, items: &HashMap<u32, ItemInfo>, messages: &[String], now: u64) -> LinkedLines {
         let Some(info) = items.get(&self.shown.item) else { return Vec::new() };
         let mut color = [0, 0, 0];
-        let mut lines = ColoredLines::new();
+        let mut lines = LinkedLines::new();
+        let name_of = |item: &links::ItemLink| inventory::item_name(items, item.id, true, item.refine);
         if let Some(rental) = rental_line(messages.get(TIME_LEFT).map_or("", String::as_str), self.shown.expires, now) {
             lines.extend(cut(&rental, RENTAL_COLUMNS, &mut color));
         }
         for line in info.description(self.shown.identified) {
-            lines.extend(cut(line, LINE_COLUMNS, &mut color));
+            lines.extend(cut(&links::mark(line, &name_of), LINE_COLUMNS, &mut color));
         }
         lines
     }
@@ -604,10 +614,10 @@ impl ItemWindow {
         items: &HashMap<u32, ItemInfo>,
         (cards, messages, makers): (&CardNames, &[String], &HashMap<u32, Option<String>>),
         font: &Font,
-        lines: &[Vec<([u8; 3], String)>],
+        lines: &LinkedLines,
         options: &[String],
         pointer: [f32; 2],
-    ) {
+    ) -> Vec<([f32; 4], links::Target)> {
         let at = |local: [f32; 2]| offset(self.position, local);
         // The sys box (its grade's for an enchant grade) with the background on it, and the strip's own box.
         // The compare window has its own.
@@ -637,11 +647,21 @@ impl ItemWindow {
         }
         let close = &assets.close[usize::from(self.hit(pointer) == Some(Hit::Close))];
         layer.sprites.push((close, at(CLOSE), close.size));
+        // Links in the NPC text's link colour, underlined, and clickable.
+        let mut boxes = Vec::new();
         for (row, pieces) in lines.iter().skip(self.scroll).take(self.shown_lines()).enumerate() {
             let mut x = TEXT[0];
-            for (color, piece) in pieces {
-                layer.texts.push((piece.clone(), at([x, TEXT[1] + row as f32 * LINE]), *color));
-                x += font.width(piece);
+            let y = TEXT[1] + row as f32 * LINE;
+            for (color, piece, link) in pieces {
+                let width = font.width(piece);
+                let color = link.as_ref().map_or(*color, links::Target::npc_color);
+                layer.texts.push((piece.clone(), at([x, y]), color));
+                if let Some(link) = link {
+                    layer.sprites.push((&assets.link_line, at([x, y + font.line_height() - 1.0]), [width, 1.0]));
+                    let [left, top] = at([x, y]);
+                    boxes.push(([left, top, width, font.line_height()], link.clone()));
+                }
+                x += width;
             }
         }
         let grip = if self.compare { &assets.compare_resize } else { &assets.resize };
@@ -660,7 +680,7 @@ impl ItemWindow {
         // The card strip: four cells, a card or enchant's icon, else an open slot or one past the slots; a forged or
         // brewed piece shows nothing in it. The name of the one under the pointer above it.
         if !self.shown.has_strip() {
-            return;
+            return boxes;
         }
         let height = self.total();
         pickup::draw_sysbox(layer, chrome, inner, [x, y + height - STRIP, WIDTH, STRIP]);
@@ -685,6 +705,7 @@ impl ItemWindow {
                 None => {}
             }
         }
+        boxes
     }
 }
 
@@ -994,16 +1015,29 @@ mod tests {
 
     #[test]
     fn cuts_lines_by_characters() {
-        let text = |lines: ColoredLines| lines.iter().map(|line| line.iter().map(|(_, piece)| piece.as_str()).collect::<String>()).collect::<Vec<_>>();
+        let text = |lines: LinkedLines| lines.iter().map(|line| line.iter().map(|(_, piece, _)| piece.as_str()).collect::<String>()).collect::<Vec<_>>();
         let mut color = [0, 0, 0];
         // Colour codes take no room, and the colour carries.
         let lines = cut("^ff0000Attack^000000 power of this sword is 100", 26, &mut color);
         assert_eq!(text(lines.clone()), ["Attack power of this sword", " is 100"]);
-        assert_eq!(lines[0][0], ([0xFF, 0, 0], "Attack".to_owned()));
+        assert_eq!(lines[0][0], ([0xFF, 0, 0], "Attack".to_owned(), None));
         assert_eq!(color, [0, 0, 0]);
         // A Korean character takes two and isn't split; "\r\n" breaks.
         assert_eq!(text(cut(&format!("{}가나", "a".repeat(23)), 26, &mut color)), [format!("{}가", "a".repeat(23)), "나".to_owned()]);
         assert_eq!(text(cut("one\r\ntwo", 26, &mut color)), ["one", "two"]);
+    }
+
+    #[test]
+    fn cuts_navigation_links_by_their_words() {
+        let line = links::mark("Reward at: <NAVI>[Commissary Officer]<INFO>prt_cas,165,255,0,101,0</INFO></NAVI>", &|_| String::new());
+        let mut color = [0, 0, 0];
+        let lines = cut(&line, 26, &mut color);
+        // Only the words take room: no tag shows, and both pieces of the wrapped link keep its target.
+        let shown: Vec<String> = lines.iter().map(|line| line.iter().map(|(_, piece, _)| piece.as_str()).collect()).collect();
+        assert_eq!(shown, ["Reward at: [Commissary Off", "icer]"]);
+        let navi = links::Target::Navi { map: "prt_cas".into(), cell: [165, 255], rest: Some([0, 101, 0, 0]) };
+        assert_eq!(lines[0][1], ([0, 0, 0], "[Commissary Off".to_owned(), Some(navi.clone())));
+        assert_eq!(lines[1][0], ([0, 0, 0], "icer]".to_owned(), Some(navi)));
     }
 
     #[test]

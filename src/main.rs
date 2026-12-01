@@ -1665,6 +1665,8 @@ struct Game {
     /// (over them).
     chat_links: Vec<([f32; 4], links::Target)>,
     dialog_links: Vec<([f32; 4], links::Target)>,
+    /// The links in the item and card description windows' text.
+    item_links: Vec<([f32; 4], links::Target)>,
     /// The room we're in, and the window making one.
     room: Option<chatroom::Room>,
     room_make: Option<chatroom::Make>,
