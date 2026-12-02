@@ -3230,7 +3230,7 @@ impl Game {
                 self.inventory.get(index).map(|item| item.amount)
             }
             Asked::FromCart(index) | Asked::CartToStore(index) => self.cart.get(index).map(|item| item.amount),
-            Asked::Take(index) | Asked::StoreToCart(index) => self.storage.get(index).map(|item| item.amount),
+            Asked::Take(index) | Asked::TakeFavorite(index) | Asked::StoreToCart(index) => self.storage.get(index).map(|item| item.amount),
             Asked::Shop(_)
             | Asked::ShopOut(_)
             | Asked::RoomPassword(_)
@@ -3336,6 +3336,10 @@ impl Game {
             Asked::Take(index) => {
                 let have = self.storage.get(index).map_or(0, |item| u32::from(item.amount));
                 self.session.take_from_storage(index, amount.min(have))
+            }
+            Asked::TakeFavorite(index) => {
+                let have = self.storage.get(index).map_or(0, |item| u32::from(item.amount));
+                self.session.take_to_favorites(index, amount.min(have))
             }
             // More than there is drops nothing.
             Asked::Drop(index) => match self.inventory.get(index).map_or(0, |item| u32::from(item.amount)) {

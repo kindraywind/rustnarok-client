@@ -2359,12 +2359,22 @@ impl App {
                 return;
             }
             // Alt + right press takes a whole stack out of the open storage (or one of its lists): to the inventory while its
-            // window is open, else the cart's; one at a time until the server answers.
+            // window is open, else the cart's; one at a time until the server answers. From PACKETVER_STORAGE_FAVORITE,
+            // Shift + right press takes it into the inventory's favourites.
             let names = (&self.messages[..], &self.card_names, &game.char_names);
-            let to = storage_quick_target(game.inventory.frame.open, game.cart.cart.is_some() && game.cart.frame.open);
-            let taken = |index: u16, to: StorageTo| if to == StorageTo::Inventory { Asked::Take(index) } else { Asked::StoreToCart(index) };
+            let favorite = storage_favorite(self.modifiers.alt_key(), self.modifiers.shift_key(), net::packetver());
+            let to = if favorite {
+                Some(StorageTo::Favorites)
+            } else {
+                storage_quick_target(game.inventory.frame.open, game.cart.cart.is_some() && game.cart.frame.open)
+            };
+            let taken = |index: u16, to: StorageTo| match to {
+                StorageTo::Inventory => Asked::Take(index),
+                StorageTo::Favorites => Asked::TakeFavorite(index),
+                StorageTo::Cart => Asked::StoreToCart(index),
+            };
             let moved = match game.window_at(self.cursor) {
-                _ if state != ElementState::Pressed || !self.modifiers.alt_key() || !game.storage.frame.open || game.quick_moving => None,
+                _ if state != ElementState::Pressed || !(self.modifiers.alt_key() || favorite) || !game.storage.frame.open || game.quick_moving => None,
                 Some(Panel::Storage) => match (assets.and_then(|assets| game.storage.hit(self.cursor, &assets.storage, &self.items, names)), to) {
                     (Some(storage::Hit::Item(index)), Some(to)) => game.storage.get(index).map(|item| (taken(index, to), item.amount)),
                     _ => None,
@@ -2461,7 +2471,7 @@ impl App {
             let on_grade = assets.is_some_and(|assets| game.top_at(self.cursor, assets.message.size) == Some(Top::Esc(escape::WindowId::GradeEnchant)));
             let described = match game.window_at(self.cursor) {
                 // The press alone describes: the release would take it for the same item again and close it.
-                _ if state != ElementState::Pressed || self.modifiers.alt_key() || card.is_some() => None,
+                _ if state != ElementState::Pressed || self.modifiers.alt_key() || card.is_some() || moved.is_some() => None,
                 _ if viewed.is_some() => viewed,
                 // The enchant window's items: either list's rows, its picture, a material or a card.
                 _ if on_enchant => game.enchant.as_ref().and_then(|window| window.hovered(self.cursor, &game.inventory.items)),

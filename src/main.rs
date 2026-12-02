@@ -2320,6 +2320,8 @@ enum Asked {
     Drop(u16),
     /// A stored item, out.
     Take(u16),
+    /// A stored item, out into the inventory's favourites.
+    TakeFavorite(u16),
     /// An inventory item, into the deal.
     Trade(u16),
     /// A cart item, onto the vending setup.
@@ -2356,6 +2358,7 @@ impl Asked {
                 | Asked::Store(_)
                 | Asked::Drop(_)
                 | Asked::Take(_)
+                | Asked::TakeFavorite(_)
                 | Asked::Trade(_)
                 | Asked::ToCart(_)
                 | Asked::FromCart(_)
@@ -4047,10 +4050,18 @@ fn toggled<T>(window: Option<T>, open: impl FnOnce() -> T) -> Option<T> {
 }
 
 /// Where Alt + right press sends a stored stack: the inventory while its window is open, else the open cart window.
+/// Shift + right press sends it to the inventory's favourites.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum StorageTo {
     Inventory,
+    Favorites,
     Cart,
+}
+
+/// Shift (without Alt) + right press on a stored item takes it into the inventory's favourites, from the PACKETVER
+/// rathena reads CZ_MOVE_ITEM_TO_PERSONAL at; before it, Shift does nothing new there.
+fn storage_favorite(alt: bool, shift: bool, packetver: u32) -> bool {
+    shift && !alt && packetver >= net::PACKETVER_STORAGE_FAVORITE
 }
 
 fn storage_quick_target(inventory_open: bool, cart_open: bool) -> Option<StorageTo> {
@@ -6746,6 +6757,11 @@ mod tests {
         assert_eq!(storage_quick_target(true, true), Some(StorageTo::Inventory));
         assert_eq!(storage_quick_target(false, true), Some(StorageTo::Cart));
         assert_eq!(storage_quick_target(false, false), None);
+        // Shift: into the favourites from 20250122 only, and Alt wins.
+        assert!(storage_favorite(false, true, net::PACKETVER_STORAGE_FAVORITE));
+        assert!(!storage_favorite(false, true, net::PACKETVER_STORAGE_FAVORITE - 1));
+        assert!(!storage_favorite(true, true, net::PACKETVER_20250402));
+        assert!(!storage_favorite(false, false, net::PACKETVER_20250402));
         // The five answers that free the quick move's lock; others don't.
         for event in [
             MapEvent::StorageRemoved { index: 1, amount: 0 },
