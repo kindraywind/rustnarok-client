@@ -28,6 +28,9 @@ pub const PACKETVER_TAKEOFF_LOCATION: u32 = 20230906;
 /// Emotions gain packs: the client asks with CZ_REQ_EMOTION_EXPANSION (`0x0BE9`) and is shown ZC_EMOTION_EXPANSION
 /// (`0x0BEA`), the PACKETVER rathena first reads `0x0BE9` at.
 pub const PACKETVER_EMOTION_EXPANSION: u32 = 20230705;
+/// Shift + right click on a stored item takes it into the inventory's favourites with CZ_MOVE_ITEM_TO_PERSONAL
+/// (`0x0C22`), the PACKETVER rathena first reads it at (`clif_parse_MoveFromKafraFav`).
+pub const PACKETVER_STORAGE_FAVORITE: u32 = 20250122;
 
 /// The connection's PACKETVER, set by `set_packetver`; 0 until then.
 static PACKETVER: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
@@ -1695,6 +1698,8 @@ const ZC_DELETE_ITEM_FROM_STORE: u16 = 0x00F6;
 const ZC_CLOSE_STORE: u16 = 0x00F8;
 const CZ_MOVE_ITEM_FROM_BODY_TO_STORE: u16 = 0x0364;
 const CZ_MOVE_ITEM_FROM_STORE_TO_BODY: u16 = 0x0365;
+/// Out of the storage into the inventory's favourites (`clif_parse_MoveFromKafraFav`).
+const CZ_MOVE_ITEM_TO_PERSONAL: u16 = 0x0C22;
 /// Between the storage and the cart, both ways.
 const CZ_MOVE_ITEM_FROM_STORE_TO_CART: u16 = 0x0128;
 const CZ_MOVE_ITEM_FROM_CART_TO_STORE: u16 = 0x0129;
@@ -2730,6 +2735,16 @@ fn encode_moved(header: u16, index: u16, amount: u32) -> [u8; 8] {
     packet[..2].copy_from_slice(&header.to_le_bytes());
     packet[2..4].copy_from_slice(&index.to_le_bytes());
     packet[4..].copy_from_slice(&amount.to_le_bytes());
+    packet
+}
+
+/// CZ_MOVE_ITEM_TO_PERSONAL: a long rathena doesn't read (0), the stored item's index and the amount. rathena adds it
+/// as a favourite; a stack already carried stays on its tab.
+fn encode_take_favorite(index: u16, amount: u32) -> [u8; 12] {
+    let mut packet = [0; 12];
+    packet[..2].copy_from_slice(&CZ_MOVE_ITEM_TO_PERSONAL.to_le_bytes());
+    packet[6..8].copy_from_slice(&index.to_le_bytes());
+    packet[8..].copy_from_slice(&amount.to_le_bytes());
     packet
 }
 

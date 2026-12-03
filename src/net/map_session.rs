@@ -222,6 +222,11 @@ impl MapSession {
         self.move_stored(CZ_MOVE_ITEM_FROM_STORE_TO_BODY, index, amount)
     }
 
+    /// Takes a stored item into the inventory's favourites (from PACKETVER_STORAGE_FAVORITE).
+    pub fn take_to_favorites(&mut self, index: u16, amount: u32) -> io::Result<()> {
+        self.stream.write_all(&encode_take_favorite(index, amount))
+    }
+
     /// Moves a stored item into the cart.
     pub fn storage_to_cart(&mut self, index: u16, amount: u32) -> io::Result<()> {
         self.move_stored(CZ_MOVE_ITEM_FROM_STORE_TO_CART, index, amount)

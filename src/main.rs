@@ -2320,6 +2320,8 @@ enum Asked {
     Drop(u16),
     /// A stored item, out.
     Take(u16),
+    /// A stored item, out into the inventory's favourites.
+    TakeFavorite(u16),
     /// An inventory item, into the deal.
     Trade(u16),
     /// A cart item, onto the vending setup.
@@ -2356,6 +2358,7 @@ impl Asked {
                 | Asked::Store(_)
                 | Asked::Drop(_)
                 | Asked::Take(_)
+                | Asked::TakeFavorite(_)
                 | Asked::Trade(_)
                 | Asked::ToCart(_)
                 | Asked::FromCart(_)
@@ -4046,15 +4049,33 @@ fn toggled<T>(window: Option<T>, open: impl FnOnce() -> T) -> Option<T> {
     if window.is_some() { None } else { Some(open()) }
 }
 
-/// Where Alt + right press sends a stored stack: the inventory while its window is open, else the open cart window.
+/// Where Alt or Shift + right press sends a stored stack (`storage_quick_target`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum StorageTo {
     Inventory,
+    Favorites,
     Cart,
 }
 
-fn storage_quick_target(inventory_open: bool, cart_open: bool) -> Option<StorageTo> {
-    if inventory_open { Some(StorageTo::Inventory) } else { cart_open.then_some(StorageTo::Cart) }
+/// Shift (without Alt) + right press on a stored item takes it into the inventory's favourites, from the PACKETVER
+/// rathena reads CZ_MOVE_ITEM_TO_PERSONAL at; before it, Shift does nothing new there.
+fn storage_favorite(alt: bool, shift: bool, packetver: u32) -> bool {
+    shift && !alt && packetver >= net::PACKETVER_STORAGE_FAVORITE
+}
+
+/// Shift (`favorite`): the inventory's favourites at once; from a category or Search list (`list`) only while the
+/// inventory is open. Alt: the inventory while its window is open, else the open cart window; nothing while the last
+/// Alt move `waits` for its answer.
+fn storage_quick_target(favorite: bool, list: bool, waits: bool, inventory_open: bool, cart_open: bool) -> Option<StorageTo> {
+    if favorite {
+        (!list || inventory_open).then_some(StorageTo::Favorites)
+    } else if waits {
+        None
+    } else if inventory_open {
+        Some(StorageTo::Inventory)
+    } else {
+        cart_open.then_some(StorageTo::Cart)
+    }
 }
 
 /// How many a move between the cart and the storage takes: none or less is one, more than there is all of them.
@@ -6742,10 +6763,21 @@ mod tests {
             [inventory_right(true, true, false), inventory_right(false, true, true), inventory_right(false, false, true), inventory_right(false, false, false)],
             [Some(InventoryRight::QuickMove), Some(InventoryRight::Favorite), Some(InventoryRight::Identify), None]
         );
-        // A stored stack: to the open inventory, else the open cart window, else nowhere.
-        assert_eq!(storage_quick_target(true, true), Some(StorageTo::Inventory));
-        assert_eq!(storage_quick_target(false, true), Some(StorageTo::Cart));
-        assert_eq!(storage_quick_target(false, false), None);
+        // A stored stack with Alt (favorite, list, waits, inventory open, cart open): to the open inventory, else the
+        // open cart window, else nowhere; nothing while the last one waits.
+        assert_eq!(storage_quick_target(false, false, false, true, true), Some(StorageTo::Inventory));
+        assert_eq!(storage_quick_target(false, true, false, false, true), Some(StorageTo::Cart));
+        assert_eq!(storage_quick_target(false, false, false, false, false), None);
+        assert_eq!(storage_quick_target(false, false, true, true, true), None);
+        // With Shift: into the favourites without waiting; from a category or Search list only while the inventory is open.
+        assert_eq!(storage_quick_target(true, false, true, false, false), Some(StorageTo::Favorites));
+        assert_eq!(storage_quick_target(true, true, false, true, false), Some(StorageTo::Favorites));
+        assert_eq!(storage_quick_target(true, true, false, false, true), None);
+        // Shift: into the favourites from 20250122 only, and Alt wins.
+        assert!(storage_favorite(false, true, net::PACKETVER_STORAGE_FAVORITE));
+        assert!(!storage_favorite(false, true, net::PACKETVER_STORAGE_FAVORITE - 1));
+        assert!(!storage_favorite(true, true, net::PACKETVER_20250402));
+        assert!(!storage_favorite(false, false, net::PACKETVER_20250402));
         // The five answers that free the quick move's lock; others don't.
         for event in [
             MapEvent::StorageRemoved { index: 1, amount: 0 },
