@@ -2738,17 +2738,13 @@ fn encode_moved(header: u16, index: u16, amount: u32) -> [u8; 8] {
     packet
 }
 
-/// A stored item into the inventory's favourites: from PACKETVER_STORAGE_FAVORITE, CZ_MOVE_ITEM_TO_PERSONAL with a
-/// first long rathena doesn't read (sent as 0), the index and the amount; rathena then adds it with `favorite` set
-/// (`storage_storageget` to `pc_additem`), which a stack already carried keeps where it is. Before, the plain move.
-pub(crate) fn encode_take_favorite(index: u16, amount: u32, packetver: u32) -> Vec<u8> {
-    if packetver < PACKETVER_STORAGE_FAVORITE {
-        return encode_moved(CZ_MOVE_ITEM_FROM_STORE_TO_BODY, index, amount).to_vec();
-    }
-    let mut packet = CZ_MOVE_ITEM_TO_PERSONAL.to_le_bytes().to_vec();
-    packet.extend_from_slice(&0u32.to_le_bytes());
-    packet.extend_from_slice(&index.to_le_bytes());
-    packet.extend_from_slice(&amount.to_le_bytes());
+/// CZ_MOVE_ITEM_TO_PERSONAL: a long rathena doesn't read (0), the stored item's index and the amount. rathena adds it
+/// as a favourite; a stack already carried stays on its tab.
+fn encode_take_favorite(index: u16, amount: u32) -> [u8; 12] {
+    let mut packet = [0; 12];
+    packet[..2].copy_from_slice(&CZ_MOVE_ITEM_TO_PERSONAL.to_le_bytes());
+    packet[6..8].copy_from_slice(&index.to_le_bytes());
+    packet[8..].copy_from_slice(&amount.to_le_bytes());
     packet
 }
 

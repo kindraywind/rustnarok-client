@@ -941,9 +941,8 @@ fn decodes_others_equipment() {
     // Storage and cart, both ways: index then amount.
     assert_eq!(encode_moved(CZ_MOVE_ITEM_FROM_CART_TO_STORE, 3, 5), [0x29, 0x01, 3, 0, 5, 0, 0, 0]);
     assert_eq!(encode_moved(CZ_MOVE_ITEM_FROM_STORE_TO_CART, 3, 5)[..2], [0x28, 0x01]);
-    // Into the favourites: CZ_MOVE_ITEM_TO_PERSONAL (12 bytes) from 20250122 with its unread long 0, else the plain move.
-    assert_eq!(encode_take_favorite(3, 5, PACKETVER_STORAGE_FAVORITE), [0x22, 0x0C, 0, 0, 0, 0, 3, 0, 5, 0, 0, 0]);
-    assert_eq!(encode_take_favorite(3, 5, PACKETVER_STORAGE_FAVORITE - 1), encode_moved(CZ_MOVE_ITEM_FROM_STORE_TO_BODY, 3, 5));
+    // Into the favourites: CZ_MOVE_ITEM_TO_PERSONAL (12 bytes) with its unread long 0, then index and amount.
+    assert_eq!(encode_take_favorite(3, 5), [0x22, 0x0C, 0, 0, 0, 0, 3, 0, 5, 0, 0, 0]);
     let Some(MapEvent::MoveFailed { index: 4, amount: 2 }) = decode_map_packet(&[0xA7, 0x0A, 4, 0, 2, 0]) else { panic!() };
     // ZC_INVENTORY_START: the storage's name from byte 5, up to its NUL; an empty one.
     let start = |name: &[u8]| decode_map_packet(&[&[0x08, 0x0B, 6 + name.len() as u8, 0, 2], name].concat());
