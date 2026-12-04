@@ -8274,13 +8274,12 @@ mod tests {
         assert_eq!(table.used(2005), Some(&[caster(1690), caster(1692)][..]));
         assert_eq!(ways.map(|phi| table.faced(1692, phi)), [1692, 1691, 1692, 1691]);
         assert_eq!(table.faced(1690, 135), 1690);
-        // The renewed effects of Rolling Cutter and Clearance, in place of the old ones.
-        // ponytail: Ignition Break keeps its old burst (722): its renewed pair (1624, 1625) drew only a short swirl over the
-        // head, no beams and no ground mark. Give it its use rows again once that pair is drawn as the game draws it.
-        assert_eq!((table.used(2006), table.skill(2006, "effectIdOnCaster")), (None, vec![722]));
+        // The renewed effects of Ignition Break (with its sound), Rolling Cutter and Clearance, in place of the old ones.
+        assert_eq!(table.used(2006), Some(&[caster(1624), caster(1625)][..]));
+        assert!(table.world(1624).unwrap().events.iter().any(|event| matches!(event, world_str::Event::Sound(0, file) if file.ends_with("wl_jackfrost.wav"))));
         assert_eq!((table.used(2036), table.min_id(1299, true)), (Some(&[caster(1299)][..]), 1466));
         assert_eq!(table.used(2052), Some(&[target(1557), target(1558)][..]));
-        assert!([2036, 2052].iter().all(|&skill| table.skill(skill, "effectId").is_empty() && table.skill(skill, "effectIdOnCaster").is_empty()));
+        assert!([2006, 2036, 2052].iter().all(|&skill| table.skill(skill, "effectId").is_empty() && table.skill(skill, "effectIdOnCaster").is_empty()));
         // Owned by no unit: Earth Drive's two where its caster stands, smaller at the low levels; Massive Flame Blaster's;
         // Mass Spiral's where its target stands.
         assert_eq!(table.used(2323), Some(&[caster(1706), caster(1707)][..]));
@@ -10154,11 +10153,11 @@ mod tests {
         assert_eq!(table.unit_world(202), Some(1654));
         assert!(table.used(8051).unwrap().contains(&(Who::Caster, 2339)) && table.used(5065).unwrap().contains(&(Who::Caster, 1142)));
         assert!([1654, 2339, 1142].iter().all(|id| table.world(*id).is_some() && !table.has_str(*id)));
-        // The head rule: the skill unit's tree 38 units up, the others from a body 27.2 high.
-        let body = world_str::Body { height: 27.2, scale: 1.0, rides: false, doram: false, rot: 0.0 };
-        assert_eq!(world_str::head_offset(1654, 0.0, -3.0, world_str::Body::skill_unit()), Some([0.0, 38.0]));
-        let up = |id, adjust| world_str::head_offset(id, 0.0, adjust, body).map(|[_, up]| (up * 10.0).round() / 10.0);
-        assert_eq!((up(2339, -4.0), up(1142, -6.0)), (Some(34.2), Some(32.2)));
+        // The head rule: the skill unit's tree 8 units up, the others 7 and 5 up on a body on foot.
+        let body = world_str::Body::of_job(0, 1.0, false, false);
+        assert_eq!(world_str::head_offset(1654, 0.0, -3.0, world_str::Body::skill_unit()), Some([0.0, 8.0]));
+        let up = |id, adjust| world_str::head_offset(id, 0.0, adjust, body).map(|[_, up]| up);
+        assert_eq!((up(2339, -4.0), up(1142, -6.0)), (Some(7.0), Some(5.0)));
         // The tree: one copy a unit, looping every 101 ticks, its sound once, gone with its unit.
         let (mut worlds, unit) = (Worlds::default(), 9);
         let owner = Some(Some(unit));

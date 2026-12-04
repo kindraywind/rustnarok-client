@@ -231,37 +231,49 @@ impl Timeline {
 /// What the head rule needs to know of a unit.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Body {
-    /// The head's height over the feet.
-    pub height: f32,
+    /// What the job it is drawn as adds to the height (`job_lift`).
+    pub lift: f32,
     /// The unit's size factor.
     pub scale: f32,
+    /// On the all-jobs mount (the halter leads'); a job's own mount counts through `lift`.
     pub rides: bool,
     pub doram: bool,
     /// The way it faces, in degrees (`Actor::rot`: 0 south, 90 east).
     pub rot: f32,
 }
 
-// ponytail: the exact head height and size factor are not known. The height is 4 - 0.29·L, L being the y offset in
-// sprite pixels (negative up) of the body sprite's first layer at action 0, frame 0 (30 when it has none); the factor is
-// the unit's draw scale. A skill unit's are 30 and 1.
+// ponytail: the size factor is the unit's draw scale, not the game's own table by job.
 impl Body {
-    pub fn from_sprite(offset: Option<f32>, scale: f32, rides: bool, doram: bool) -> Self {
-        Self { height: 4.0 - 0.29 * offset.unwrap_or(30.0), scale, rides, doram, rot: 0.0 }
+    /// A unit drawn as `job` (mounts and outfits counted, as `actor::sprite_job` gives it).
+    pub fn of_job(job: u16, scale: f32, rides: bool, doram: bool) -> Self {
+        Self { lift: job_lift(job), scale, rides, doram, rot: 0.0 }
     }
 
+    // ponytail: a skill unit is taken as an unmounted body; what the game reads as its mount flag is not known.
     pub fn skill_unit() -> Self {
-        Self { height: 30.0, scale: 1.0, rides: false, doram: false, rot: 0.0 }
+        Self { lift: 0.0, scale: 1.0, rides: false, doram: false, rot: 0.0 }
     }
 }
 
-/// How far right and up of the feet the head rule puts the STR, in world units; None when it moves nothing.
+/// What a mounted job adds to the head rule's height: 3 on a Peco or a Grand Peco, 5 on the third jobs' mounts (dragon,
+/// gryphon, warg, Madogear), nothing on foot.
+pub fn job_lift(job: u16) -> f32 {
+    match job {
+        13 | 21 | 4014 | 4022 | 4036 | 4044 => 3.0,
+        4080..=4095 | 4109..=4112 | 4278..=4281 => 5.0,
+        _ => 0.0,
+    }
+}
+
+/// How far right and up of the feet the head rule puts the STR, in world units; None when it moves nothing. The height is
+/// the same 18 for every body (23 on the all-jobs mount), plus the job's lift: it does not follow the sprite's size.
 pub fn head_offset(id: u32, dx: f32, adjust: f32, body: Body) -> Option<[f32; 2]> {
     let base = if id == LOW_HEAD || body.doram && body.rides {
         18.0
     } else if body.rides {
         23.0
     } else {
-        body.height + 18.0
+        body.lift + 18.0
     };
     let dy = base + adjust - 7.0;
     let (right, up) = (dx * body.scale, dy * body.scale);
@@ -1053,23 +1065,23 @@ mod tests {
 
     #[test]
     fn the_head_rule() {
-        let body = Body { height: 27.2, scale: 1.0, rides: false, doram: false, rot: 0.0 };
+        let body = Body::of_job(4060, 1.0, false, false);
         let [right, up] = head_offset(1035, 5.0, 5.0, body).unwrap();
-        assert!((right - 5.0).abs() < 1e-5 && (up - 43.2).abs() < 1e-4);
+        assert!((right - 5.0).abs() < 1e-5 && (up - 16.0).abs() < 1e-4);
+        // A plain row sits 11 up whatever the body; a Peco adds 3, a dragon or a Madogear 5.
+        let up_of = |job: u16| head_offset(1624, 0.0, 0.0, Body::of_job(job, 1.0, false, false)).unwrap()[1];
+        assert_eq!([0, 7, 4060, 1002, 13, 4014, 4044, 4081, 4086, 4112, 4279].map(up_of), [11.0, 11.0, 11.0, 11.0, 14.0, 14.0, 14.0, 16.0, 16.0, 16.0, 16.0]);
+        assert_eq!(head_offset(1654, 0.0, -3.0, Body::skill_unit()), Some([0.0, 8.0]));
         let rider = Body { rides: true, ..body };
         assert!((head_offset(1035, 5.0, 5.0, rider).unwrap()[1] - (23.0 + 5.0 - 7.0)).abs() < 1e-4);
         let doram = Body { rides: true, doram: true, ..body };
         assert!((head_offset(1035, 0.0, 0.0, doram).unwrap()[1] - 11.0).abs() < 1e-4);
         assert!((head_offset(1817, 0.0, 0.0, body).unwrap()[1] - 11.0).abs() < 1e-4);
         // Both negative: nothing moves.
-        let low = Body { height: -40.0, ..body };
-        assert_eq!(head_offset(1035, -1.0, 0.0, low), None);
+        assert_eq!(head_offset(1035, -1.0, -16.0, body), None);
         // The size factor scales the offset.
         let big = Body { scale: 2.0, ..body };
-        assert!((head_offset(1035, 5.0, 5.0, big).unwrap()[1] - 86.4).abs() < 1e-3);
-        // The estimate of the head height.
-        assert!((Body::from_sprite(Some(-80.0), 1.0, false, false).height - 27.2).abs() < 1e-4);
-        assert!((Body::from_sprite(None, 1.0, false, false).height - -4.7).abs() < 1e-4);
+        assert!((head_offset(1035, 5.0, 5.0, big).unwrap()[1] - 32.0).abs() < 1e-3);
     }
 
     #[test]
@@ -1079,12 +1091,12 @@ mod tests {
         let mut worlds = Worlds::default();
         let serial = worlds.launch(&head, &launch(1035, Some(Some(7))), |_| Some(small(10))).unwrap();
         let feet = |_: Option<u32>| Some([10.0, 0.0, 10.0]);
-        let body = |_: Option<u32>| Some(Body { height: 27.2, scale: 1.0, rides: false, doram: false, rot: 0.0 });
+        let body = |_: Option<u32>| Some(Body::of_job(0, 1.0, false, false));
         let scene =
             Scene { player: [10.0, 0.0, 10.0], feet: &feet, body: &body, longitude: 0.0, right: [0.0, 0.0, 1.0], up: [0.0, 1.0, 0.0], ground: &|_, _| 0.0 };
         worlds.tick(&scene);
         let copy = worlds.get_mut(serial).unwrap();
-        assert!((copy.point[2] - 15.0).abs() < 1e-4 && (copy.point[1] - 43.2).abs() < 1e-3 && copy.point[0] == 10.0);
+        assert!((copy.point[2] - 15.0).abs() < 1e-4 && (copy.point[1] - 16.0).abs() < 1e-3 && copy.point[0] == 10.0);
         assert!(!copy.lifted);
     }
 
