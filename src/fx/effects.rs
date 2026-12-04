@@ -3403,12 +3403,14 @@ impl Effects {
     pub fn advance_world(&mut self, gpu: &Gpu, grf: &Grf, table: &Table, now: Instant, scene: &world_str::Scene, seen: &world_fx::Seen) {
         let clock = self.world_clock.get_or_insert(now);
         let due = world_ticks(now.saturating_duration_since(*clock));
-        // A long stall (a loading screen) skips ahead rather than running every tick.
-        *clock = if due > WORLD_TICKS_MAX { now } else { *clock + WORLD_TICK * due };
+        // A long stall (a loading screen) skips ahead rather than running every tick. A clock the test driver stepped is no
+        // stall: every tick it asked for runs, however few frames were drawn between its steps.
+        let most = if crate::control::paused() { u32::MAX } else { WORLD_TICKS_MAX };
+        *clock = if due > most { now } else { *clock + WORLD_TICK * due };
         if self.worlds.is_empty() && self.fx.is_empty() && self.unit_starts.is_empty() && self.shafts.is_empty() && self.kept.is_empty() {
             return;
         }
-        for _ in 0..due.min(WORLD_TICKS_MAX) {
+        for _ in 0..due.min(most) {
             // The ground units' own starts come first, so a copy started this tick runs it.
             let mut starts = Vec::new();
             let mut everys = Vec::new();
