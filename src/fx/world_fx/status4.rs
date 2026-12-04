@@ -913,7 +913,7 @@ mod tests {
     /// Runs `f` on a scene where every unit stands at `FEET` facing `rot`, the camera turned `longitude`.
     fn scene<R>(rot: f32, longitude: f32, f: impl FnOnce(&Scene) -> R) -> R {
         let feet = |_: Option<u32>| Some(FEET);
-        let body = move |_: Option<u32>| Some(Body { height: 27.2, scale: 1.0, rides: false, doram: false, rot });
+        let body = move |_: Option<u32>| Some(Body { lift: 0.0, scale: 1.0, rides: false, doram: false, rot });
         let eye = eye(longitude);
         f(&Scene { player: FEET, feet: &feet, body: &body, longitude, right: eye.right, up: eye.up, ground: &|_, _| 0.0 })
     }

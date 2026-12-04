@@ -866,7 +866,7 @@ mod tests {
             Some(_) => None,
             None => Some(player),
         };
-        let body = move |_: Option<u32>| Some(Body { height: 27.2, scale: 1.0, rides, doram: false, rot: 0.0 });
+        let body = move |_: Option<u32>| Some(Body { lift: 0.0, scale: 1.0, rides, doram: false, rot: 0.0 });
         let eye = Eye::at(45.0, 0.0);
         let scene = Scene { player, feet: &feet, body: &body, longitude: 0.0, right: eye.right, up: eye.up, ground: &|_, _| 0.0 };
         (0..count).flat_map(|_| fx.tick(&scene, &mut Fake)).collect()

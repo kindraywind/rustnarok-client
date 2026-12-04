@@ -23,10 +23,10 @@ fn lit_tint(tint: [f32; 4], light: [f32; 3]) -> [f32; 4] {
     [tint[0] * light[0], tint[1] * light[1], tint[2] * light[2], tint[3]]
 }
 
-/// What the STR world effects' head rule needs of a unit: where its body sprite's first layer sits at action 0, frame 0.
-fn world_body(gpu: &Gpu, actor: &mut actor::Actor, scale: f32) -> world_str::Body {
-    let offset = actor.sprites.as_mut().and_then(|sprites| sprites.frame_at(gpu, 0, 0, Timing::Loop(0.0)).first().map(|(_, position, ..)| position[1]));
-    world_str::Body { rot: actor.rot, ..world_str::Body::from_sprite(offset, scale, actor::rides(actor.option), actor::is_doram(actor.job)) }
+/// What the STR world effects' head rule needs of a unit: the job it is drawn as and whether it rides the all-jobs mount.
+fn world_body(actor: &actor::Actor, scale: f32) -> world_str::Body {
+    let rides = actor.body_option() & actor::ALL_RIDING_LOOK != 0;
+    world_str::Body { rot: actor.rot, ..world_str::Body::of_job(actor.drawn_job(), scale, rides, actor::is_doram(actor.job)) }
 }
 
 impl App {
@@ -463,7 +463,7 @@ impl App {
         let head_owners = game.effects.world_head_owners();
         let mut bodies = HashMap::new();
         if head_owners.contains(&None) {
-            bodies.insert(None, world_body(gpu, &mut game.player, player_scale));
+            bodies.insert(None, world_body(&game.player, player_scale));
         }
         // Chase Walk's footprints: one every 12 ticks while we move; others don't see the walker, so only our own are made.
         for (effect, at, heading) in game.player.step_chase(now, player_feet) {
@@ -585,7 +585,7 @@ impl App {
             let tint = if silhouette { tint } else { actor.strike_colour(game.effects.body_tint(Some(id), now)).or(tint) };
             let scale = unit_draw_scale(monster_sizes, actor.kind, actor.job, actor.size_percent) * game.effects.body_scale(Some(id), now);
             if head_owners.contains(&Some(id)) {
-                bodies.insert(Some(id), world_body(gpu, actor, scale));
+                bodies.insert(Some(id), world_body(actor, scale));
             }
             if actor.sprites.is_none()
                 && let Some(name) = self.job_names.get(&actor.job).filter(|name| props::is_model(name))

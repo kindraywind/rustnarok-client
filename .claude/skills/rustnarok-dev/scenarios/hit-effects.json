@@ -377,7 +377,7 @@
    "cmd": {
     "cmd": "clock",
     "action": "step",
-    "ms": 700
+    "ms": 150
    }
   },
   {
@@ -517,7 +517,7 @@
    "cmd": {
     "cmd": "clock",
     "action": "step",
-    "ms": 700
+    "ms": 150
    }
   },
   {
