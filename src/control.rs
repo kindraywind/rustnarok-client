@@ -584,6 +584,11 @@ pub fn now() -> Instant {
     FROZEN.lock().unwrap().unwrap_or_else(Instant::now)
 }
 
+/// Whether the test driver holds the animation clock (paused or stepped).
+pub fn paused() -> bool {
+    FROZEN.lock().unwrap().is_some()
+}
+
 /// Every drawn frame passes here: a screenshot asked for is taken of it, the way `RUSTNAROK_CLIENT_SCREENSHOT` captures.
 pub fn on_draw(gpu: &Gpu, world: Option<&dyn WorldPass>, sprites: &[Sprite], alphas: &[crate::render::Shade]) {
     if WANT_SHOT.swap(false, Ordering::Relaxed) {
