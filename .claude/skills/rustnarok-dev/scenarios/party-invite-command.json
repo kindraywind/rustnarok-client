@@ -1,0 +1,29 @@
+{
+  "about": "Party actions a driver reaches by name (issue #1480): the party window's footer tabs are targets (friends_tab switches to the friends' buttons, party_tab back), and /invite <name> in the chat asks that character to join, as the Invite window does, wherever they are: the second gets the invitation box, Yes joins, and the inviter reads \"<second> accepted your party invitation.\"",
+  "account": "",
+  "slot": 0,
+  "second": {
+    "account": "2",
+    "slot": 0
+  },
+  "steps": [
+    {"say": "@warp prontera 156 180"}, {"settle": 1500},
+    {"type": "/leave"}, {"key": "Enter"}, {"as": "second", "type": "/leave"}, {"as": "second", "key": "Enter"}, {"wait": 1500},
+    {"type": "/organize QAInvite"}, {"key": "Enter"}, {"wait_for": {"event": "PartyMade", "ms": 5000}}, {"wait": 500},
+    {"expect": {"windows_open": ["Party"], "button": {"name": "invite"}}},
+    {"click_on": {"button": "friends_tab"}}, {"wait": 300},
+    {"expect": {"button": {"name": "friendsetup"}, "no_target": {"button": "invite"}}},
+    {"move": [1000, 740]}, {"shot": "party-friends-tab"},
+    {"click_on": {"button": "party_tab"}}, {"wait": 300},
+    {"expect": {"button": {"name": "invite"}, "no_target": {"button": "friendsetup"}}},
+    {"type": "/invite {second}"}, {"key": "Enter"}, {"wait_for": {"sent": "0x02c4", "ms": 3000}},
+    {"as": "second", "wait_for": {"packet": "0x02c6", "ms": 5000}}, {"as": "second", "wait": 300},
+    {"as": "second", "expect": {"windows_open": ["PartyInvite"]}},
+    {"as": "second", "move": [1000, 740]}, {"as": "second", "shot": "party-invite-command"},
+    {"as": "second", "click_on": {"button": "ok"}},
+    {"wait_for": {"packet": "0x02c5", "ms": 5000}}, {"wait": 500},
+    {"expect": {"chat": "{second} accepted your party invitation."}},
+    {"as": "second", "expect": {"windows_open": ["Party"], "windows_closed": ["PartyInvite"]}},
+    {"as": "second", "type": "/leave"}, {"as": "second", "key": "Enter"}, {"type": "/leave"}, {"key": "Enter"}, {"wait": 800}
+  ]
+}
