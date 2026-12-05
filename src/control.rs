@@ -2086,6 +2086,8 @@ fn game_state(app: &App, game: &Game) -> Value {
         "chat_send_to": format!("{:?}", game.chat.send_to),
         // The last chat line's kind (its colour says so on screen): "party", "public", "guild"...
         "chat_last_kind": game.chat.lines.last().map(|(_, _, kind)| kind.name()),
+        // The last CHAT_RECENT lines, each with its kind, so a party line isn't lost among loot and battle lines.
+        "chat_recent": recent_chat(&game.chat.lines),
         "chat_locked": game.chat.locked,
         "chat_corner": game.chat.corner_moved(),
         "cashshop_at": game.cashshop.as_ref().map(|shop| shop.frame.position),
@@ -2546,6 +2548,7 @@ const FIELD_GRADES: &[(&str, Grade)] = {
         ("chat_scroll", Fair),
         ("chat_send_to", Fair),
         ("chat_last_kind", Fair),
+        ("chat_recent", Fair),
         ("chat_tab", Fair),
         ("chat_tabs", Fair),
         ("chat_tab_names", Fair),
@@ -2713,6 +2716,16 @@ fn dying(vanish: Option<u8>) -> &'static str {
 /// rathena's UNT_DUMMYSKILL, a skill unit the client draws nothing for: it stands for a hidden trap, and for the cells of a
 /// skill that draws its own effect over them (Storm Gust).
 const INVISIBLE_UNIT: u32 = 0x86;
+
+/// How many of the last chat lines `chat_recent` gives.
+const CHAT_RECENT: usize = 20;
+
+/// The last `CHAT_RECENT` chat lines, oldest first, each as its text and its kind ("party", "whisper", "public"...): the
+/// colour that tells them apart on screen.
+fn recent_chat(lines: &[(String, [u8; 3], crate::chat::Kind)]) -> Vec<Value> {
+    let from = lines.len().saturating_sub(CHAT_RECENT);
+    lines[from..].iter().map(|(text, _, kind)| json!({"text": text, "kind": kind.name()})).collect()
+}
 
 /// Leaves out of the game's `state` what the play mode doesn't allow (#1095). Test: units and ground items off the
 /// `window` (the canvas's size), ground skills and magic squares off screen, the invisible script NPCs and skill units,
@@ -2912,6 +2925,25 @@ pub(crate) fn quests_state(quests: &[net::Quest], texts: &HashMap<u32, crate::qu
 mod tests {
     use super::*;
     use crate::escape::WindowId;
+
+    #[test]
+    fn recent_chat_keeps_twenty_lines_with_their_kinds() {
+        use crate::chat::Kind;
+        let mut lines: Vec<(String, [u8; 3], Kind)> = vec![("Two : % hold here".to_owned(), [0; 3], Kind::Party)];
+        lines.extend((0..10).map(|n| (format!("You got {n} Jellopy"), [0; 3], Kind::ItemLog)));
+        lines.push(("(From Two) : psst".to_owned(), [0; 3], Kind::Whisper));
+        lines.push(("Three : % hold here".to_owned(), [0; 3], Kind::Public));
+        let recent = recent_chat(&lines);
+        assert_eq!(recent.len(), 13);
+        assert_eq!(recent[0], json!({"text": "Two : % hold here", "kind": "party"}));
+        assert_eq!(recent[11], json!({"text": "(From Two) : psst", "kind": "whisper"}));
+        // A public line that looks like a party one is still public.
+        assert_eq!(recent[12], json!({"text": "Three : % hold here", "kind": "public"}));
+        lines.extend((0..30).map(|n| (format!("line {n}"), [0; 3], Kind::Battle)));
+        let recent = recent_chat(&lines);
+        assert_eq!(recent.len(), CHAT_RECENT);
+        assert_eq!((recent[0]["text"].as_str(), recent[19]["text"].as_str()), (Some("line 10"), Some("line 29")));
+    }
 
     #[test]
     fn a_click_names_the_window_it_reaches() {
