@@ -2569,23 +2569,19 @@ impl Game {
             return None;
         }
         // The client's party commands (messages 138-140).
-        if let Some(name) = text.strip_prefix("/organize ") {
-            let _ = self.session.make_party(name.trim().trim_matches('"'), false, false);
-            return None;
-        }
-        if text == "/leave" {
-            let _ = self.session.leave_party();
-            return None;
-        }
-        // ponytail: /refuse and /accept are rathena's names for them (clif_parse_PartyTick).
-        if text == "/refuse" || text == "/accept" {
-            let _ = self.session.refuse_parties(text == "/refuse");
-            return None;
-        }
-        if let Some(name) = text.strip_prefix("/expel ") {
-            let member = self.party.as_ref().and_then(|party| party.members.iter().find(|member| member.info.name == name.trim()));
-            if let Some(member) = member {
-                let _ = self.session.expel_from_party(member.info.account, &member.info.name);
+        if let Some(command) = party::command(text) {
+            match command {
+                party::Command::Organize(name) => drop(self.session.make_party(name, false, false)),
+                party::Command::Invite("") => {}
+                party::Command::Invite(name) => drop(self.session.invite_to_party(name)),
+                party::Command::Leave => drop(self.session.leave_party()),
+                party::Command::Refuse(refuse) => drop(self.session.refuse_parties(refuse)),
+                party::Command::Expel(name) => {
+                    let member = self.party.as_ref().and_then(|party| party.members.iter().find(|member| member.info.name == name));
+                    if let Some(member) = member {
+                        let _ = self.session.expel_from_party(member.info.account, &member.info.name);
+                    }
+                }
             }
             return None;
         }

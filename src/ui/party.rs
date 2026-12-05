@@ -769,6 +769,34 @@ pub fn load_icons(icons: &mut HashMap<String, Option<Texture>>, gpu: &Gpu, grf: 
     }
 }
 
+/// A party command typed in the chat (messages 138-140): `/organize <name>`, `/invite <name>`, `/leave`, `/expel
+/// <name>`, `/refuse` and `/accept`.
+#[derive(Debug, PartialEq)]
+pub enum Command<'a> {
+    Organize(&'a str),
+    /// Asks that character to join, as the Invite window does; a name left out asks nothing.
+    Invite(&'a str),
+    Leave,
+    Expel(&'a str),
+    /// Whether invitations are refused.
+    Refuse(bool),
+}
+
+/// The party command a chat line is, if it's one. Names drop the spaces and quotes around them.
+// ponytail: /refuse and /accept are rathena's names for them (clif_parse_PartyTick).
+pub fn command(text: &str) -> Option<Command<'_>> {
+    let name = |rest: &'static str| text.strip_prefix(rest).map(|name| name.trim().trim_matches('"'));
+    match text {
+        "/leave" => Some(Command::Leave),
+        "/refuse" => Some(Command::Refuse(true)),
+        "/accept" => Some(Command::Refuse(false)),
+        _ => name("/organize ")
+            .map(Command::Organize)
+            .or_else(|| name("/invite ").map(Command::Invite))
+            .or_else(|| text.strip_prefix("/expel ").map(|name| Command::Expel(name.trim()))),
+    }
+}
+
 /// The window's title: "Party(name)", "Party" before a name is known, or "Friend(n/40)".
 pub fn title(messages: &[String], friends: Option<usize>, party: Option<&str>) -> String {
     let message = |id: usize| messages.get(id).map_or("", String::as_str);
@@ -972,8 +1000,8 @@ impl PartyWindow {
         all.iter().skip(self.scroll).take(self.visible_rows()).enumerate()
     }
 
-    /// The buttons (`setup`, `invite`, `leave`, ...) and each member's row (`member:<name>`) on screen, for the test
-    /// driver.
+    /// The buttons (`setup`, `invite`, `leave`, ...), each member's row (`member:<name>`) and the footer's tabs
+    /// (`friends_tab`, `party_tab`) on screen, for the test driver.
     pub fn button_boxes(&self, party: Option<&Party>) -> Vec<(String, [f32; 4])> {
         if !self.frame.open || self.frame.minimized {
             return Vec::new();
@@ -989,6 +1017,11 @@ impl PartyWindow {
         boxes.extend(
             self.shown(members).map(|(row, member)| (format!("member:{}", member.info.name), place([0.0, self.row_top(row)], [width, self.row_height()]))),
         );
+        let footer = self.size()[1] - FOOTER_ABOVE;
+        for (name, friends_tab) in [("friends_tab", true), ("party_tab", false)] {
+            let [x, w] = Self::tab_at(friends_tab);
+            boxes.push((name.to_owned(), place([x, footer], [w, FOOTER_HEIGHT])));
+        }
         boxes.push(("party_mode".to_owned(), place(self.frame.minimize_button(), window::BUTTON_SIZE)));
         boxes
     }
@@ -1685,7 +1718,38 @@ mod tests {
         let mut window = PartyWindow::default();
         window.frame.open = true;
         let names: Vec<String> = window.button_boxes(Some(&party)).into_iter().map(|(name, _)| name).collect();
-        assert_eq!(names, ["agency", "setup", "lock", "invite", "leave", "sort", "member:M1", "member:M2", "member:M3", "party_mode"]);
+        assert_eq!(
+            names,
+            ["agency", "setup", "lock", "invite", "leave", "sort", "member:M1", "member:M2", "member:M3", "friends_tab", "party_tab", "party_mode"]
+        );
+    }
+
+    #[test]
+    fn reads_the_party_commands() {
+        assert_eq!(command("/invite Rndevtwo"), Some(Command::Invite("Rndevtwo")));
+        assert_eq!(command("/invite  \"Two Words\" "), Some(Command::Invite("Two Words")));
+        assert_eq!(command("/invite \"\""), Some(Command::Invite("")));
+        assert_eq!(command("/invite"), None);
+        assert_eq!(command("/organize \"My Party\""), Some(Command::Organize("My Party")));
+        assert_eq!(command("/expel Rndevtwo "), Some(Command::Expel("Rndevtwo")));
+        assert_eq!(command("/leave"), Some(Command::Leave));
+        assert_eq!(command("/refuse"), Some(Command::Refuse(true)));
+        assert_eq!(command("/accept"), Some(Command::Refuse(false)));
+        assert_eq!(command("/inviter x"), None);
+        assert_eq!(command("invite x"), None);
+    }
+
+    #[test]
+    fn the_footer_tabs_targets_switch_tabs() {
+        let mut window = PartyWindow::default();
+        window.frame.open = true;
+        for friends in [false, true] {
+            window.friends = friends;
+            for (name, tab) in [("friends_tab", true), ("party_tab", false)] {
+                let [x, y, w, h] = window.button_boxes(None).into_iter().find(|(found, _)| found == name).unwrap().1;
+                assert_eq!(window.hit([x + w / 2.0, y + h / 2.0], None, &[]), Some(Hit::Tab(tab)), "{name} on the friends tab: {friends}");
+            }
+        }
     }
 
     #[test]
