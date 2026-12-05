@@ -20,6 +20,7 @@
     {"key": "Enter"},
     {"wait_for": {"event": "PartyMade", "ms": 5000}},
     {"wait": 500},
+    {"key": "Alt+Z"}, {"wait": 300},
     {"click_on": {"unit": "{second}"}, "button": "right"},
     {"wait": 400},
     {"click_on": {"menu_item": "party"}},
