@@ -849,6 +849,22 @@ fn unit_point(
     owner_point(hit_boxes, Owner::Unit(id), &format!("unit {id}"), shift, screen, on_ui)
 }
 
+/// The boards a click in their middle opens, as `click` decides: none from inside a chat room, none under a window or
+/// while something holds every click (the game menu, an NPC talk), and of overlapping boards the top one. A board left
+/// out is one a click would miss: the click would go to what covers it (the game menu's Exit, say).
+// ponytail: a board covered in the middle but open at an edge is left out too; its open part would need a search.
+fn reachable_signs<'a>(
+    signs: &'a [([f32; 4], u32, u8)],
+    in_room: bool,
+    covered: impl Fn([f32; 2]) -> bool + 'a,
+) -> impl Iterator<Item = &'a ([f32; 4], u32, u8)> {
+    let inside = |rect: &[f32; 4], at: [f32; 2]| crate::contains([rect[0], rect[1]], [rect[2] - rect[0], rect[3] - rect[1]], at);
+    signs.iter().filter(move |(rect, id, _)| {
+        let middle = [(rect[0] + rect[2]) / 2.0, (rect[1] + rect[3]) / 2.0];
+        !in_room && !covered(middle) && signs.iter().rev().find(|(other, ..)| inside(other, middle)).is_some_and(|(_, top, _)| top == id)
+    })
+}
+
 /// Where a click picks `owner` (named `what` in errors) among the last drawn frame's `hit_boxes`: the middle of its
 /// area, else the point of a 5 x 5 grid in it nearest the middle, on the screen, not on a window (`on_ui`) and picked as
 /// `hovered` picks with `shift`.
@@ -1556,7 +1572,7 @@ fn game_state(app: &App, game: &Game) -> Value {
                 .chain(game.sell_history.iter().flat_map(crate::vend::SellHistory::button_boxes))
                 .map(|(name, area)| json!({"kind": "button", "name": name, "box": area})),
         )
-        .chain(game.sign_rects.iter().map(|&(rect, _, kind)| {
+        .chain(reachable_signs(&game.sign_rects, game.room.is_some(), |at| game.on_window(at, message)).map(|&(rect, _, kind)| {
             let name = match kind {
                 crate::chatroom::BUYING_STORE => "buying_sign",
                 crate::chatroom::SHOP => "shop_sign",
@@ -3012,6 +3028,20 @@ mod tests {
         let recent = recent_chat(&lines);
         assert_eq!(recent.len(), CHAT_RECENT);
         assert_eq!((recent[0]["text"].as_str(), recent[19]["text"].as_str()), (Some("line 10"), Some("line 29")));
+    }
+
+    #[test]
+    fn lists_only_the_signs_a_click_reaches() {
+        use crate::chatroom::SHOP;
+        // Two vendors' boards; the second, drawn later, covers the first one's middle.
+        let signs = [([500.0, 560.0, 680.0, 580.0], 7, SHOP), ([560.0, 565.0, 740.0, 585.0], 8, SHOP), ([100.0, 100.0, 200.0, 120.0], 9, SHOP)];
+        let ids = |in_room: bool, covered: &dyn Fn([f32; 2]) -> bool| reachable_signs(&signs, in_room, covered).map(|sign| sign.1).collect::<Vec<_>>();
+        assert_eq!(ids(false, &|_| false), [8, 9]);
+        // The game menu holds every click (Esc with nothing open, 2026-12-05): a sign click there could be its Exit.
+        assert_eq!(ids(false, &|_| true), [] as [u32; 0]);
+        // A window over one board's middle.
+        assert_eq!(ids(false, &|at| at[1] < 300.0), [8]);
+        assert_eq!(ids(true, &|_| false), [] as [u32; 0]);
     }
 
     #[test]
