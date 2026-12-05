@@ -125,7 +125,7 @@ fn tools() -> Value {
         tool(
             Grade::Fair,
             "say",
-            "Say a chat line as if typed in the chat box and sent: the game's / commands (\"/sit\", emotions like \"/!\", \"/where\"), % party lines and plain chat all work; a GM command like \"@monster poring\" or \"@heal\" goes to the server as chat (GM commands are test only).",
+            "Say a chat line as if typed in the chat box and sent: the game's / commands (\"/sit\", emotions like \"/!\", \"/where\"), % party lines and plain chat all work; a GM command like \"@monster poring\" or \"@heal\" goes to the server as chat (GM commands are test only). Where a line goes follows the chat's send-to choice (state chat_send_to, Public at first): a % in front sends it to the party when that is Public, but to everyone when it is already Party ($ and Guild alike); outside a party a % line is public. state chat_recent gives the last 20 lines with their kind (\"party\", \"whisper\", \"public\", ...).",
             json!({"text": {"type": "string"}}),
             &["text"]
         ),

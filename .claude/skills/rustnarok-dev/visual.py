@@ -41,7 +41,8 @@ A scenario is JSON: {"account": "", "slot": "0", "start": "char_select"|"server_
               "state": {"pet.intimacy": 950, "pet": null, "scene": "char_select", "pin": "ask"},
               "achievements": {"200005": "completed"}, "title": 1000, "state_at_least": {"cooldowns.8": 9000},
               "no_sound": "se_prtchbell_03.wav", "log": "char connection", "no_log": "<- 0x"}}
-    (state: values at dotted paths of the game state (a number picks a list's element: "head_emblems.0.name"), or of the whole control state when the game state has no such
+    ("chat_line": {"text": "hold here", "kind": "party"}: one of the last 20 chat lines has that text and kind;
+    state: values at dotted paths of the game state (a number picks a list's element: "head_emblems.0.name"), or of the whole control state when the game state has no such
     field — e.g. "pin" ("ask"/"new"/"change"/"none") at character select; state_at_least: numbers there at least the
     ones given; achievements: each one "completed" or "rewarded"; title: the one worn; no_sound: that wav didn't play in
     the last 5 seconds; log / no_log: the client's own output (its log under docs/personal) has a line with that text,
@@ -293,6 +294,8 @@ def expect(wanted, state):
             failures.append(f"chat has no {value!r} (last: {chat[-3:]})")
         elif key == "no_chat" and any(value in line for line in chat):
             failures.append(f"chat has {value!r}")
+        elif key == "chat_line" and not any(value["text"] in line["text"] and line["kind"] == value["kind"] for line in game.get("chat_recent", [])):
+            failures.append(f"chat_recent has no {value['kind']} line with {value['text']!r} (last: {game.get('chat_recent', [])[-3:]})")
         elif key == "no_sound" and value in game.get("sounds_recent", []):
             failures.append(f"{value} played in the last 5 s")
         elif key in ("log", "no_log"):
@@ -399,7 +402,7 @@ def expect(wanted, state):
                     failures.append(f"achievement {achievement} is not {want}: {have}")
         elif key == "title" and game.get("title") != value:
             failures.append(f"title {game.get('title')} != {value}")
-        elif key not in ("achievements", "title", "state", "state_at_least", "chat", "no_chat", "no_sound", "log", "no_log", "unit", "unit_at_least", "no_unit", "button", "no_target", "inventory_items", "hp_at_least", "map", "windows_open", "windows_closed", "units_at_least", "ground_items_at_least", "hotkeys", "identified", "unidentified", "inventory_has", "spirits", "zeny", "characters", "weather"):
+        elif key not in ("achievements", "title", "state", "state_at_least", "chat", "no_chat", "chat_line", "no_sound", "log", "no_log", "unit", "unit_at_least", "no_unit", "button", "no_target", "inventory_items", "hp_at_least", "map", "windows_open", "windows_closed", "units_at_least", "ground_items_at_least", "hotkeys", "identified", "unidentified", "inventory_has", "spirits", "zeny", "characters", "weather"):
             failures.append(f"unknown expectation {key}")
     return failures
 
