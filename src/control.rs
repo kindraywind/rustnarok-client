@@ -2739,50 +2739,6 @@ fn dying(vanish: Option<u8>) -> &'static str {
 /// skill that draws its own effect over them (Storm Gust).
 const INVISIBLE_UNIT: u32 = 0x86;
 
-/// Each party member as the screen shows them: the row's job, level, name, map (online), crown and grey icon; HP as its
-/// bar shows it (ours always, another's online and on screen, else null); the minimap dot's cell (another's, online on
-/// this map, else null).
-fn member_details(party: &crate::party::Party, me: u32, here: &str, our_hp: [i32; 2], on_screen: impl Fn(u32) -> bool) -> Vec<Value> {
-    party
-        .members
-        .iter()
-        .map(|member| {
-            let info = &member.info;
-            let hp = if info.account == me { Some(our_hp) } else { member.hp };
-            let hp = hp.filter(|_| crate::party::shows_bar(info.account, me, info.online, on_screen(info.account)));
-            json!({
-                "name": info.name,
-                "account": info.account,
-                "map": info.online.then_some(&info.map),
-                "online": info.online,
-                "leader": info.leader,
-                "dead": member.dead,
-                "job": info.job,
-                "level": info.level,
-                "hp": hp,
-                "cell": crate::party::on_minimap(member, me, here),
-            })
-        })
-        .collect()
-}
-
-/// The party question up in the message box: "leave", "disband", "only_leader", {"expel": name} or {"assign_leader":
-/// name}; null for none (or another kind of question).
-fn asked_of_party(game: &Game) -> Value {
-    let name =
-        |account: u32| game.party.as_ref().and_then(|party| party.members.iter().find(|member| member.info.account == account)).map(|member| &member.info.name);
-    if let Some(account) = game.leader_asked {
-        return json!({"assign_leader": name(account)});
-    }
-    match &game.question_box {
-        Some(crate::BoxQuestion::Leave) => json!("leave"),
-        Some(crate::BoxQuestion::Disband) => json!("disband"),
-        Some(crate::BoxQuestion::OnlyLeader) => json!("only_leader"),
-        Some(crate::BoxQuestion::Expel(_, name)) => json!({"expel": name}),
-        _ => Value::Null,
-    }
-}
-
 /// Leaves out of the game's `state` what the play mode doesn't allow (#1095). Test: units and ground items off the
 /// `window` (the canvas's size), ground skills and magic squares off screen, the invisible script NPCs and skill units,
 /// where a walk ends, the animation internals, a monster's HP as numbers (it shows as a bar). Assist, under fair: cells,
@@ -2977,67 +2933,54 @@ pub(crate) fn quests_state(quests: &[net::Quest], texts: &HashMap<u32, crate::qu
     )
 }
 
+/// Each party member as the screen shows them: the row's job, level, name, map (online), crown and grey icon; HP as its
+/// bar shows it (ours always, another's online and on screen, else null); the minimap dot's cell (another's, online on
+/// this map, else null).
+fn member_details(party: &crate::party::Party, me: u32, here: &str, our_hp: [i32; 2], on_screen: impl Fn(u32) -> bool) -> Vec<Value> {
+    party
+        .members
+        .iter()
+        .map(|member| {
+            let info = &member.info;
+            let hp = if info.account == me { Some(our_hp) } else { member.hp };
+            let hp = hp.filter(|_| crate::party::shows_bar(info.account, me, info.online, on_screen(info.account)));
+            json!({
+                "name": info.name,
+                "account": info.account,
+                "map": info.online.then_some(&info.map),
+                "online": info.online,
+                "leader": info.leader,
+                "dead": member.dead,
+                "job": info.job,
+                "level": info.level,
+                "hp": hp,
+                "cell": crate::party::on_minimap(member, me, here),
+            })
+        })
+        .collect()
+}
+
+/// The party question up in the message box: "leave", "disband", "only_leader", {"expel": name} or {"assign_leader":
+/// name}; null for none (or another kind of question).
+fn asked_of_party(game: &Game) -> Value {
+    let name =
+        |account: u32| game.party.as_ref().and_then(|party| party.members.iter().find(|member| member.info.account == account)).map(|member| &member.info.name);
+    if let Some(account) = game.leader_asked {
+        return json!({"assign_leader": name(account)});
+    }
+    match &game.question_box {
+        Some(crate::BoxQuestion::Leave) => json!("leave"),
+        Some(crate::BoxQuestion::Disband) => json!("disband"),
+        Some(crate::BoxQuestion::OnlyLeader) => json!("only_leader"),
+        Some(crate::BoxQuestion::Expel(_, name)) => json!({"expel": name}),
+        _ => Value::Null,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::escape::WindowId;
-
-    #[test]
-    fn member_details_show_what_the_party_window_and_minimap_show() {
-        use crate::party::Party;
-        let mut party = Party::default();
-        let member = |account: u32, map: &str, online: bool| net::PartyMember {
-            account,
-            character: account + 100,
-            name: format!("M{account}"),
-            map: map.to_owned(),
-            leader: account == 1,
-            online,
-            job: 4,
-            level: 30,
-        };
-        // Us, one on screen, one on this map off screen, one elsewhere, one offline.
-        party.upsert(member(1, "prontera.gat", true));
-        party.upsert(member(2, "prontera.gat", true));
-        party.upsert(member(3, "prontera.gat", true));
-        party.upsert(member(4, "geffen.gat", true));
-        party.upsert(member(5, "prontera.gat", false));
-        for account in 1..=5 {
-            let member = party.member(account).unwrap();
-            member.hp = Some([50, 100]);
-            member.cell = Some([150, 170 + account as i32]);
-        }
-        party.member(2).unwrap().dead = true;
-        let details = member_details(&party, 1, "prontera", [80, 90], |account| account == 2 || account == 5);
-        let field = |row: usize, key: &str| details[row][key].clone();
-        assert_eq!(
-            details[0],
-            json!({"name": "M1", "account": 1, "map": "prontera.gat", "online": true, "leader": true, "dead": false, "job": 4, "level": 30,
-                   "hp": [80, 90], "cell": null})
-        );
-        assert_eq!((field(1, "hp"), field(1, "cell"), field(1, "dead")), (json!([50, 100]), json!([150, 172]), json!(true)));
-        // Off screen: no bar, but the minimap's dot.
-        assert_eq!((field(2, "hp"), field(2, "cell")), (Value::Null, json!([150, 173])));
-        // On another map: neither.
-        assert_eq!((field(3, "hp"), field(3, "cell"), field(3, "map")), (Value::Null, Value::Null, json!("geffen.gat")));
-        // Offline: grey, no map, no bar, no dot.
-        assert_eq!((field(4, "hp"), field(4, "cell"), field(4, "map"), field(4, "online")), (Value::Null, Value::Null, Value::Null, json!(false)));
-    }
-
-    #[test]
-    fn a_play_mode_keeps_the_party_fields() {
-        let fields = || {
-            json!({"party": {"member_details": []}, "party_window": {"open": true}, "party_invite": null, "guild_invite": null,
-                   "party_dialog": null, "party_question": "leave"})
-        };
-        for mode in [Grade::Fair, Grade::Assist] {
-            let mut state = fields();
-            grade(&mut state, mode, false, WINDOW);
-            for (key, value) in fields().as_object().unwrap() {
-                assert_eq!(state.get(key), Some(value), "{key} under {mode:?}");
-            }
-        }
-    }
 
     #[test]
     fn a_click_names_the_window_it_reaches() {
@@ -3397,5 +3340,62 @@ mod tests {
     fn reports_the_players_look() {
         let look = Look { hair: 1, hair_color: 3, clothes_color: 2, head_top: 16, head_mid: 0, head_bottom: 4, ..Look::default() };
         assert_eq!(player_look(&look), json!({"hair": 1, "hair_color": 3, "clothes_color": 2, "head_top": 16, "head_mid": 0, "head_bottom": 4, "body": 0}));
+    }
+
+    #[test]
+    fn member_details_show_what_the_party_window_and_minimap_show() {
+        use crate::party::Party;
+        let mut party = Party::default();
+        let member = |account: u32, map: &str, online: bool| net::PartyMember {
+            account,
+            character: account + 100,
+            name: format!("M{account}"),
+            map: map.to_owned(),
+            leader: account == 1,
+            online,
+            job: 4,
+            level: 30,
+        };
+        // Us, one on screen, one on this map off screen, one elsewhere, one offline.
+        party.upsert(member(1, "prontera.gat", true));
+        party.upsert(member(2, "prontera.gat", true));
+        party.upsert(member(3, "prontera.gat", true));
+        party.upsert(member(4, "geffen.gat", true));
+        party.upsert(member(5, "prontera.gat", false));
+        for account in 1..=5 {
+            let member = party.member(account).unwrap();
+            member.hp = Some([50, 100]);
+            member.cell = Some([150, 170 + account as i32]);
+        }
+        party.member(2).unwrap().dead = true;
+        let details = member_details(&party, 1, "prontera", [80, 90], |account| account == 2 || account == 5);
+        let field = |row: usize, key: &str| details[row][key].clone();
+        assert_eq!(
+            details[0],
+            json!({"name": "M1", "account": 1, "map": "prontera.gat", "online": true, "leader": true, "dead": false, "job": 4, "level": 30,
+                   "hp": [80, 90], "cell": null})
+        );
+        assert_eq!((field(1, "hp"), field(1, "cell"), field(1, "dead")), (json!([50, 100]), json!([150, 172]), json!(true)));
+        // Off screen: no bar, but the minimap's dot.
+        assert_eq!((field(2, "hp"), field(2, "cell")), (Value::Null, json!([150, 173])));
+        // On another map: neither.
+        assert_eq!((field(3, "hp"), field(3, "cell"), field(3, "map")), (Value::Null, Value::Null, json!("geffen.gat")));
+        // Offline: grey, no map, no bar, no dot.
+        assert_eq!((field(4, "hp"), field(4, "cell"), field(4, "map"), field(4, "online")), (Value::Null, Value::Null, Value::Null, json!(false)));
+    }
+
+    #[test]
+    fn a_play_mode_keeps_the_party_fields() {
+        let fields = || {
+            json!({"party": {"member_details": []}, "party_window": {"open": true}, "party_invite": null, "guild_invite": null,
+                   "party_dialog": null, "party_question": "leave"})
+        };
+        for mode in [Grade::Fair, Grade::Assist] {
+            let mut state = fields();
+            grade(&mut state, mode, false, WINDOW);
+            for (key, value) in fields().as_object().unwrap() {
+                assert_eq!(state.get(key), Some(value), "{key} under {mode:?}");
+            }
+        }
     }
 }
