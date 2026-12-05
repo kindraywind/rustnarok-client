@@ -1288,6 +1288,8 @@ fn game_state(app: &App, game: &Game) -> Value {
             json!({"kind": "button", "name": name, "box": [x, y, button[0].size[0], button[0].size[1]]})
         })
     });
+    // The player's HP and max, as the party window's own row shows them.
+    let our_hp = [net::STATUS_HP, net::STATUS_MAX_HP].map(|id| game.status.get(&id).copied().unwrap_or(0) as i32);
     // Hidden players are left out, unless Clairvoyance draws them as silhouettes.
     let clairvoyance = game.status_icons.iter().any(|(id, ..)| *id == crate::actor::CLAIRVOYANCE);
     let mut units: Vec<_> =
@@ -2009,6 +2011,8 @@ fn game_state(app: &App, game: &Game) -> Value {
                 "exp_shared": party.exp_shared,
                 "pickup_shared": party.pickup_shared,
                 "item_shared": party.item_shared,
+                // Each member as the party window and the minimap show them.
+                "member_details": member_details(party, game.account_id, &game.map, our_hp, |account| game.units.contains_key(&account)),
             })
         }),
         "refusing_party": game.refusing_party,
@@ -2188,7 +2192,24 @@ fn game_state(app: &App, game: &Game) -> Value {
         "sort": game.guild_window.sort,
         "online_first": game.guild_window.online_first,
     });
-    state["party_window"] = json!({"mode": game.party_window.mode, "size": game.party_window.size(), "locked": game.party_window.locked});
+    let window = &game.party_window;
+    state["party_window"] = json!({
+        "mode": window.mode, "size": window.size(), "locked": window.locked,
+        // Shown (minimized or not), on the friends tab (else the party's), rows scrolled past, the friend picked.
+        "open": window.frame.open, "friends": window.friends, "scroll": window.scrolled(), "picked": window.picked,
+    });
+    // The invitation boxes: the party's (or guild's) ID and name.
+    state["party_invite"] = json!(game.party_invite.as_ref().map(|(id, name)| json!({"party_id": id, "name": name})));
+    state["guild_invite"] = json!(game.guild_invite.as_ref().map(|(id, name)| json!({"guild_id": id, "name": name})));
+    // The party setup, create or invite window docked at the party window: the name typed and the choices picked.
+    state["party_dialog"] = json!(game.party_dialog.as_ref().map(|dialog| json!({
+        "kind": format!("{:?}", dialog.kind).to_lowercase(),
+        "name": dialog.name,
+        "typing": dialog.typing,
+        "settings": {"exp_even": dialog.settings.exp_even, "pickup": dialog.settings.pickup, "share": dialog.settings.share},
+    })));
+    // The party question in the message box (OK and Cancel are `ok` and `cancel`).
+    state["party_question"] = asked_of_party(game);
     // The small party windows: each member's window's top left.
     state["small_windows"] = game
         .member_windows
@@ -2573,6 +2594,7 @@ const FIELD_GRADES: &[(&str, Grade)] = {
         ("ground_skills", Assist),
         ("ground_unit_kinds", Test),
         ("guild", Fair),
+        ("guild_invite", Fair),
         ("guild_window", Fair),
         ("head_emblems", Assist),
         ("hit_sparks", Test),
@@ -2623,6 +2645,9 @@ const FIELD_GRADES: &[(&str, Grade)] = {
         ("opened_page", Fair),
         ("partner", Fair),
         ("party", Fair),
+        ("party_dialog", Fair),
+        ("party_invite", Fair),
+        ("party_question", Fair),
         ("party_window", Fair),
         ("party_window_size", Fair),
         ("pet", Fair),
@@ -2713,6 +2738,50 @@ fn dying(vanish: Option<u8>) -> &'static str {
 /// rathena's UNT_DUMMYSKILL, a skill unit the client draws nothing for: it stands for a hidden trap, and for the cells of a
 /// skill that draws its own effect over them (Storm Gust).
 const INVISIBLE_UNIT: u32 = 0x86;
+
+/// Each party member as the screen shows them: the row's job, level, name, map (online), crown and grey icon; HP as its
+/// bar shows it (ours always, another's online and on screen, else null); the minimap dot's cell (another's, online on
+/// this map, else null).
+fn member_details(party: &crate::party::Party, me: u32, here: &str, our_hp: [i32; 2], on_screen: impl Fn(u32) -> bool) -> Vec<Value> {
+    party
+        .members
+        .iter()
+        .map(|member| {
+            let info = &member.info;
+            let hp = if info.account == me { Some(our_hp) } else { member.hp };
+            let hp = hp.filter(|_| crate::party::shows_bar(info.account, me, info.online, on_screen(info.account)));
+            json!({
+                "name": info.name,
+                "account": info.account,
+                "map": info.online.then_some(&info.map),
+                "online": info.online,
+                "leader": info.leader,
+                "dead": member.dead,
+                "job": info.job,
+                "level": info.level,
+                "hp": hp,
+                "cell": crate::party::on_minimap(member, me, here),
+            })
+        })
+        .collect()
+}
+
+/// The party question up in the message box: "leave", "disband", "only_leader", {"expel": name} or {"assign_leader":
+/// name}; null for none (or another kind of question).
+fn asked_of_party(game: &Game) -> Value {
+    let name =
+        |account: u32| game.party.as_ref().and_then(|party| party.members.iter().find(|member| member.info.account == account)).map(|member| &member.info.name);
+    if let Some(account) = game.leader_asked {
+        return json!({"assign_leader": name(account)});
+    }
+    match &game.question_box {
+        Some(crate::BoxQuestion::Leave) => json!("leave"),
+        Some(crate::BoxQuestion::Disband) => json!("disband"),
+        Some(crate::BoxQuestion::OnlyLeader) => json!("only_leader"),
+        Some(crate::BoxQuestion::Expel(_, name)) => json!({"expel": name}),
+        _ => Value::Null,
+    }
+}
 
 /// Leaves out of the game's `state` what the play mode doesn't allow (#1095). Test: units and ground items off the
 /// `window` (the canvas's size), ground skills and magic squares off screen, the invisible script NPCs and skill units,
@@ -2912,6 +2981,63 @@ pub(crate) fn quests_state(quests: &[net::Quest], texts: &HashMap<u32, crate::qu
 mod tests {
     use super::*;
     use crate::escape::WindowId;
+
+    #[test]
+    fn member_details_show_what_the_party_window_and_minimap_show() {
+        use crate::party::Party;
+        let mut party = Party::default();
+        let member = |account: u32, map: &str, online: bool| net::PartyMember {
+            account,
+            character: account + 100,
+            name: format!("M{account}"),
+            map: map.to_owned(),
+            leader: account == 1,
+            online,
+            job: 4,
+            level: 30,
+        };
+        // Us, one on screen, one on this map off screen, one elsewhere, one offline.
+        party.upsert(member(1, "prontera.gat", true));
+        party.upsert(member(2, "prontera.gat", true));
+        party.upsert(member(3, "prontera.gat", true));
+        party.upsert(member(4, "geffen.gat", true));
+        party.upsert(member(5, "prontera.gat", false));
+        for account in 1..=5 {
+            let member = party.member(account).unwrap();
+            member.hp = Some([50, 100]);
+            member.cell = Some([150, 170 + account as i32]);
+        }
+        party.member(2).unwrap().dead = true;
+        let details = member_details(&party, 1, "prontera", [80, 90], |account| account == 2 || account == 5);
+        let field = |row: usize, key: &str| details[row][key].clone();
+        assert_eq!(
+            details[0],
+            json!({"name": "M1", "account": 1, "map": "prontera.gat", "online": true, "leader": true, "dead": false, "job": 4, "level": 30,
+                   "hp": [80, 90], "cell": null})
+        );
+        assert_eq!((field(1, "hp"), field(1, "cell"), field(1, "dead")), (json!([50, 100]), json!([150, 172]), json!(true)));
+        // Off screen: no bar, but the minimap's dot.
+        assert_eq!((field(2, "hp"), field(2, "cell")), (Value::Null, json!([150, 173])));
+        // On another map: neither.
+        assert_eq!((field(3, "hp"), field(3, "cell"), field(3, "map")), (Value::Null, Value::Null, json!("geffen.gat")));
+        // Offline: grey, no map, no bar, no dot.
+        assert_eq!((field(4, "hp"), field(4, "cell"), field(4, "map"), field(4, "online")), (Value::Null, Value::Null, Value::Null, json!(false)));
+    }
+
+    #[test]
+    fn a_play_mode_keeps_the_party_fields() {
+        let fields = || {
+            json!({"party": {"member_details": []}, "party_window": {"open": true}, "party_invite": null, "guild_invite": null,
+                   "party_dialog": null, "party_question": "leave"})
+        };
+        for mode in [Grade::Fair, Grade::Assist] {
+            let mut state = fields();
+            grade(&mut state, mode, false, WINDOW);
+            for (key, value) in fields().as_object().unwrap() {
+                assert_eq!(state.get(key), Some(value), "{key} under {mode:?}");
+            }
+        }
+    }
 
     #[test]
     fn a_click_names_the_window_it_reaches() {

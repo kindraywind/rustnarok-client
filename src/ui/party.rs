@@ -779,6 +779,13 @@ pub fn title(messages: &[String], friends: Option<usize>, party: Option<&str>) -
     }
 }
 
+/// Where a member's dot is on the minimap: another member's, online on this map (`here`, `.gat` or not), at a cell the
+/// server gave (0x0107).
+pub fn on_minimap(member: &Member, me: u32, here: &str) -> Option<[i32; 2]> {
+    let info = &member.info;
+    (info.account != me && info.online && info.map.trim_end_matches(".gat") == here.trim_end_matches(".gat")).then_some(member.cell).flatten()
+}
+
 /// Whether a member's row shows the HP bar: ours always; another's only online and on screen.
 pub fn shows_bar(account: u32, me: u32, online: bool, on_screen: bool) -> bool {
     account == me || (online && on_screen)
@@ -930,6 +937,11 @@ impl PartyWindow {
     pub fn scroll_by(&mut self, rows: i32, count: usize) {
         let most = count.saturating_sub(self.visible_rows());
         self.scroll = (self.scroll as i32 + rows).clamp(0, most as i32) as usize;
+    }
+
+    /// How many rows the list is scrolled past.
+    pub fn scrolled(&self) -> usize {
+        self.scroll
     }
 
     fn row_top(&self, row: usize) -> f32 {
@@ -1674,6 +1686,23 @@ mod tests {
         // Docked right of the party window, or at the game's place without it.
         assert_eq!(docked_at(Some(([300.0, 200.0], 273.0)), [1024.0, 768.0]), [575.0, 200.0]);
         assert_eq!(docked_at(None, [1024.0, 768.0]), [392.0, 192.0]);
+    }
+
+    #[test]
+    fn dots_on_the_minimap_are_others_online_here() {
+        let mut party = Party::default();
+        party.upsert(member(1, false));
+        party.upsert(PartyMember { map: "prontera.gat".to_owned(), ..member(2, false) });
+        party.upsert(PartyMember { map: "geffen.gat".to_owned(), ..member(3, false) });
+        party.upsert(PartyMember { map: "prontera.gat".to_owned(), online: false, ..member(4, false) });
+        party.upsert(PartyMember { map: "prontera.gat".to_owned(), ..member(5, false) });
+        for account in 1..=4 {
+            party.member(account).unwrap().cell = Some([1, 2]);
+        }
+        let dots: Vec<_> = party.members.iter().map(|member| on_minimap(member, 1, "prontera")).collect();
+        // Ours, another map's, an offline one's and one with no cell yet have none.
+        assert_eq!(dots, [None, Some([1, 2]), None, None, None]);
+        assert_eq!(on_minimap(&party.members[1], 1, "prontera.gat"), Some([1, 2]));
     }
 
     #[test]

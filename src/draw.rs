@@ -2017,13 +2017,11 @@ impl App {
         if game.party_colors.is_empty() {
             game.party_colors = (0..17).map(|place| gpu.solid(minimap::party_color(place))).collect();
         }
-        let here = game.map.trim_end_matches(".gat").to_owned();
         let members: Vec<_> = game
             .party
             .iter()
             .flat_map(|party| party.members.iter())
-            .filter(|member| member.info.account != game.account_id && member.info.online && member.info.map.trim_end_matches(".gat") == here)
-            .filter_map(|member| Some((member.color, member.info.account, member.cell?)))
+            .filter_map(|member| Some((member.color, member.info.account, party::on_minimap(member, game.account_id, &game.map)?)))
             .collect();
         // On a battleground, teammates in our camp's color.
         let mut dots: Vec<_> = members.iter().map(|&(place, _, cell)| (cell, &game.party_colors[place.min(16)])).collect();
