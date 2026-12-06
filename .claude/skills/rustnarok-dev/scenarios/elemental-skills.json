@@ -1,9 +1,10 @@
 {
-  "about": "The elementals' skills (issue #818), from npc/elemental-skills.txt with a training dummy 2 cells east: Tidal Weapon's two blue rings round an icy dome on the player (942); the player casts Wind Slash on the dummy, strobing green while four green crescents slide toward it (943); Stone Rain on the dummy, red-rimmed rocks raining on it and on the player (944); then Gust, Blast, Aqua Play, Upheaval and Wild Storm's sprites over the player (947 - 951).",
+  "about": "The elementals' skills (issue #818), from npc/elemental-skills.txt with a training dummy 2 cells east: Tidal Weapon's two blue rings round an icy dome on the player (942); the player casts Wind Slash on the dummy, strobing green while four green crescents slide toward it (943); Stone Rain on the dummy, red-rimmed rocks raining on it and on the player (944); then Gust, Blast, Aqua Play, Upheaval and Wild Storm's sprites over the player (947 - 951). The character is put at base level 98 first, for the SP of its two casts, and ends at base level 1.",
   "account": "",
   "slot": 0,
   "steps": [
     {"say": "@warp prt_fild06 180 180"}, {"settle": 1500},
+    {"say": "@set BaseLevel 98"}, {"wait": 500},
     {"say": "@loadnpc {repo}/.claude/skills/rustnarok-dev/npc/elemental-skills.txt"}, {"wait": 1500},
     {"expect": {"state": {"player.cell": [180, 180]}}},
     {"move": [1000, 750]},
@@ -34,6 +35,7 @@
     {"say": "@heal"}, {"wait": 500},
     {"say": "@unloadnpcfile {repo}/.claude/skills/rustnarok-dev/npc/elemental-skills.txt"}, {"wait": 300},
     {"say": "@killmonster2"}, {"wait": 500},
-    {"say": "@heal"}, {"wait": 500}
+    {"say": "@heal"}, {"wait": 500},
+    {"say": "@set BaseLevel 1"}, {"wait": 300}
   ]
 }
