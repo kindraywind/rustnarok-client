@@ -5564,6 +5564,15 @@ impl Effects {
         strs
     }
 
+    /// The sprites standing on skills' units, drawn in code with no STR (Wall of Thorns' tree, Vacuum Extreme's whirlwinds):
+    /// their names, sorted, once each (for the test driver).
+    pub fn unit_stands(&self, now: Instant) -> Vec<&'static str> {
+        let mut sprites: Vec<_> = self.prims.cells.stands(now).into_iter().map(|draw| draw.sprite).collect();
+        sprites.sort_unstable();
+        sprites.dedup();
+        sprites
+    }
+
     /// The sounds and shakes a skill's use packet makes, wherever the caster is.
     pub fn play_skill_sounds(&mut self, table: &Table, skill: u16, now: Instant) {
         for sound in table.skill_sounds.get(&skill).into_iter().flatten() {

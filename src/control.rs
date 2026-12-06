@@ -2310,6 +2310,8 @@ fn game_state(app: &App, game: &Game) -> Value {
         *entry = entry.as_u64().map_or(ms, |have| have.min(ms)).into();
     }
     state["unit_str_ms"] = Value::Object(youngest);
+    // The sprites standing on skills' ground units that are drawn in code (Wall of Thorns' tree), once each.
+    state["unit_stands"] = game.effects.unit_stands(self::now()).into();
     // The hit sparks: the way each ring flies (x east, z north, to 0.01), ms until it lands, its drawn tick, and its cell
     // once landed.
     state["hit_sparks"] = game
@@ -2736,6 +2738,7 @@ const FIELD_GRADES: &[(&str, Grade)] = {
         ("tint", Fair),
         ("title", Fair),
         ("top_rank_auras", Test),
+        ("unit_stands", Test),
         ("unit_str_ms", Test),
         ("unit_strs", Test),
         ("units", Fair),

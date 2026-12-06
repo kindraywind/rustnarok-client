@@ -1,10 +1,11 @@
 {
-  "about": "Bolts drop an arrow a hit: a Mage's Fire Bolt level 10 on a training dummy drops ten arrows, the first 192 ms after the skill packet and one every 160 ms after; it used to drop one. Paused when the packet comes, then shots at 400, 800 and 1300 ms. The scenario takes the hotkey off and goes back to Novice.",
+  "about": "Bolts drop an arrow a hit: a Mage's Fire Bolt level 10 on a training dummy drops ten arrows, the first 192 ms after the skill packet and one every 160 ms after; it used to drop one. Paused when the packet comes, then shots at 400, 800 and 1300 ms. The character is put at base level 98 (for the SP) with DEX 99 (a shorter cast) first; the scenario takes the hotkey off and ends a Novice at base level 1 with its DEX back.",
   "account": "",
   "slot": 0,
   "steps": [
     {"say": "@warp prt_fild08 170 360"}, {"settle": 1500},
     {"say": "@killmonster2"}, {"wait": 500},
+    {"say": "@set BaseLevel 98"}, {"wait": 500}, {"say": "@dex 98"}, {"wait": 500},
     {"say": "@job 2"}, {"wait": 500}, {"say": "@allskill"}, {"wait": 500}, {"say": "@heal"}, {"wait": 400},
     {"key": "Alt+S"}, {"wait": 400},
     {"drag_on": [{"skill": 19}, {"hotkey": 0}]}, {"wait": 300},
@@ -24,6 +25,7 @@
     {"say": "@killmonster2"}, {"wait": 500},
     {"drag_on": [{"hotkey": 0}, {"point": [700, 500]}]}, {"wait": 300},
     {"expect": {"hotkeys": {"0": null}}},
+    {"say": "@dex -98"}, {"wait": 300}, {"say": "@set BaseLevel 1"}, {"wait": 300},
     {"say": "@job 0"}, {"wait": 500}
   ]
 }
