@@ -1,5 +1,5 @@
 {
-  "about": "The 3rd- and 4th-job auras: MCPTester made a Rune Knight at level 200 gets the red aura (bubble walls rising and opening, two discs, spreading shock rings), then a Dragon Knight at 275 the orange one. /aura leaves only the shock rings. It ends a Novice at 99 again.",
+  "about": "The 3rd- and 4th-job auras: MCPTester made a Rune Knight at level 200 gets the red aura (bubble walls rising and opening, two discs, spreading shock rings), then a Dragon Knight at 275 the orange one. /aura leaves only the shock rings. It ends a Novice of base level 1.",
   "account": "",
   "slot": 0,
   "steps": [
@@ -16,8 +16,8 @@
     {"say": "@job 4252"}, {"wait": 800},
     {"say": "@set BaseLevel 275"}, {"wait": 1500},
     {"shot": "aura-orange", "crop": [262, 184, 500, 400], "threshold": 5},
-    {"say": "@set BaseLevel 99"}, {"wait": 800},
+    {"say": "@set BaseLevel 1"}, {"wait": 800},
     {"say": "@job 0"}, {"wait": 800},
-    {"expect": {"state": {"player.base_level": 99}}}
+    {"expect": {"state": {"player.base_level": 1}}}
   ]
 }

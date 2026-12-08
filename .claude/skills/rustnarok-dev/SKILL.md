@@ -64,8 +64,8 @@ python3 -I $D quit
 Coordinates are the client's logical 1024×768; a screenshot can be wider (1224 px on a retina display), so take click
 points from `state`'s `targets` boxes, not from the image. A driven client ignores the real mouse and keyboard. A GM account
 (`group_id` 99 in rathena's `login` table) can spawn what a test needs (`@monster`, `@item`, `@warp`). A scenario sets the level it needs with
-`@set BaseLevel <n>` (absolute, unlike `@blvl`): the ones that spend SP (skill-hits, skill-motions, status-loops) and
-aura-high leave the first character at base 99.
+`@set BaseLevel <n>` (absolute, unlike `@blvl`) and ends with `@set BaseLevel 1`: every scenario starts from a Novice of
+base level 1. The ones that spend SP use 98, since from 99 a character wears an aura.
 
 ### Playing it as a player: play modes
 
@@ -117,7 +117,7 @@ Set `RUSTNAROK_CLIENT_SCENARIO_RESET` to a shell command that puts your server's
 state (it runs before every scenario): what one scenario saves on the server otherwise leaks into the next. With
 rathena: delete the characters' `hotkey`, `skillcooldown` and `sc_data` rows (running cooldowns and statuses such as Millennium Shield are saved at logout) and their `achievement` rows for 200000 and 200005 (achievements.json
 completes them again), set `char.inventory_slots` back to 100, `char.pet_id` to 0 (a pet a stopped run left out of its
-egg), `char.title_id` to 0, `char.homun_id` to 0 and delete their `homunculus` and `skill_homunculus` rows (`@makehomun` refuses a character that has one), `char.clan_id` to 0 (a clan a stopped run left the character in; e.g. `UPDATE char SET clan_id=0`), `char.class` to 0 and their `inventory` rows' `equip`, `attribute` and `equip_switch` to 0 (gear a stopped run
+egg), `char.title_id` to 0, `char.homun_id` to 0 and delete their `homunculus` and `skill_homunculus` rows (`@makehomun` refuses a character that has one), `char.clan_id` to 0 (a clan a stopped run left the character in; e.g. `UPDATE char SET clan_id=0`), `char.class` to 0, `char.base_level` to 1 (a level a stopped run left) and their `inventory` rows' `equip`, `attribute` and `equip_switch` to 0 (gear a stopped run
 left worn, broken or in the Swap Equipment set), and delete their rentals (`inventory` rows with an `expire_time`: they warn in every scenario) (a job left behind completes job achievements at login). It also sets them male again (`sex='M'`: `all-jobs` changes it for the female-only jobs) and deletes the character `doram-make` creates (see that scenario's `about`). A
 scenario that changes something saved on the character (`@job`, `@vit`) changes it back at its end. `mask` keeps animated rectangles (water, portals) out of the diff; `threshold` sets how much change a shot may take
 before the report flags it. Each scenario starts a fresh client, with fresh client settings (`RUSTNAROK_CLIENT_SETTINGS`, a temporary folder its

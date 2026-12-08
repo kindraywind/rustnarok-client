@@ -9,7 +9,7 @@
     {"wait": 300},
     {"say": "@job 1"},
     {"wait": 500},
-    {"say": "@set BaseLevel 99"},
+    {"say": "@set BaseLevel 98"},
     {"wait": 500},
     {"say": "@allskill"},
     {"wait": 500},
@@ -46,6 +46,8 @@
     {"say": "@killmonster2"},
     {"wait": 500},
     {"say": "@skreset"},
+    {"wait": 500},
+    {"say": "@set BaseLevel 1"},
     {"wait": 500},
     {"say": "@job 0"},
     {"wait": 800}

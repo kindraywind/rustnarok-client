@@ -3,7 +3,7 @@
   "account": "",
   "slot": 0,
   "steps": [
-    {"say": "@set BaseLevel 99"}, {"wait": 500},
+    {"say": "@set BaseLevel 98"}, {"wait": 500},
     {"say": "@warp prt_fild08 170 360"}, {"settle": 1500},
     {"say": "@itemreset"}, {"wait": 800},
     {"say": "@job 1"}, {"wait": 800},
@@ -26,7 +26,7 @@
     {"shot": "switched", "crop": [0, 250, 780, 260]},
     {"say": "@refresh"}, {"wait_for": {"packet": "0x0a9b", "ms": 5000}}, {"wait": 500},
     {"expect": {"inventory_has": [{"id": 1201, "switch": 2}]}},
-    {"click": [245, 400], "count": 2}, {"wait_for": {"packet": "0x0a9a", "ms": 5000}}, {"wait": 300},
+    {"click": [205, 400], "count": 2}, {"wait_for": {"packet": "0x0a9a", "ms": 5000}}, {"wait": 300},
     {"expect": {"inventory_has": [{"id": 1201, "switch": 0}], "chat": "have been removed from the Swap Equipment window"}},
     {"click_on": {"button": "switch_all"}}, {"wait": 300},
     {"expect": {"chat": "There is no item to replace."}},
@@ -35,6 +35,7 @@
     {"key": "Alt+Q"}, {"wait": 300},
     {"key": "Alt+E"}, {"wait": 300},
     {"say": "@itemreset"}, {"wait": 800},
+    {"say": "@set BaseLevel 1"}, {"wait": 500},
     {"say": "@job 0"}, {"wait": 800}
   ]
 }

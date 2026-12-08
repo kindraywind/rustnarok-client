@@ -4,6 +4,7 @@
   "slot": 0,
   "steps": [
     {"say": "@warp iz_int01 18 26"}, {"settle": 1500},
+    {"say": "@set BaseLevel 98"}, {"wait": 500},
     {"say": "@job 10"}, {"wait": 500}, {"say": "@allskill"}, {"wait": 500}, {"say": "@heal"}, {"wait": 400},
     {"say": "@itemreset"}, {"wait": 800},
     {"say": "@item2 1201 1 1 0 1 0 0 0 0"}, {"wait_for": {"event": "PickedUp", "ms": 5000}},
@@ -32,6 +33,7 @@
     {"shot": "upgrade-list", "crop": [362, 405, 310, 180]},
     {"click_on": {"pick_item": 1201}, "count": 2}, {"wait_for": {"packet": "0x0223", "ms": 5000}}, {"wait": 800},
     {"expect": {"chat": "Refined weapon:", "inventory_has": [{"id": 1201, "refine": 1}]}},
+    {"say": "@set BaseLevel 1"}, {"wait": 500},
     {"say": "@job 0"}, {"wait": 500}
   ]
 }

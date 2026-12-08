@@ -1,5 +1,5 @@
 {
-  "about": "Achievements (issue #58): becoming a Swordman completes 200005, the window opens with /achievement, its reward is claimed from the General tab; 200000 (base level 99, completed at login once its row is gone) gives gives the title 1000, worn from the equipment window's Title tab and taken off again. An achievement completes once per character: the scenario reset should delete the test character's rows for 200000 and 200005 from rathena's `achievement` table and set `char.title_id` to 0.",
+  "about": "Achievements (issue #58): becoming a Swordman completes 200005, the window opens with /achievement, its reward is claimed from the General tab; 200000 (base level 99, completed at login once its row is gone) gives gives the title 1000, worn from the equipment window's Title tab and taken off again. An achievement completes once per character: the scenario reset should delete the test character's rows for 200000 and 200005 from rathena's `achievement` table and set `char.title_id` to 0. The base level goes back to 1 at the end.",
   "account": "",
   "slot": 0,
   "steps": [
@@ -30,6 +30,7 @@
     {"shot": "title-worn", "crop": [175, 290, 300, 200]},
     {"click_on": {"button": "title:0"}}, {"wait_for": {"packet": "0x0a2f", "ms": 5000}}, {"wait": 300},
     {"expect": {"title": 0}},
+    {"say": "@set BaseLevel 1"}, {"wait": 500},
     {"say": "@job 0"}, {"wait": 500}
   ]
 }

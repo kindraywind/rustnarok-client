@@ -4,6 +4,7 @@
   "slot": 0,
   "steps": [
     {"say": "@warp izlude 128 114"}, {"settle": 1500},
+    {"say": "@set BaseLevel 98"}, {"wait": 500},
     {"say": "@job 4"}, {"wait": 500}, {"say": "@allskill"}, {"wait": 500},
     {"say": "@itemreset"}, {"wait": 800},
     {"type": "/memo"}, {"key": "Enter"}, {"wait_for": {"packet": "0x011e", "ms": 5000}},
@@ -31,6 +32,7 @@
     {"wait_for": {"packet": "0x01d7", "ms": 5000}}, {"wait": 1500},
     {"expect": {"windows_closed": ["WarpList"]}},
     {"shot": "warp-portal-open", "crop": [440, 120, 360, 300], "threshold": 5},
+    {"say": "@set BaseLevel 1"}, {"wait": 500},
     {"say": "@job 0"}, {"wait": 500}
   ]
 }

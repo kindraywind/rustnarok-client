@@ -7,7 +7,7 @@
     {"say": "@killmonster2"}, {"wait": 300},
     {"say": "@itemreset"}, {"wait": 800},
     {"say": "@job 4253"}, {"wait": 500},
-    {"say": "@set BaseLevel 99"}, {"wait": 500},
+    {"say": "@set BaseLevel 98"}, {"wait": 500},
     {"say": "@allskill"}, {"wait": 500},
     {"say": "@item 1000289 2"}, {"wait_for": {"event": "PickedUp", "ms": 5000}},
     {"say": "@item 1000290 2"}, {"wait_for": {"event": "PickedUp", "ms": 5000}},

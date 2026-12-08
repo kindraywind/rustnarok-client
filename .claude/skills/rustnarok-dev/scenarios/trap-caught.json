@@ -7,7 +7,7 @@
   {"settle": 1500},
   {"say": "@itemreset"},
   {"wait": 800},
-  {"say": "@set BaseLevel 99"},
+  {"say": "@set BaseLevel 98"},
   {"wait": 500},
   {"say": "@job 11"},
   {"wait": 500},
@@ -38,6 +38,8 @@
   {"wait": 500},
   {"say": "@itemreset"},
   {"wait": 800},
+  {"say": "@set BaseLevel 1"},
+  {"wait": 500},
   {"say": "@job 0"},
   {"wait": 500}
  ]

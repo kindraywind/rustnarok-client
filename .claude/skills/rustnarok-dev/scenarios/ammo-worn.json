@@ -193,6 +193,12 @@
    "wait": 800
   },
   {
+   "say": "@set BaseLevel 1"
+  },
+  {
+   "wait": 500
+  },
+  {
    "say": "@job 0"
   },
   {
