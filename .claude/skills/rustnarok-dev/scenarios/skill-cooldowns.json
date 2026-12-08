@@ -4,6 +4,7 @@
   "slot": 0,
   "steps": [
     {"say": "@warp iz_int01 18 26"}, {"settle": 1500},
+    {"say": "@set BaseLevel 98"}, {"wait": 500},
     {"say": "@job 1"}, {"wait": 500}, {"say": "@allskill"}, {"wait": 500}, {"say": "@heal"}, {"wait": 400},
     {"key": "Alt+S"}, {"wait": 400},
     {"drag_on": [{"skill": 8}, {"hotkey": 0}]}, {"wait": 400},
@@ -25,6 +26,7 @@
     {"key": "Alt+S"}, {"wait": 300},
     {"drag_on": [{"hotkey": 0}, {"point": [700, 500]}]}, {"wait": 400},
     {"expect": {"hotkeys": {"0": null}}},
+    {"say": "@set BaseLevel 1"}, {"wait": 500},
     {"say": "@job 0"}, {"wait": 500}
   ]
 }

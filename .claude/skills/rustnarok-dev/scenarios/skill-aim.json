@@ -5,6 +5,7 @@
   "steps": [
     {"say": "@warp prt_fild08 170 360"}, {"settle": 1500},
     {"say": "@killmonster2"}, {"wait": 500},
+    {"say": "@set BaseLevel 98"}, {"wait": 500},
     {"say": "@job 2"}, {"wait": 500}, {"say": "@allskill"}, {"wait": 500}, {"say": "@heal"}, {"wait": 400},
     {"key": "Alt+S"}, {"wait": 400},
     {"drag_on": [{"skill": 18}, {"hotkey": 0}]}, {"wait": 300},
@@ -38,6 +39,7 @@
     {"drag_on": [{"hotkey": 0}, {"point": [700, 500]}]}, {"wait": 300},
     {"drag_on": [{"hotkey": 1}, {"point": [700, 500]}]}, {"wait": 300},
     {"expect": {"hotkeys": {"0": null, "1": null}}},
+    {"say": "@set BaseLevel 1"}, {"wait": 500},
     {"say": "@job 0"}, {"wait": 500}
   ]
 }

@@ -4,6 +4,7 @@
   "slot": 0,
   "steps": [
     {"say": "@warp prontera 136 120"}, {"settle": 1500},
+    {"say": "@set BaseLevel 98"}, {"wait": 500},
     {"say": "@job 2"}, {"wait": 500},
     {"say": "@allskill"}, {"wait": 500},
     {"say": "@heal"}, {"wait": 400},
@@ -20,6 +21,7 @@
     {"expect": {"state": {"player.aiming": null, "player.skill_sent.skill": 21, "player.skill_sent.cell": [136, 103]}}},
     {"drag_on": [{"hotkey": 0}, {"point": [700, 500]}]}, {"wait": 300},
     {"expect": {"hotkeys": {"0": null}}},
+    {"say": "@set BaseLevel 1"}, {"wait": 500},
     {"say": "@job 0"}, {"wait": 500}
   ]
 }

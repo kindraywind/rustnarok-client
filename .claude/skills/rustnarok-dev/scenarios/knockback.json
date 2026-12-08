@@ -5,6 +5,7 @@
   "steps": [
     {"say": "@warp gef_fild07 61 229"}, {"settle": 1500},
     {"say": "@killmonster2"}, {"wait": 300},
+    {"say": "@set BaseLevel 98"}, {"wait": 500},
     {"say": "@job 1"}, {"wait": 500},
     {"say": "@allskill"}, {"wait": 500},
     {"say": "@heal"}, {"wait": 300},
@@ -21,6 +22,7 @@
     {"shot": "knockback-200", "crop": [262, 184, 500, 400], "threshold": 5},
     {"cmd": {"cmd": "clock", "action": "resume"}}, {"wait": 500},
     {"say": "@killmonster2"}, {"wait": 300},
+    {"say": "@set BaseLevel 1"}, {"wait": 500},
     {"say": "@job 0"}, {"wait": 500}
   ]
 }

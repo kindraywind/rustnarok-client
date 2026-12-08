@@ -4,6 +4,7 @@
   "slot": 0,
   "steps": [
     {"say": "@warp iz_int01 18 26"}, {"settle": 1500},
+    {"say": "@set BaseLevel 98"}, {"wait": 500},
     {"say": "@job 16"}, {"wait": 500}, {"say": "@allskill"}, {"wait": 500}, {"say": "@heal"}, {"wait": 400},
     {"say": "@useskill 279 10 self"}, {"wait_for": {"event": "SpellList", "ms": 8000}},
     {"wait": 300}, {"move": [900, 700]},
@@ -15,6 +16,7 @@
     {"say": "@useskill 279 10 self"}, {"wait_for": {"event": "SpellList", "ms": 8000}},
     {"click_on": {"button": "cancel"}}, {"wait": 500},
     {"expect": {"windows_closed": ["PickList"]}},
+    {"say": "@set BaseLevel 1"}, {"wait": 500},
     {"say": "@job 0"}, {"wait": 500}
   ]
 }

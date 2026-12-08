@@ -5,6 +5,7 @@
   "steps": [
     {"say": "@warp morocc 160 120"}, {"settle": 1500},
     {"say": "@killmonster2"}, {"wait": 500},
+    {"say": "@set BaseLevel 98"}, {"wait": 500},
     {"say": "@job 7"}, {"wait": 500}, {"say": "@vit 99"}, {"wait": 500}, {"say": "@heal"}, {"wait": 500},
     {"say": "@monster 1980"}, {"wait_for": {"event": "Act", "ms": 15000}},
     {"wait": 3000},
@@ -13,6 +14,7 @@
     {"expect": {"chat": "Your reward item is"}},
     {"shot": "mvp-banner", "crop": [380, 60, 300, 360], "threshold": 40},
     {"wait": 1700}, {"expect": {"state": {"mvp_sprites.0": "{first}"}}}, {"shot": "mvp-sprite", "crop": [380, 0, 300, 420], "threshold": 40},
+    {"say": "@set BaseLevel 1"}, {"wait": 500},
     {"say": "@vit -99"}, {"wait": 500}, {"say": "@job 0"}, {"wait": 500}
   ]
 }

@@ -1,5 +1,5 @@
 {
-  "about": "Kill exp (Game Settings' Extras): when a monster dies, the base and job exp it gave float over its spot, a small EXP or JOB label and the amount in the damage digits, rising slowly and fading. Off at first: the first Poring dies with nothing over it; switched on, the second shows both lines (spawned 5 s early, so the GM reply's bubble is gone). The kills are at base level 50 (base 99 earns no base exp); the base level goes back to 99 and the job level to 1 at the end.",
+  "about": "Kill exp (Game Settings' Extras): when a monster dies, the base and job exp it gave float over its spot, a small EXP or JOB label and the amount in the damage digits, rising slowly and fading. Off at first: the first Poring dies with nothing over it; switched on, the second shows both lines (spawned 5 s early, so the GM reply's bubble is gone). The kills are at base level 50 (base 99 earns no base exp); the base and job levels go back to 1 at the end.",
   "account": "",
   "slot": 0,
   "steps": [
@@ -42,7 +42,7 @@
     {"expect": {"state_at_least": {"exp_shown.0.0": 1, "exp_shown.0.1": 1}}},
     {"shot": "kill-exp-on", "crop": [312, 84, 400, 400]},
     {"cmd": {"cmd": "clock", "action": "resume"}},
-    {"say": "@set BaseLevel 99"},
+    {"say": "@set BaseLevel 1"},
     {"wait": 300},
     {"say": "@set JobLevel 1"},
     {"wait": 300}

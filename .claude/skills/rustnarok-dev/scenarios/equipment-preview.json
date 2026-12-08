@@ -5,6 +5,7 @@
   "steps": [
     {"say": "@warp iz_int01 18 26"}, {"settle": 1500},
     {"say": "@itemreset"}, {"wait": 800},
+    {"say": "@set BaseLevel 98"}, {"wait": 500},
     {"say": "@job 1"}, {"wait": 500},
     {"say": "@item 2220"}, {"wait_for": {"event": "PickedUp", "ms": 5000}},
     {"say": "@item 5909"}, {"wait_for": {"event": "PickedUp", "ms": 5000}},
@@ -31,6 +32,7 @@
     {"click_on": {"button": "equipment_tab:0"}}, {"wait": 300},
     {"key": "Alt+Q"}, {"wait": 300},
     {"say": "@itemreset"}, {"wait": 800},
+    {"say": "@set BaseLevel 1"}, {"wait": 500},
     {"say": "@job 0"}, {"wait": 500}
   ]
 }

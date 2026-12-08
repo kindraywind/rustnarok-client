@@ -5,6 +5,7 @@
   "steps": [
     {"say": "@warp prt_fild08 170 360"}, {"settle": 1500},
     {"say": "@itemreset"}, {"wait": 800},
+    {"say": "@set BaseLevel 98"}, {"wait": 500},
     {"say": "@job 4211"}, {"wait": 500}, {"say": "@allskill"}, {"wait": 500}, {"say": "@heal"}, {"wait": 400},
     {"say": "@item 6512 3"}, {"wait_for": {"event": "PickedUp", "ms": 5000}},
     {"say": "@item 6513 1"}, {"wait_for": {"event": "PickedUp", "ms": 5000}},
@@ -27,6 +28,7 @@
     {"expect": {"state_at_least": {"player.shields": 2}}},
     {"shot": "shields", "crop": [362, 234, 300, 240], "threshold": 5},
     {"say": "@itemreset"}, {"wait": 800},
+    {"say": "@set BaseLevel 1"}, {"wait": 500},
     {"say": "@job 0"}, {"wait": 500}
   ]
 }

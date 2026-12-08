@@ -19,6 +19,12 @@
    "wait": 500
   },
   {
+   "say": "@set BaseLevel 98"
+  },
+  {
+   "wait": 500
+  },
+  {
    "say": "@heal"
   },
   {
@@ -593,6 +599,12 @@
   },
   {
    "wait": 800
+  },
+  {
+   "say": "@set BaseLevel 1"
+  },
+  {
+   "wait": 500
   }
  ]
 }

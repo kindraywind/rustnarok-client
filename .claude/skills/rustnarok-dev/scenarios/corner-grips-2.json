@@ -26,6 +26,6 @@
     {"click_on": {"button": "skill_view"}}, {"wait": 300},
     {"key": "Alt+S"}, {"wait": 300},
     {"say": "@cart 0"}, {"wait": 500}, {"say": "@job 0"}, {"wait": 500},
-    {"say": "@itemreset"}, {"wait": 500}, {"say": "@blvl -39"}, {"wait": 500}
+    {"say": "@itemreset"}, {"wait": 500}, {"say": "@blvl -40"}, {"wait": 500}
   ]
 }

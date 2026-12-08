@@ -10,7 +10,7 @@
     {"as": "second", "settle": 2000},
     {"say": "@job 2"},
     {"wait": 800},
-    {"say": "@set BaseLevel 99"},
+    {"say": "@set BaseLevel 98"},
     {"wait": 500},
     {"say": "@allskill"},
     {"wait": 800},
@@ -28,6 +28,8 @@
     {"as": "second", "shot": "afterimage-seen", "crop": [312, 184, 400, 300], "threshold": 30},
     {"wait": 1500},
     {"say": "@skreset"},
+    {"wait": 500},
+    {"say": "@set BaseLevel 1"},
     {"wait": 500},
     {"say": "@job 0"},
     {"wait": 800}
