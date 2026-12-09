@@ -114,8 +114,8 @@
     },
     {
       "expect": {
-        "state": {
-          "units.0.name": "{second}"
+        "unit": {
+          "name": "{second}"
         }
       }
     },
@@ -129,16 +129,14 @@
     },
     {
       "expect": {
-        "state": {
-          "units.0.kind": "npc"
-        }
+        "no_unit": "{second}"
       }
     },
     {
       "key": "Tab"
     },
     {
-      "type": "npc:RustnarokClairvoyance"
+      "type": "npc:RustnarokSight"
     },
     {
       "key": "Tab"
@@ -154,8 +152,10 @@
     },
     {
       "expect": {
+        "unit": {
+          "name": "{second}"
+        },
         "state": {
-          "units.0.name": "{second}",
           "status_icons.0.id": 184
         }
       }

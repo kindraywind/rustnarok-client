@@ -5,6 +5,8 @@
   "steps": [
     {"say": "@warp prt_fild06 188 180"},
     {"settle": 1500},
+    {"say": "@set BaseLevel 98"},
+    {"wait": 500},
     {"say": "@killmonster2"},
     {"wait": 500},
     {"say": "@loadnpc {repo}/.claude/skills/rustnarok-dev/npc/item-throws.txt"},
@@ -100,6 +102,8 @@
     {"say": "@killmonster2"},
     {"wait": 500},
     {"say": "@heal"},
+    {"wait": 500},
+    {"say": "@set BaseLevel 1"},
     {"wait": 500}
   ]
 }

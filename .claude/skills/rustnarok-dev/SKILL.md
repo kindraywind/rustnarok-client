@@ -113,6 +113,9 @@ client's own, so the scenario runs for everyone.
 **Make each scenario prove itself**: `expect` steps check the game state (chat lines, HP, map, open windows, units)
 and `wait_for` waits on a packet or event (`ItemUsed`, `PickedUp`) instead of a sleep. A failed one fails the
 scenario and `visual.py` exits non-zero — otherwise a scenario that silently did nothing still makes screenshots.
+**A scenario's own NPC** (`npc/<name>.txt`, `@loadnpc {repo}/...`) is unloaded at the start, for a run that stopped,
+and again at the end. An NPC that takes whispers has a name of 20 characters at most: rathena ignores the whisper event
+of a longer one. Attack a monster that walks with `click_unit_id` and `"attack": true`; `click_on` clicks where it stood.
 Set `RUSTNAROK_CLIENT_SCENARIO_RESET` to a shell command that puts your server's test characters back in a known
 state (it runs before every scenario): what one scenario saves on the server otherwise leaks into the next. With
 rathena: delete the characters' `hotkey`, `skillcooldown` and `sc_data` rows (running cooldowns and statuses such as Millennium Shield are saved at logout) and their `achievement` rows for 200000 and 200005 (achievements.json

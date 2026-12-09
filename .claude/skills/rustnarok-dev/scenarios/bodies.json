@@ -13,6 +13,12 @@
    "settle": 1500
   },
   {
+   "say": "@set BaseLevel 98"
+  },
+  {
+   "wait": 500
+  },
+  {
    "say": "@killmonster2"
   },
   {
@@ -335,6 +341,12 @@
      "player.job": 0
     }
    }
+  },
+  {
+   "say": "@set BaseLevel 1"
+  },
+  {
+   "wait": 500
   }
  ]
 }

@@ -94,9 +94,11 @@
       "wait": 1200
     },
     {
-      "click_on": {
-        "unit": "Drops"
-      }
+      "click_unit_id": {
+        "kind": "monster",
+        "name": "Drops"
+      },
+      "attack": true
     },
     {
       "wait_for": {
@@ -165,9 +167,11 @@
       "wait": 1200
     },
     {
-      "click_on": {
-        "unit": "Drops"
-      }
+      "click_unit_id": {
+        "kind": "monster",
+        "name": "Drops"
+      },
+      "attack": true
     },
     {
       "wait_for": {

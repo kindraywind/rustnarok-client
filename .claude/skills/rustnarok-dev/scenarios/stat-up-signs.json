@@ -266,6 +266,12 @@
     },
     {
       "settle": 1000
+    },
+    {
+      "say": "@unloadnpcfile {repo}/.claude/skills/rustnarok-dev/npc/stat-up-signs.txt"
+    },
+    {
+      "wait": 300
     }
   ]
 }
