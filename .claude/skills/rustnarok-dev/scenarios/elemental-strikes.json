@@ -4,6 +4,7 @@
   "slot": 0,
   "steps": [
     {"say": "@warp moc_fild12 160 160"}, {"settle": 1500},
+    {"say": "@set BaseLevel 98"}, {"wait": 500},
     {"say": "@loadnpc {repo}/.claude/skills/rustnarok-dev/npc/elemental-strikes.txt"}, {"wait": 1500},
     {"expect": {"state": {"player.cell": [160, 160]}}},
     {"move": [1000, 750]},
@@ -22,6 +23,7 @@
     {"say": "@homlevel 98"}, {"wait": 3000},
     {"say": "@useskill 8008 1 {first}"}, {"wait_for": {"packet": "0x09cb", "pause": true, "ms": 8000}}, {"cmd": {"cmd": "clock", "action": "step", "ms": 200}}, {"shot": "blood-lust-burst", "crop": [312, 134, 400, 400], "threshold": 30},
     {"cmd": {"cmd": "clock", "action": "resume"}}, {"wait": 1000},
-    {"say": "@heal"}, {"wait": 500}
+    {"say": "@heal"}, {"wait": 500},
+    {"say": "@set BaseLevel 1"}, {"wait": 500}
   ]
 }

@@ -60,7 +60,7 @@ Two players: "second": {"account": "2", "slot": 0, "env": {...}} starts a second
 "{first}" and "{second}" in any string (dict keys too: {"state": {"guild.members.{second}": 1}}) are the two
 characters' names, so a scenario runs on anyone's server;
 "{repo}" (in steps and "env" values) is the repository's absolute path (`@loadnpc {repo}/.claude/skills/rustnarok-dev/npc/merge.txt`), and
-"{scenarios}" the scenarios folder's (`@loadnpc {scenarios}/battleground-team.txt`),
+"{scenarios}" the scenarios folder's (`@loadnpc {scenarios}/battleground-team.txt`), both by a short link in /tmp (see `LINK`),
 "{stamp}" a token of this run, and "{fresh}" (in "env" values: {"RUSTNAROK_CLIENT_SETTINGS": "{fresh}"}) a new empty temporary
 folder each time, removed when the scenario ends. Any other `{word}` fails the scenario before it launches.
 {"relaunch": true} quits the client and starts it again as the same player with the same settings folder (what the client
@@ -76,12 +76,31 @@ import subprocess
 import sys
 import tempfile
 import time
+import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import drive  # noqa: E402
 
 REPO = drive.REPO
+
+
+def short_link():
+    """REPO by a short link. rathena tells loaded NPC files apart by the first 80 characters of their path, so under a
+    longer checkout path a file loaded while another still is takes the other's path: its OnInit doesn't run and
+    `@unloadnpcfile` doesn't find it."""
+    link = f"/tmp/rustnarok-{zlib.crc32(REPO.encode()):08x}"
+    try:
+        if os.path.realpath(link) != os.path.realpath(REPO):
+            if os.path.lexists(link):
+                os.remove(link)
+            os.symlink(REPO, link)
+        return link
+    except OSError:  # no /tmp (Windows), or it isn't ours to write
+        return REPO
+
+
+LINK = short_link()
 # cargo for the builds, also when the shell hasn't loaded ~/.cargo/env.
 os.environ["PATH"] = os.path.expanduser("~/.cargo/bin") + os.pathsep + os.environ.get("PATH", "")
 # One folder per run: visual/<date>/<HHMMSS>/{main,branch,diff}.
@@ -209,7 +228,8 @@ def with_names(value, names):
             value = value.replace("{fresh}", FRESH_DIRS[-1], 1)
         for client, name in names.items():
             value = value.replace("{" + client + "}", name)
-        return value.replace("{repo}", REPO).replace("{scenarios}", os.path.join(HERE, "scenarios")).replace("{stamp}", STAMP)
+        scenarios = os.path.join(LINK, os.path.relpath(HERE, REPO), "scenarios")
+        return value.replace("{repo}", LINK).replace("{scenarios}", scenarios).replace("{stamp}", STAMP)
     if isinstance(value, list):
         return [with_names(item, names) for item in value]
     if isinstance(value, dict):
@@ -255,7 +275,8 @@ def locate(target):
         # into the menu it opens or onto its cell, or "below": that many pixels under the sprite's bottom edge.
         things = game.get("units", []) + [game.get("player", {})] if kind == "unit" else game.get("ground_items", [])
         for thing in things:
-            if thing.get("name" if kind == "unit" else "item") == value and thing.get("screen"):
+            # Not a unit fading out (dead, or gone from sight): a click there walks to its cell.
+            if thing.get("name" if kind == "unit" else "item") == value and thing.get("screen") and not thing.get("dying"):
                 x0, y0, x1, y1 = thing["screen"]
                 y = y1 + below if below is not None else round((y0 + y1) / 2)
                 return [round((x0 + x1) / 2) + dx, y + dy]
@@ -478,7 +499,7 @@ def step_on_client(action, shots_dir, name):
         # The nearest unit of a kind (and name, if given): the middle of its box on screen.
         want = action["click_unit"]
         units = drive.send({"cmd": "state"}).get("game", {}).get("units", [])
-        found = [unit for unit in units if unit.get("kind") == want["kind"] and want.get("name", unit.get("name")) == unit.get("name") and unit.get("screen")]
+        found = [unit for unit in units if unit.get("kind") == want["kind"] and want.get("name", unit.get("name")) == unit.get("name") and unit.get("screen") and not unit.get("dying")]
         if not found:
             return [f"click_unit {want}: not on screen"]
         x0, y0, x1, y1 = found[0]["screen"]
@@ -492,7 +513,7 @@ def step_on_client(action, shots_dir, name):
 
         def matching():
             units = drive.send({"cmd": "state"}).get("game", {}).get("units", [])
-            return [unit for unit in units if unit.get("kind") == want["kind"] and want.get("name", unit.get("name")) == unit.get("name")]
+            return [unit for unit in units if unit.get("kind") == want["kind"] and want.get("name", unit.get("name")) == unit.get("name") and not unit.get("dying")]
 
         found = matching()
         if want.get("walking"):

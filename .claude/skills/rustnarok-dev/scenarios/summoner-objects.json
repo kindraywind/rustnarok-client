@@ -4,6 +4,7 @@
   "slot": 0,
   "steps": [
     {"say": "@warp prt_fild06 180 180"}, {"settle": 1500},
+    {"say": "@set BaseLevel 98"}, {"wait": 500},
     {"say": "@loadnpc {repo}/.claude/skills/rustnarok-dev/npc/summoner-objects.txt"}, {"wait": 1500},
     {"expect": {"state": {"player.cell": [180, 180]}}},
     {"move": [1000, 750]},
@@ -64,6 +65,7 @@
     {"shot": "nyang-grass", "crop": [162, 84, 500, 450], "threshold": 30},
     {"say": "@unloadnpcfile {repo}/.claude/skills/rustnarok-dev/npc/summoner-objects.txt"}, {"wait": 300},
     {"say": "@killmonster2"}, {"wait": 500},
-    {"say": "@heal"}, {"wait": 500}
+    {"say": "@heal"}, {"wait": 500},
+    {"say": "@set BaseLevel 1"}, {"wait": 500}
   ]
 }

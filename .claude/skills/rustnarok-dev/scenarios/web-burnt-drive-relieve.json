@@ -207,6 +207,12 @@
     },
     {
       "wait": 3000
+    },
+    {
+      "say": "@unloadnpcfile {repo}/.claude/skills/rustnarok-dev/npc/web-burnt-drive-relieve.txt"
+    },
+    {
+      "wait": 300
     }
   ]
 }
