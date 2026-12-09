@@ -343,6 +343,11 @@ pub fn visible() -> Vec<&'static str> {
 /// and a click does nothing; take a name out when its window lands.
 pub const UNAVAILABLE: [&str; 5] = ["rec", "tip", "adventurerAgency", "adventureguide", "probability"];
 
+/// Whether a button shows dimmed: its window isn't in the client yet, or not in the data (iRO's has no bank).
+fn unavailable(name: &str) -> bool {
+    UNAVAILABLE.contains(&name) || (name == "bank" && !crate::bank::offered())
+}
+
 /// Doram have their own status button.
 pub fn doram(job: u16) -> bool {
     matches!(job, 4218 | 4220 | 4308)
@@ -819,7 +824,7 @@ impl BasicInfo {
                 if let Some(icon) = icon {
                     let corner = at(offset(self.button_corner(place), [0.0, -rise]));
                     layer.sprites.push((icon, corner, icon.size));
-                    if UNAVAILABLE.contains(&name) {
+                    if unavailable(name) {
                         layer.sprites.push((&chrome.dimmed, corner, icon.size));
                     }
                 }

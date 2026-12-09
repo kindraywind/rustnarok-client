@@ -1429,7 +1429,7 @@ impl App {
                             Some("guild") if game.guild.is_none() => game.guild_companion.toggle(screen()),
                             Some("guild") => game.toggle_guild_window(),
                             // The bank opens when the server says so: it answers in its own words where banking is off.
-                            Some("bank") => {
+                            Some("bank") if crate::bank::offered() => {
                                 let _ = game.session.check_bank(game.account_id);
                             }
                             Some("achievement") => game.achievement_window.frame.toggle(),
@@ -3984,7 +3984,7 @@ impl App {
             }
             shortcuts::Action::Clan => {}
             shortcuts::Action::Bank => {
-                if game.bank.take().is_none() {
+                if game.bank.take().is_none() && crate::bank::offered() {
                     let _ = game.session.check_bank(game.account_id);
                 }
             }

@@ -3,6 +3,7 @@
 
 use std::cell::Cell;
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use rustnarok_client::grf::Grf;
@@ -64,9 +65,20 @@ pub struct Assets {
     light: Texture,
 }
 
+/// Whether the data lacks the roulette (iRO's has none), set as its pictures load: then it has no icon to open it.
+static LACKING: AtomicBool = AtomicBool::new(false);
+
+/// Whether the data has the roulette.
+pub fn offered() -> bool {
+    !LACKING.load(Ordering::Relaxed)
+}
+
 impl Assets {
     pub fn load(gpu: &Gpu, grf: &Grf) -> Self {
-        let image = |name: &str| gpu.load_texture(grf, &format!("{UI}basic_interface\\roullette\\{name}.bmp"), false);
+        let path = |name: &str| format!("{UI}basic_interface\\roullette\\{name}.bmp");
+        let lacking = !grf.contains(&path("roulletteicon"));
+        LACKING.store(lacking, Ordering::Relaxed);
+        let image = |name: &str| if lacking { gpu.solid([0; 4]) } else { gpu.load_texture(grf, &path(name), false) };
         Self {
             background: image("roullettebg"),
             start: ["startroullette_a", "startroullette_b"].map(image),
@@ -139,7 +151,7 @@ pub fn claim_message(result: u8) -> Option<usize> {
 
 /// Over the open icon: the window opens.
 pub fn icon_hit(cursor: [f32; 2]) -> bool {
-    contains(icon_at(screen()), ICON_SIZE, cursor)
+    offered() && contains(icon_at(screen()), ICON_SIZE, cursor)
 }
 
 #[derive(Debug, PartialEq, Clone, Copy)]
@@ -363,6 +375,9 @@ pub fn draw_icon<'a>(
     messages: &[String],
     cursor: [f32; 2],
 ) {
+    if !offered() {
+        return;
+    }
     let at = icon_at(screen());
     layer.sprites.push((&assets.icon, at, ICON_SIZE));
     if icon_hit(cursor) {

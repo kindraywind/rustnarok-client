@@ -5,6 +5,7 @@
 
 use rustnarok_client::grf::Grf;
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use rustnarok_client::lua::NaviTables;
 use rustnarok_client::text::Font;
@@ -60,6 +61,16 @@ const FIND: [f32; 4] = [207.0, 263.0, 58.0, 20.0];
 /// Share, left of Find: it puts the picked place on the chat line. For a map it first shows the share view, where a
 /// press on the picture picks the cell; "Click on the location to share it in a chat room" stays up this long.
 const SHARE: [f32; 4] = [145.0, 263.0, 58.0, 20.0];
+/// Data without those two pictures (iRO's) has wider ones: Share over Find.
+const WIDE_SHARE: [f32; 4] = [145.0, 263.0, 120.0, 20.0];
+const WIDE_FIND: [f32; 4] = [145.0, 288.0, 120.0, 20.0];
+/// Whether the data's Share and Find are the wide ones, set as the pictures load.
+static WIDE_BUTTONS: AtomicBool = AtomicBool::new(false);
+
+/// Share's and Find's boxes, by the data's pictures.
+fn share_find() -> [[f32; 4]; 2] {
+    if WIDE_BUTTONS.load(Ordering::Relaxed) { [WIDE_SHARE, WIDE_FIND] } else { [SHARE, FIND] }
+}
 const SHARE_HINT: usize = 3215;
 const HINT_LIFE: std::time::Duration = std::time::Duration::from_secs(5);
 const BOTTOM: [f32; 2] = [0.0, 314.0];
@@ -153,11 +164,20 @@ pub struct Assets {
 impl Assets {
     pub fn load(gpu: &Gpu, grf: &Grf) -> Self {
         let image = |name: &str| gpu.load_texture(grf, &format!("{UI}navigation_interface3\\{name}.bmp"), false);
+        let small = |name: &str| format!("{UI}private_airplane\\{name}.bmp");
+        let wide = !grf.contains(&small("btn_find_normal"));
+        WIDE_BUTTONS.store(wide, Ordering::Relaxed);
+        let button = |small_name: &str, wide_name: &str| {
+            ["normal", "over"].map(|look| match wide {
+                true => image(&format!("{wide_name}_{look}")),
+                false => gpu.load_texture(grf, &small(&format!("{small_name}_{look}")), false),
+            })
+        };
         Self {
             filter: ["bg_combo", "dropdown_on"].map(image),
             field: image("bg_search"),
             search: ["btn_searchbar_normal", "btn_searchbar_over"].map(image),
-            find: ["btn_find_normal", "btn_find_over"].map(|name| gpu.load_texture(grf, &format!("{UI}private_airplane\\{name}.bmp"), false)),
+            find: button("btn_find", "btn_getdirections"),
             icons: ["icon_list_map", "icon_list_npc", "icon_list_mob"].map(image),
             check: ["checkbox_0", "checkbox_1"].map(|name| gpu.load_texture(grf, &format!("{UI}{name}.bmp"), false)),
             bottom: image("bg_down"),
@@ -171,7 +191,7 @@ impl Assets {
             destination: image("ico_destination"),
             location: image("ico_location"),
             ellipse: gpu.load_texture(grf, &format!("{UI}anibackground.bmp"), false),
-            share: ["btn_share_normal", "btn_share_over"].map(|name| gpu.load_texture(grf, &format!("{UI}private_airplane\\{name}.bmp"), false)),
+            share: button("btn_share", "btn_share"),
             cross: gpu.solid([0x00, 0x22, 0xAA, 0xFF]),
             hint: [
                 // The hint's backing is drawn see-through (alpha 0x66).
@@ -804,9 +824,9 @@ impl Window {
             Hit::Member(row)
         } else if on(SERVICE) {
             Hit::Service
-        } else if on(SHARE) {
+        } else if on(share_find()[0]) {
             Hit::Share
-        } else if on(FIND) {
+        } else if on(share_find()[1]) {
             Hit::Find
         } else {
             Hit::Window
@@ -902,7 +922,7 @@ impl Window {
         if self.routing() {
             return boxes;
         }
-        boxes.extend([plain("navi_service", SERVICE), plain("navi_share", SHARE), plain("navi_find", FIND)]);
+        boxes.extend([plain("navi_service", SERVICE), plain("navi_share", share_find()[0]), plain("navi_find", share_find()[1])]);
         if self.filter_open {
             boxes.extend(
                 (0..FILTERS.len()).map(|line| plain(&format!("navi_filter_{line}"), [FILTER[0], FILTER[1] + FILTER[3] + line as f32 * ROW, FILTER[2], ROW])),
@@ -1169,10 +1189,10 @@ impl Window {
         let check = &assets.check[usize::from(self.service)];
         layer.sprites.push((check, at([SERVICE[0], SERVICE[1] + 1.0]), check.size));
         layer.texts.push(("service".to_owned(), at([SERVICE[0] + check.size[0] + 3.0, SERVICE[1]]), INK));
-        let share = &assets.share[usize::from(over(SHARE))];
-        layer.sprites.push((share, at([SHARE[0], SHARE[1]]), share.size));
-        let find = &assets.find[usize::from(over(FIND))];
-        layer.sprites.push((find, at([FIND[0], FIND[1]]), find.size));
+        for (button, place) in [&assets.share, &assets.find].into_iter().zip(share_find()) {
+            let button = &button[usize::from(over(place))];
+            layer.sprites.push((button, at([place[0], place[1]]), button.size));
+        }
         // The open type box's lines, over the rest.
         if self.filter_open {
             let top = FILTER[1] + FILTER[3];

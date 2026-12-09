@@ -261,7 +261,8 @@ Set up https://github.com/kindraywind/rustnarok-client for me and get it running
    PR #128.
 2. **Game data**: put an official kRO `data.grf` (2024 data is what's tested) in the repository folder, or point
    `RUSTNAROK_CLIENT_GRF` at one. iRO's full client works too: point `RUSTNAROK_CLIENT_GRF` at its data.grf, and its
-   `System` folder beside it is read (job names don't show yet with iRO's data).
+   `System` folder beside it is read. Windows that iRO's data has no pictures for (the bank, the
+   roulette) aren't offered.
 3. **English** (optional): a translation pack's `data` and `System` folders next to data.grf. Their loose files go
    before the archive. `RUSTNAROK_CLIENT_DATA=<folder>` says where they are; `none` turns them off.
 4. **Music** (optional): the official `BGM` folder (numbered mp3s) next to data.grf, or `RUSTNAROK_CLIENT_BGM=<folder>`.
