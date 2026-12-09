@@ -192,8 +192,9 @@ The [releases](https://github.com/kindraywind/rustnarok-client/releases) have re
 `Ragnarok-<version>-macos-arm64.zip` (macOS 13 or later, Apple Silicon), `rustnarok-client-<version>-linux-x86_64.tar.gz`
 and `rustnarok-client-<version>-windows-x86_64.zip`. They hold no game data: you bring your own.
 
-1. **A folder with the game data**: an official kRO `data.grf` (2024 data is what's tested). Beside it, optionally, a
-   translation pack's `data` and `System` folders for English, and the `BGM` folder for music.
+1. **A folder with the game data**: an official kRO `data.grf` (2024 data is what's tested), or iRO's full client
+   folder (its `data.grf` and `System`). Beside a kRO data.grf, optionally, a translation pack's `data` and `System`
+   folders for English, and the `BGM` folder for music.
 2. **The client goes in that folder**, next to data.grf: `Ragnarok.app` on macOS, or the program from the archive
    (`rustnarok-client.exe`, `rustnarok-client`).
 
@@ -237,7 +238,7 @@ Paste this into Claude Code, Codex or any coding agent:
 Set up https://github.com/kindraywind/rustnarok-client for me and get it running.
 
 1. Clone it and install what its README's Quick start lists for my OS (rustup picks up the pinned nightly).
-2. Ask me where my official kRO data.grf is (and any translation pack or BGM folder). Never download game data.
+2. Ask me where my official kRO or iRO data.grf is (and any translation pack or BGM folder). Never download game data.
    Link them into the repository folder, or set RUSTNAROK_CLIENT_GRF.
 3. Ask me which server to join. If I have none, set up a local rathena from
    https://github.com/kindraywind/rathena (branch rustnarok, follow its RUSTNAROK.md) and make me an account.
@@ -259,7 +260,8 @@ Set up https://github.com/kindraywind/rustnarok-client for me and get it running
    [Install a release](#-install-a-release). CI builds, tests and lints on Linux; Windows was last checked by CI in
    PR #128.
 2. **Game data**: put an official kRO `data.grf` (2024 data is what's tested) in the repository folder, or point
-   `RUSTNAROK_CLIENT_GRF` at one.
+   `RUSTNAROK_CLIENT_GRF` at one. iRO's full client works too: point `RUSTNAROK_CLIENT_GRF` at its data.grf, and its
+   `System` folder beside it is read (job names don't show yet with iRO's data).
 3. **English** (optional): a translation pack's `data` and `System` folders next to data.grf. Their loose files go
    before the archive. `RUSTNAROK_CLIENT_DATA=<folder>` says where they are; `none` turns them off.
 4. **Music** (optional): the official `BGM` folder (numbered mp3s) next to data.grf, or `RUSTNAROK_CLIENT_BGM=<folder>`.

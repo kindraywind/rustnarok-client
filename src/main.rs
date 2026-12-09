@@ -41,7 +41,7 @@
 //! `RUSTNAROK_CLIENT_MAKE=<slot>[:<name>]` (open character creation on that slot; with a name, make it),
 //! `RUSTNAROK_CLIENT_DELETE=<slot>:<reserve|cancel|ask|prompt|birthdate>` (reserve, cancel, show the questions of, or complete
 //! that slot's deletion; `-` is an empty birthdate),
-//! `RUSTNAROK_CLIENT_DATA=<folder>` (where the loose `data` and `System` folders that go before data.grf are; `.` by default,
+//! `RUSTNAROK_CLIENT_DATA=<folder>` (where the loose `data` and `System` folders that go before data.grf are; data.grf's folder by default,
 //! `none` for the archive alone),
 //! `RUSTNAROK_CLIENT_SCREENSHOT=out.png` (save a settled frame and quit; in the game after `RUSTNAROK_CLIENT_SHOT_DELAY` seconds, 2 by default),
 //! `RUSTNAROK_CLIENT_PACKETVER=20250402` (speak a newer rathena; 20220406 by default).
@@ -735,6 +735,37 @@ const LOGIN_SIGN_UP: ([f32; 2], [f32; 2]) = ([87.0, 104.0], [84.0, 21.0]);
 const LOGIN_START: [f32; 2] = [192.0, 32.0];
 const LOGIN_START_SIZE: [f32; 2] = [84.0, 84.0];
 const LOGIN_EXIT: ([f32; 2], [f32; 2]) = ([273.0, 15.0], [19.0, 19.0]);
+
+/// The login window the data has, and where its parts are, window-local: kRO's picture (bg_login.tga), or, in data
+/// without it (iRO's), the older 280×120 window (win_login.bmp) with only the two boxes, Save, Connect and Exit.
+struct LoginLayout {
+    /// kRO's picture, with the account drop-down, the Save ID label, Opening and Sign Up; its boxes centre their text.
+    picture: bool,
+    fields: [[f32; 2]; 2],
+    field_size: [f32; 2],
+    save: ([f32; 2], [f32; 2]),
+    start: ([f32; 2], [f32; 2]),
+    exit: ([f32; 2], [f32; 2]),
+}
+
+const PICTURE_LOGIN: LoginLayout = LoginLayout {
+    picture: true,
+    fields: LOGIN_FIELDS,
+    field_size: LOGIN_FIELD_SIZE,
+    save: LOGIN_SAVE,
+    start: (LOGIN_START, LOGIN_START_SIZE),
+    exit: LOGIN_EXIT,
+};
+
+/// iRO's: the boxes at (92, 30) and (92, 62), Save (chk_save*.bmp) at (232, 33), Connect and Exit (42×20) at the bottom.
+const CLASSIC_LOGIN: LoginLayout = LoginLayout {
+    picture: false,
+    fields: [[92.0, 30.0], [92.0, 62.0]],
+    field_size: [100.0, 16.0],
+    save: ([232.0, 33.0], [34.0, 10.0]),
+    start: ([189.0, 96.0], [42.0, 20.0]),
+    exit: ([234.0, 96.0], [42.0, 20.0]),
+};
 /// The drop-down's two accounts, the Save ID label, Opening and Sign Up, and their colours.
 const LOGIN_ACCOUNTS: [usize; 2] = [3250, 3251];
 const SAVE_ID_LABEL: usize = 3411;
@@ -3070,10 +3101,12 @@ type ButtonImages = [Texture; 3];
 struct Assets {
     background: Texture,
     login: Texture,
-    /// The save-ID box, off and on; Opening, Sign Up and the close X (normal, over, press).
+    login_layout: &'static LoginLayout,
+    /// The save-ID box, off and on; Opening and Sign Up (the picture window's only) and the close X (normal, over,
+    /// press).
     save: [Texture; 2],
-    opening: ButtonImages,
-    sign_up: ButtonImages,
+    opening: Option<ButtonImages>,
+    sign_up: Option<ButtonImages>,
     exit: ButtonImages,
     service: Texture,
     message: Texture,
@@ -3212,13 +3245,19 @@ impl Assets {
         let login = format!("{UI}login_interface\\");
         let image = |path: String| gpu.load_texture(grf, &path, false);
         let button = |folder: &str, name: &str| ["", "_a", "_b"].map(|suffix| image(format!("{folder}{name}{suffix}.bmp")));
+        let states = |name: &str| ["normal", "over", "press"].map(|state| image(format!("{login}{name}_{state}.bmp")));
+        let picture = grf.contains(&format!("{login}bg_login.tga"));
+        if !picture && !grf.contains(&format!("{login}win_login.bmp")) {
+            panic!("this game data has no login window (bg_login.tga or win_login.bmp): the client reads kRO's or iRO's data.grf");
+        }
         Self {
             background: gpu.load_texture(grf, &format!("{UI}bgi_temp.bmp"), true),
-            login: image(format!("{login}bg_login.tga")),
-            save: ["checkbox_off", "checkbox_on"].map(|name| image(format!("{login}{name}.bmp"))),
-            opening: ["normal", "over", "press"].map(|state| image(format!("{login}bt_close_{state}.bmp"))),
-            sign_up: ["normal", "over", "press"].map(|state| image(format!("{login}bt_join_{state}.bmp"))),
-            exit: ["normal", "over", "press"].map(|state| image(format!("{login}bt_close2_{state}.bmp"))),
+            login: image(format!("{login}{}", if picture { "bg_login.tga" } else { "win_login.bmp" })),
+            login_layout: if picture { &PICTURE_LOGIN } else { &CLASSIC_LOGIN },
+            save: if picture { ["checkbox_off", "checkbox_on"] } else { ["chk_saveoff", "chk_saveon"] }.map(|name| image(format!("{login}{name}.bmp"))),
+            opening: picture.then(|| states("bt_close")),
+            sign_up: picture.then(|| states("bt_join")),
+            exit: if picture { states("bt_close2") } else { button(&login, "btn_exit") },
             service: image(format!("{login}win_service.bmp")),
             message: image(format!("{UI}win_msgbox.bmp")),
             char_select: char_select::Assets::load(gpu, grf, font, messages),
@@ -3291,7 +3330,7 @@ impl Assets {
             clocks: [[255, 255, 255, 166], [255, 150, 50, 166]]
                 .map(|color| (0..=CLOCK_STEPS).map(|step| gpu.texture(&clock(step as f32 / CLOCK_STEPS as f32, color), false)).collect()),
             fan: (0..=CLOCK_STEPS).map(|step| gpu.texture(&cooldown_fan(step as f32 / CLOCK_STEPS as f32), false)).collect(),
-            connect: ["normal", "over", "press"].map(|state| image(format!("{login}bt_start_{state}.bmp"))),
+            connect: if picture { states("bt_start") } else { button(&login, "btn_connect") },
             ok: button(UI, "btn_ok"),
             cancel: button(UI, "btn_cancel"),
             black: gpu.solid([0, 0, 0, 255]),
@@ -3356,21 +3395,20 @@ fn account_row(row: usize) -> [f32; 2] {
 }
 
 /// The login window's part under a window-local point (the drop-down's list over the rest while it's open).
-fn login_part(local: [f32; 2], list_open: bool) -> Option<LoginPart> {
-    if let Some(row) = (0..LOGIN_ACCOUNTS.len()).find(|&row| list_open && contains(account_row(row), LOGIN_DROP.1, local)) {
+fn login_part(layout: &LoginLayout, local: [f32; 2], list_open: bool) -> Option<LoginPart> {
+    if let Some(row) = (0..LOGIN_ACCOUNTS.len()).find(|&row| layout.picture && list_open && contains(account_row(row), LOGIN_DROP.1, local)) {
         return Some(LoginPart::Account(row));
     }
+    let picture_parts = [(LOGIN_DROP, LoginPart::Drop), (LOGIN_OPENING, LoginPart::Opening), (LOGIN_SIGN_UP, LoginPart::SignUp)];
     let parts = [
-        (LOGIN_DROP, LoginPart::Drop),
-        ((LOGIN_FIELDS[0], LOGIN_FIELD_SIZE), LoginPart::Field(0)),
-        ((LOGIN_FIELDS[1], LOGIN_FIELD_SIZE), LoginPart::Field(1)),
-        (LOGIN_SAVE, LoginPart::Save),
-        (LOGIN_OPENING, LoginPart::Opening),
-        (LOGIN_SIGN_UP, LoginPart::SignUp),
-        ((LOGIN_START, LOGIN_START_SIZE), LoginPart::Start),
-        (LOGIN_EXIT, LoginPart::Exit),
+        ((layout.fields[0], layout.field_size), LoginPart::Field(0)),
+        ((layout.fields[1], layout.field_size), LoginPart::Field(1)),
+        (layout.save, LoginPart::Save),
+        (layout.start, LoginPart::Start),
+        (layout.exit, LoginPart::Exit),
     ];
-    parts.into_iter().find(|((corner, size), _)| contains(*corner, *size, local)).map(|(_, part)| part)
+    let picture_parts = picture_parts.into_iter().filter(|_| layout.picture);
+    picture_parts.chain(parts).find(|((corner, size), _)| contains(*corner, *size, local)).map(|(_, part)| part)
 }
 
 /// What stops a login before it's sent: the line to show and its number (4 for an ID, 6 for a password).
@@ -5786,8 +5824,10 @@ fn main() {
         false => Grf::open(&grf_path),
     };
     let mut grf = grf.unwrap_or_else(|error| panic!("{grf_path}: {error}"));
-    // Like the official client, loose files in the data folder (here, a translation) go before the archive.
-    let overlay = std::env::var("RUSTNAROK_CLIENT_DATA").unwrap_or_else(|_| ".".into());
+    // Like the official client, loose files in the data folder (a translation, iRO's System) go before the archive: the
+    // folder data.grf (or DATA.INI) is in, unless RUSTNAROK_CLIENT_DATA names another.
+    let beside = std::path::Path::new(&grf_path).parent().filter(|folder| !folder.as_os_str().is_empty());
+    let overlay = std::env::var("RUSTNAROK_CLIENT_DATA").unwrap_or_else(|_| beside.map_or_else(|| ".".into(), |folder| folder.to_string_lossy().into_owned()));
     if overlay != "none" {
         let found = grf.add_overlay(std::path::Path::new(&overlay));
         if found > 0 {
@@ -7547,20 +7587,36 @@ mod tests {
             [[640.0, 480.0], [800.0, 600.0], [1024.0, 768.0], [1920.0, 1080.0]].map(place),
             [[185.0, 300.0], [265.0, 375.0], [377.0, 480.0], [825.0, 675.0]]
         );
-        assert_eq!(login_part([20.0, 15.0], false), Some(LoginPart::Drop));
-        assert_eq!(login_part([16.0, 41.0], false), Some(LoginPart::Field(0)));
-        assert_eq!(login_part([167.0, 79.0], false), Some(LoginPart::Field(1)));
-        assert_eq!(login_part([168.0, 64.0], false), None);
-        assert_eq!(login_part([57.0, 86.0], false), Some(LoginPart::Save));
-        assert_eq!(login_part([14.0, 105.0], false), Some(LoginPart::Opening));
-        assert_eq!(login_part([170.0, 124.0], false), Some(LoginPart::SignUp));
-        assert_eq!(login_part([193.0, 33.0], false), Some(LoginPart::Start));
-        assert_eq!(login_part([274.0, 16.0], false), Some(LoginPart::Exit));
+        assert_eq!(login_part(&PICTURE_LOGIN, [20.0, 15.0], false), Some(LoginPart::Drop));
+        assert_eq!(login_part(&PICTURE_LOGIN, [16.0, 41.0], false), Some(LoginPart::Field(0)));
+        assert_eq!(login_part(&PICTURE_LOGIN, [167.0, 79.0], false), Some(LoginPart::Field(1)));
+        assert_eq!(login_part(&PICTURE_LOGIN, [168.0, 64.0], false), None);
+        assert_eq!(login_part(&PICTURE_LOGIN, [57.0, 86.0], false), Some(LoginPart::Save));
+        assert_eq!(login_part(&PICTURE_LOGIN, [14.0, 105.0], false), Some(LoginPart::Opening));
+        assert_eq!(login_part(&PICTURE_LOGIN, [170.0, 124.0], false), Some(LoginPart::SignUp));
+        assert_eq!(login_part(&PICTURE_LOGIN, [193.0, 33.0], false), Some(LoginPart::Start));
+        assert_eq!(login_part(&PICTURE_LOGIN, [274.0, 16.0], false), Some(LoginPart::Exit));
         // The open drop-down's rows lie over the boxes under it.
-        assert_eq!(login_part([20.0, 40.0], true), Some(LoginPart::Account(0)));
-        assert_eq!(login_part([20.0, 60.0], true), Some(LoginPart::Account(1)));
-        assert_eq!(login_part([20.0, 66.0], true), Some(LoginPart::Account(1)));
-        assert_eq!(login_part([20.0, 66.0], false), Some(LoginPart::Field(1)));
+        assert_eq!(login_part(&PICTURE_LOGIN, [20.0, 40.0], true), Some(LoginPart::Account(0)));
+        assert_eq!(login_part(&PICTURE_LOGIN, [20.0, 60.0], true), Some(LoginPart::Account(1)));
+        assert_eq!(login_part(&PICTURE_LOGIN, [20.0, 66.0], true), Some(LoginPart::Account(1)));
+        assert_eq!(login_part(&PICTURE_LOGIN, [20.0, 66.0], false), Some(LoginPart::Field(1)));
+    }
+
+    /// iRO's older window: two boxes, Save, Connect and Exit; nothing where the picture window's other parts are.
+    #[test]
+    fn finds_the_classic_login_windows_parts() {
+        let part = |x, y, list_open| login_part(&CLASSIC_LOGIN, [x, y], list_open);
+        assert_eq!(part(92.0, 30.0, false), Some(LoginPart::Field(0)));
+        assert_eq!(part(191.0, 45.0, false), Some(LoginPart::Field(0)));
+        assert_eq!(part(92.0, 62.0, false), Some(LoginPart::Field(1)));
+        assert_eq!(part(91.0, 62.0, false), None);
+        assert_eq!(part(232.0, 33.0, false), Some(LoginPart::Save));
+        assert_eq!(part(189.0, 96.0, false), Some(LoginPart::Start));
+        assert_eq!(part(275.0, 115.0, false), Some(LoginPart::Exit));
+        assert_eq!(part(20.0, 15.0, false), None);
+        assert_eq!(part(14.0, 105.0, false), None);
+        assert_eq!(part(20.0, 40.0, true), None);
     }
 
     #[test]

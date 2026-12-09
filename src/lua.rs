@@ -23,7 +23,8 @@ const STYLING_SHOP_F: &str = "data\\luafiles514\\lua files\\stylingshop\\styling
 const STYLING_SHOP: &str = "data\\luafiles514\\lua files\\stylingshop\\stylingshopinfo.lub";
 /// The same table under the name older data (kRO 2022, its translations) gives it.
 const ACHIEVEMENT_LIST: &str = "system\\achievement_list.lub";
-const ITEM_INFO: &str = "data\\luafiles514\\lua files\\datainfo\\iteminfo.lub";
+/// The client's item table: in the archive (kRO), else the data folder's `System\iteminfo.lub` (iRO keeps it loose).
+const ITEM_INFO: [&str; 2] = ["data\\luafiles514\\lua files\\datainfo\\iteminfo.lub", "system\\iteminfo.lub"];
 /// A translation's item table: the file the game runs, `System\itemInfo.lua` (an older translation's table itself, or a loader
 /// that `dofile`s the table under LuaFiles514 and merges a server's custom tables over it); else that table alone.
 const TRANSLATED_ITEM_INFO: [&str; 2] = ["system\\iteminfo.lua", "system\\luafiles514\\iteminfo.lua"];
@@ -1429,7 +1430,8 @@ impl ItemInfo {
 /// Every item the client knows, by item ID (`tbl` in iteminfo): the client's own table, with a translation's entries
 /// over it (a translation older than the data lacks the newer items, which keep the client's names).
 pub fn item_info(grf: &Grf) -> io::Result<HashMap<u32, ItemInfo>> {
-    let own = run(grf, &[ITEM_INFO]).and_then(|lua| items_in(&lua));
+    let file = ITEM_INFO.into_iter().find(|file| grf.contains(file)).unwrap_or(ITEM_INFO[0]);
+    let own = run(grf, &[file]).and_then(|lua| items_in(&lua));
     let translated = TRANSLATED_ITEM_INFO.iter().find_map(|path| run_loader(&|file| grf.read(file), path).and_then(|lua| items_in(&lua)).ok());
     layered(own, translated)
 }

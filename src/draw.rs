@@ -158,15 +158,34 @@ impl App {
             Scene::Login => {
                 let login = login_position();
                 let message = |id: usize| self.messages.get(id).map_or("", String::as_str);
+                let layout = assets.login_layout;
                 base.sprites.push((&assets.login, login, assets.login.size));
-                base.sprites.push(button_sprite(base_pointer, offset(login, LOGIN_START), &assets.connect));
-                base.sprites.push(button_sprite(base_pointer, offset(login, LOGIN_EXIT.0), &assets.exit));
+                base.sprites.push(button_sprite(base_pointer, offset(login, layout.start.0), &assets.connect));
+                base.sprites.push(button_sprite(base_pointer, offset(login, layout.exit.0), &assets.exit));
                 let save = &assets.save[usize::from(self.save_id)];
-                base.sprites.push((save, offset(login, LOGIN_SAVE.0), save.size));
+                base.sprites.push((save, offset(login, layout.save.0), save.size));
                 let label_top = |(corner, size): ([f32; 2], [f32; 2])| corner[1] + ((size[1] - font.line_height()) / 2.0).floor();
-                base.texts.push((message(SAVE_ID_LABEL).to_owned(), [login[0] + LOGIN_SAVE_LABEL.0[0], login[1] + LOGIN_SAVE_LABEL.0[1]], SAVE_ID_COLOR));
+                if layout.picture {
+                    base.texts.push((message(SAVE_ID_LABEL).to_owned(), [login[0] + LOGIN_SAVE_LABEL.0[0], login[1] + LOGIN_SAVE_LABEL.0[1]], SAVE_ID_COLOR));
+                    // The account drop-down shows its pick; open, its two accounts under it.
+                    let (corner, size) = LOGIN_DROP;
+                    base.texts.push((
+                        message(LOGIN_ACCOUNTS[self.account_kind]).to_owned(),
+                        offset(login, [corner[0] + 5.0, label_top(LOGIN_DROP)]),
+                        TEXT_COLOR,
+                    ));
+                    if self.account_list {
+                        for (row, &id) in LOGIN_ACCOUNTS.iter().enumerate() {
+                            let at = offset(login, account_row(row));
+                            base.sprites.push((&assets.chrome.border, at, size));
+                            base.sprites.push((&assets.chrome.white, offset(at, [1.0, 1.0]), [size[0] - 2.0, size[1] - 2.0]));
+                            base.texts.push((message(id).to_owned(), offset(at, [5.0, ((size[1] - font.line_height()) / 2.0).floor()]), TEXT_COLOR));
+                        }
+                    }
+                }
                 // Opening and Sign Up, their labels centred. A rathena server has no page for them, so they show dimmed.
                 for ((corner, size), images, label) in [(LOGIN_OPENING, &assets.opening, OPENING_LABEL), (LOGIN_SIGN_UP, &assets.sign_up, SIGN_UP_LABEL)] {
+                    let Some(images) = images else { continue };
                     let at = offset(login, corner);
                     base.sprites.push((&images[0], at, images[0].size));
                     base.sprites.push((&assets.chrome.dimmed, at, images[0].size));
@@ -174,28 +193,18 @@ impl App {
                     let left = corner[0] + ((size[0] - font.width(text)) / 2.0).floor();
                     base.texts.push((text.to_owned(), offset(login, [left, label_top((corner, size))]), DIMMED_LABEL_COLOR));
                 }
-                // The account drop-down shows its pick; open, its two accounts under it.
-                let (corner, size) = LOGIN_DROP;
-                base.texts.push((message(LOGIN_ACCOUNTS[self.account_kind]).to_owned(), offset(login, [corner[0] + 5.0, label_top(LOGIN_DROP)]), TEXT_COLOR));
-                if self.account_list {
-                    for (row, &id) in LOGIN_ACCOUNTS.iter().enumerate() {
-                        let at = offset(login, account_row(row));
-                        base.sprites.push((&assets.chrome.border, at, size));
-                        base.sprites.push((&assets.chrome.white, offset(at, [1.0, 1.0]), [size[0] - 2.0, size[1] - 2.0]));
-                        base.texts.push((message(id).to_owned(), offset(at, [5.0, ((size[1] - font.line_height()) / 2.0).floor()]), TEXT_COLOR));
-                    }
-                }
                 for (index, value) in self.fields.iter().enumerate() {
                     let shown = if index == 1 { "*".repeat(value.len()) } else { value.clone() };
                     // Long input scrolls: keep the tail that fits the box.
                     let mut start = 0;
-                    while font.width(&shown[start..]) > LOGIN_FIELD_SIZE[0] - 2.0 * FIELD_PADDING {
+                    while font.width(&shown[start..]) > layout.field_size[0] - 2.0 * FIELD_PADDING {
                         start += 1;
                     }
-                    // Centered in the field.
-                    let field = offset(login, LOGIN_FIELDS[index]);
-                    let left = ((LOGIN_FIELD_SIZE[0] - font.width(&shown[start..])) / 2.0).floor();
-                    let position = [field[0] + left, field[1] + ((LOGIN_FIELD_SIZE[1] - font.line_height()) / 2.0).floor()];
+                    // Centred in the picture window's boxes, from the left in the older window's.
+                    // ponytail: the older box's left margin is FIELD_PADDING, unmeasured.
+                    let field = offset(login, layout.fields[index]);
+                    let left = if layout.picture { ((layout.field_size[0] - font.width(&shown[start..])) / 2.0).floor() } else { FIELD_PADDING };
+                    let position = [field[0] + left, field[1] + ((layout.field_size[1] - font.line_height()) / 2.0).floor()];
                     if index == self.focus && matches!(self.scene, Scene::Login) && blink_phase.is_multiple_of(2) {
                         caret = Some([position[0] + font.width(&shown[start..]).round(), position[1] + 1.0]);
                     }
