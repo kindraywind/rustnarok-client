@@ -1,6 +1,8 @@
 //! The bank (the basic information menu's bank button): what the account keeps, what's carried, and an amount to put
 //! in or take out.
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use rustnarok_client::grf::Grf;
 use rustnarok_client::text::Font;
 
@@ -73,9 +75,20 @@ pub struct Assets {
     field: Texture,
 }
 
+/// Whether the data lacks the bank window (iRO's has none), set as its pictures load: then nothing opens it.
+static LACKING: AtomicBool = AtomicBool::new(false);
+
+/// Whether the data has the bank window.
+pub fn offered() -> bool {
+    !LACKING.load(Ordering::Relaxed)
+}
+
 impl Assets {
     pub fn load(gpu: &Gpu, grf: &Grf) -> Self {
-        let image = |name: String| gpu.load_texture(grf, &format!("{UI}bank\\{name}.bmp"), false);
+        let path = |name: &str| format!("{UI}bank\\{name}.bmp");
+        let lacking = !grf.contains(&path("bg_bank"));
+        LACKING.store(lacking, Ordering::Relaxed);
+        let image = |name: String| if lacking { gpu.solid([0; 4]) } else { gpu.load_texture(grf, &path(&name), false) };
         let button = |name: &str| ["out", "over", "press"].map(|look| image(format!("btn_{name}_{look}")));
         Self {
             background: image("bg_bank".into()),

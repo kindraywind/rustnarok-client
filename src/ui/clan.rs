@@ -28,22 +28,22 @@ const EMBLEM: [f32; 2] = [INFO_LEFT + 90.0, TITLE_HEIGHT + 8.0];
 
 pub struct Assets {
     frame: Texture,
-    // ponytail: by their numbers, emblem and picture N are clan N's; nothing in the data says so.
-    emblems: [Texture; 9],
+    // ponytail: by their numbers, emblem and picture N are clan N's; nothing in the data says so. Clans count from 1.
+    emblems: [Texture; 8],
     illusts: [Texture; 8],
 }
 
 impl Assets {
     /// A clan's emblem, by its id.
     pub fn emblem(&self, clan: u32) -> Option<&Texture> {
-        self.emblems.get(usize::try_from(clan).ok()?)
+        self.emblems.get(usize::try_from(clan.checked_sub(1)?).ok()?)
     }
 
     pub fn load(gpu: &Gpu, grf: &Grf) -> Self {
         let image = |name: &str| gpu.load_texture(grf, &format!("{UI}{name}.bmp"), false);
         Self {
             frame: image("emblem_frame"),
-            emblems: std::array::from_fn(|i| image(&format!("clan_system\\clan_emblem{i:02}"))),
+            emblems: std::array::from_fn(|i| image(&format!("clan_system\\clan_emblem{:02}", i + 1))),
             illusts: std::array::from_fn(|i| image(&format!("clan_system\\clan_illust{:02}", i + 1))),
         }
     }
@@ -121,7 +121,7 @@ impl ClanWindow {
         }
         layer.texts.push((message(EMBLEM_LABEL).to_owned(), at([INFO_LEFT, TITLE_HEIGHT + 12.0]), [0, 0, 0]));
         layer.sprites.push((&assets.frame, at(EMBLEM), assets.frame.size));
-        if let Some(emblem) = assets.emblems.get(clan.id as usize) {
+        if let Some(emblem) = assets.emblem(clan.id) {
             layer.sprites.push((emblem, at(offset(EMBLEM, [2.0, 2.0])), EMBLEM_SIZE));
         }
         for (row, (label, value)) in LABELS.iter().zip(info_values(clan)).enumerate() {

@@ -1264,8 +1264,12 @@ fn random_option_names(lua: &Lua, table: Vec<u8>) -> io::Result<HashMap<u16, Str
 
 /// Job names the client shows players (`PCJobNameTable`), e.g. 0 → "Novice". Data without `datainfo\pcjobname.lub`
 /// (its copy under `admin\` has capitals only) has them by gender; ponytail: the men's names, whoever the character is.
+/// Data with neither (iRO's) gets the names of src/pc_job_names.txt.
 pub fn pc_job_names(grf: &Grf) -> io::Result<HashMap<u16, String>> {
-    if !grf.contains(PC_JOB_NAME) && PC_JOB_NAME_GENDER.iter().all(|file| grf.contains(file)) {
+    if !grf.contains(PC_JOB_NAME) && !PC_JOB_NAME_GENDER.iter().all(|file| grf.contains(file)) {
+        return Ok(builtin_pc_job_names());
+    }
+    if !grf.contains(PC_JOB_NAME) {
         let lua = new_lua()?;
         exec(&lua, grf, &PC_JOB_NAME_GENDER[..1])?;
         // Some names are of jobs the ID table lacks; they get -1, which `names` leaves out.
@@ -1275,6 +1279,15 @@ pub fn pc_job_names(grf: &Grf) -> io::Result<HashMap<u16, String>> {
     }
     let lua = run(grf, &[JOB_INHERIT, PC_JOB_NAME])?;
     names(&lua.globals().get::<mlua::Table>("PCJobNameTable").map_err(lua_error)?)
+}
+
+/// The job names of src/pc_job_names.txt (`job<TAB>name` lines).
+fn builtin_pc_job_names() -> HashMap<u16, String> {
+    include_str!("pc_job_names.txt")
+        .lines()
+        .filter(|line| !line.starts_with('#'))
+        .filter_map(|line| line.split_once('\t').and_then(|(job, name)| Some((job.parse().ok()?, name.to_owned()))))
+        .collect()
 }
 
 /// Sprite names for what characters wear, by view ID.
@@ -3512,6 +3525,19 @@ mod tests {
         let names = super::pc_job_names(&grf).unwrap();
         assert_eq!(names.get(&0).map(String::as_str), Some("Novice"));
         assert_eq!(names.get(&4008).map(String::as_str), Some("Lord Knight"));
+    }
+
+    #[test]
+    fn has_job_names_for_data_without_a_table() {
+        let names = super::builtin_pc_job_names();
+        let name = |job| names.get(&job).map(String::as_str);
+        assert_eq!(
+            [2, 4018, 4020, 4068, 4025, 4252].map(name),
+            [Some("Mage"), Some("Stalker"), Some("Minstrel"), Some("Maestro"), Some("Baby Magician"), Some("Dragon Knight")]
+        );
+        assert_eq!(name(22), None);
+        let lines = include_str!("pc_job_names.txt").lines().filter(|line| !line.starts_with('#')).count();
+        assert_eq!(names.len(), lines, "every line is one job, none twice");
     }
 
     #[test]

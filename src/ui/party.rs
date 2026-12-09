@@ -8,6 +8,7 @@ use rustnarok_client::net::{Friend, PartyMember};
 use rustnarok_client::text::Font;
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use image::RgbaImage;
 
@@ -204,6 +205,13 @@ pub fn invitation_text(party: &str, asks: &str) -> String {
 /// The invitation box's corner on a screen this size: ((W − 640) / 2 + 200, 200·H / 480).
 pub fn invitation_at(screen: [f32; 2]) -> [f32; 2] {
     [(screen[0] - 640.0) / 2.0 + 200.0, 200.0 * screen[1] / 480.0]
+}
+
+/// Whether the data lacks the Sort button's picture (iRO's does), set as the pictures load: then the bar has no Sort.
+static NO_SORT: AtomicBool = AtomicBool::new(false);
+
+fn sort_offered() -> bool {
+    !NO_SORT.load(Ordering::Relaxed)
 }
 
 /// What the window's buttons do.
@@ -425,6 +433,7 @@ impl Assets {
     pub fn load(gpu: &Gpu, grf: &Grf) -> Self {
         let basic = format!("{UI}basic_interface\\");
         let image = |name: String| gpu.load_texture(grf, &name, false);
+        NO_SORT.store(!grf.contains(&format!("{basic}{}.bmp", Button::Sort.image())), Ordering::Relaxed);
         Self {
             bar: ["mesbtn_left", "mesbtn_mid", "mesbtn_right"].map(|name| image(format!("{basic}{name}.bmp"))),
             body_border: gpu.solid(BODY_BORDER),
@@ -448,7 +457,10 @@ impl Assets {
                 Button::FriendSetup,
             ]
             .into_iter()
-            .map(|button| (button, ["", "_a", "_b"].map(|look| image(format!("{basic}{}{look}.bmp", button.image())))))
+            .map(|button| {
+                let missing = button == Button::Sort && !sort_offered();
+                (button, ["", "_a", "_b"].map(|look| if missing { gpu.solid([0; 4]) } else { image(format!("{basic}{}{look}.bmp", button.image())) }))
+            })
             .collect(),
             radio: ["radiobtn_off", "radiobtn_on"].map(|name| image(format!("{UI}{name}.bmp"))),
             mini_bg: image(format!("{UI}{PARTY_ART}img_partymini_bg.tga")),
@@ -985,7 +997,10 @@ impl PartyWindow {
         let mut buttons = vec![Button::Agency, Button::Setup, Button::Lock(self.locked)];
         match party {
             None => buttons.push(Button::Create),
-            Some(_) => buttons.extend([Button::Invite, Button::Leave, Button::Sort]),
+            Some(_) => buttons.extend([Button::Invite, Button::Leave]),
+        }
+        if party.is_some() && sort_offered() {
+            buttons.push(Button::Sort);
         }
         buttons
     }
