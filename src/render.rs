@@ -317,9 +317,13 @@ impl Gpu {
         self.texts.borrow_mut().clear();
     }
 
-    /// Decodes an image from the GRF; magenta (the client's color key) becomes transparent.
+    /// Decodes an image from the GRF; magenta (the client's color key) becomes transparent. One the data lacks (another
+    /// region's data has other files) is said on stderr and stands as a blank pixel, so the client still starts.
     pub fn load_texture(&self, grf: &Grf, path: &str, smooth: bool) -> Texture {
-        self.try_load_texture(grf, path, smooth).unwrap_or_else(|error| panic!("{path}: {error}"))
+        self.try_load_texture(grf, path, smooth).unwrap_or_else(|error| {
+            eprintln!("missing image: {error}");
+            self.texture(&RgbaImage::new(1, 1), false)
+        })
     }
 
     /// A client image with its magenta background keyed out, or why it couldn't be loaded.
@@ -644,7 +648,10 @@ impl Gpu {
 
 /// A client image with its magenta background keyed out.
 pub fn load_image(grf: &Grf, path: &str) -> Result<RgbaImage, String> {
-    let bytes = grf.read(path).map_err(|error| format!("{path}: {error}"))?;
+    let bytes = grf.read(path).map_err(|error| match error.kind() {
+        std::io::ErrorKind::NotFound => format!("{path}: not in the game data"),
+        _ => format!("{path}: {error}"),
+    })?;
     Ok(key_out(decode_image(path, &bytes).map_err(|error| format!("{path}: {error}"))?.to_rgba8()))
 }
 

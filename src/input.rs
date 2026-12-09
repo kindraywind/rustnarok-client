@@ -41,7 +41,7 @@ impl App {
         match &mut self.scene {
             Scene::Login => {
                 let local = offset(cursor, login_position().map(|value| -value));
-                let part = login_part(local, self.account_list);
+                let part = login_part(assets.login_layout, local, self.account_list);
                 self.account_list = false;
                 match part {
                     Some(LoginPart::Start) => self.submit_login(),
