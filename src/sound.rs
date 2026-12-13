@@ -227,6 +227,21 @@ impl Audio {
             return;
         }
         let sound = self.effects.entry(name.to_lowercase()).or_insert_with(|| decode(grf.read(&format!("data\\wav\\{name}")).ok()?, "wav")).clone();
+        self.start(name, sound, volume);
+    }
+
+    /// Plays a WAV file from disk (the BGM folder's) at `volume`, as `play` does one from data.grf.
+    pub fn play_file(&mut self, path: &Path, volume: f32) {
+        if volume <= 0.0 {
+            return;
+        }
+        let name = path.to_string_lossy().into_owned();
+        let sound = self.effects.entry(name.to_lowercase()).or_insert_with(|| decode(std::fs::read(path).ok()?, "wav")).clone();
+        self.start(&name, sound, volume);
+    }
+
+    /// Mixes in an effect that `play` or `play_file` decoded (none when it couldn't be).
+    fn start(&mut self, name: &str, sound: Option<Samples>, volume: f32) {
         let Some(sound) = sound else { return };
         let mut mixer = self.mixer.lock().unwrap();
         // An effect keeps the effects' volume it starts with: /sound and a volume change reach only those after it.

@@ -826,6 +826,18 @@ impl App {
     }
 }
 
+/// A whisper opened a 1:1 window: the BGM folder's new-message sound when it's there, else the button sound when the
+/// alarm box is on.
+fn new_talk_sound(audio: &mut Option<sound::Audio>, grf: &Grf, alarm: bool) {
+    let Some(audio) = audio else { return };
+    let file = sound::music_path(whisper::NEW_WINDOW_SOUND);
+    if file.exists() {
+        audio.play_file(&file, 1.0);
+    } else if alarm {
+        audio.play(grf, BUTTON_SOUND, 1.0);
+    }
+}
+
 impl App {
     pub(crate) fn map_event(&mut self, event: MapEvent) {
         if let MapEvent::Entered { position, direction, clock: (tick, at) } = event {
@@ -3101,11 +3113,17 @@ impl App {
                     game.chat_line(self.messages.get(id).cloned().unwrap_or_default(), color);
                 }
             }
-            // Whispers, yellow both ways (the client's "(From name)" wording). A 1:1 window opens when that sender's box is on.
-            MapEvent::Whisper { from, text } => game.receive_whisper(from, text),
+            // Whispers go to their 1:1 window first (one opens when that sender's box is on), else to the chat in yellow.
+            // A window opened for one makes a sound.
+            MapEvent::Whisper { from, text } => {
+                if game.receive_whisper(from, text) {
+                    new_talk_sound(&mut self.audio, &self.grf, game.whisper_open.alarm);
+                }
+            }
             MapEvent::WhisperResult(result) => {
-                let line = game.whispered.result_line(result, &self.messages);
-                game.chat_line_kind(line, WHISPER_COLOR, chat::Kind::Whisper);
+                if game.whisper_result(result, &self.messages) {
+                    new_talk_sound(&mut self.audio, &self.grf, game.whisper_open.alarm);
+                }
             }
             MapEvent::ItemSkill(skill) => game.cast_item_skill(skill),
             // Eggs to hatch: the pick list; an empty one shows nothing.

@@ -16,14 +16,25 @@ const FRIEND_MESSAGE: usize = 358;
 /// "Open 1:1 Chat between Friends", "…between Strangers".
 const FRIENDS_MESSAGE: usize = 359;
 const STRANGERS_MESSAGE: usize = 361;
+/// "Alarm when receive a 1:1 Chat".
+const ALARM_MESSAGE: usize = 362;
 /// "Please enter Away Message."
 pub const AWAY_PROMPT: usize = 944;
 
-/// When an incoming whisper opens a 1:1 window. Both off: it never does.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+/// Friend Setup's three boxes: when a whisper opens a 1:1 window (by the sender's kind), and the sound it makes. All on
+/// by default, as in the game, so out of the box every whisper opens a window.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct OpenSettings {
     pub friends: bool,
     pub strangers: bool,
+    /// "Alarm when receive a 1:1 Chat": the button sound when a whisper opens a window.
+    pub alarm: bool,
+}
+
+impl Default for OpenSettings {
+    fn default() -> Self {
+        Self { friends: true, strangers: true, alarm: true }
+    }
 }
 
 impl OpenSettings {
@@ -32,6 +43,7 @@ impl OpenSettings {
         if friend { self.friends } else { self.strangers }
     }
 
+    /// A key the file doesn't have keeps its default (on).
     pub fn decode(text: &str) -> Self {
         let mut settings = Self::default();
         for line in text.lines() {
@@ -40,6 +52,7 @@ impl OpenSettings {
             match key.trim() {
                 "friends" => settings.friends = on,
                 "strangers" => settings.strangers = on,
+                "alarm" => settings.alarm = on,
                 _ => {}
             }
         }
@@ -47,7 +60,7 @@ impl OpenSettings {
     }
 
     pub fn encode(self) -> String {
-        format!("friends={}\nstrangers={}\n", u8::from(self.friends), u8::from(self.strangers))
+        format!("friends={}\nstrangers={}\nalarm={}\n", u8::from(self.friends), u8::from(self.strangers), u8::from(self.alarm))
     }
 
     pub fn load() -> Self {
@@ -61,6 +74,35 @@ impl OpenSettings {
     }
 }
 
+/// What a whisper line offered to the 1:1 windows did: a window took it; that window was opened for it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Offer {
+    pub taken: bool,
+    pub opened: bool,
+}
+
+/// The game's sound for a new 1:1 window, played from the BGM folder when it's there (whatever the alarm box says);
+/// otherwise the button sound when the alarm box is on.
+pub const NEW_WINDOW_SOUND: &str = "Msg_NewMsg.wav";
+
+/// Every whisper line, in or out, goes to the 1:1 windows first (`Talks::offer` with `line`). When a window takes it the
+/// chat window shows nothing, but the chat's full log still keeps `record`: the control socket's `chat` and `chat_recent`
+/// list every whisper there for the scripts that read them. Otherwise `record` is a chat line as before.
+pub fn route(talks: &mut Talks, chat: &mut crate::chat::Chat, name: &str, line: String, record: String, opens: bool) -> Offer {
+    let offer = talks.offer(name, line, opens);
+    if offer.taken {
+        chat.record(record, crate::WHISPER_COLOR, crate::chat::Kind::Whisper);
+    } else {
+        chat.push_kind(record, crate::WHISPER_COLOR, crate::chat::Kind::Whisper);
+    }
+    offer
+}
+
+/// The line a received whisper is in the full log, whoever shows it (scripts match it).
+pub fn received_record(from: &str, text: &str) -> String {
+    format!("( From {from} ) : {text}")
+}
+
 /// The last whisper sent, which the server's result (ZC_ACK_WHISPER `0x09DF`) answers. One slot that every send
 /// overwrites, as the game keeps it: a whisper the server never answers (an @command, an NPC's name) can't put the
 /// later echoes out of step.
@@ -71,13 +113,14 @@ pub struct Sent {
 }
 
 impl Sent {
-    /// The chat line for a result: the echo for 0, else why it failed (msgs 148-150).
+    /// The chat line for a result: the echo for 0, else "(name)" and why it failed: 1 offline (msg 148), 2 refused
+    /// (149), 3 refusing everyone (150), anything else as 1.
     pub fn result_line(&self, result: u8, messages: &[String]) -> String {
         let message = |id: usize| messages.get(id).cloned().unwrap_or_default();
         match result {
             0 => format!("( To {} ) : {}", self.to, self.text),
-            1 => message(crate::WHISPER_FAILED),
-            _ => format!("{}{}", self.to, message(crate::WHISPER_FAILED + usize::from(result) - 1)),
+            2 | 3 => format!("({}){}", self.to, message(crate::WHISPER_FAILED + usize::from(result) - 1)),
+            _ => format!("({}){}", self.to, message(crate::WHISPER_FAILED)),
         }
     }
 }
@@ -178,6 +221,11 @@ impl Talks {
         self.windows.iter().filter(|talk| talk.frame.open).map(|talk| format!("Whisper:{}", talk.partner)).collect()
     }
 
+    /// Each window's partner and lines, the front one last.
+    pub fn logs(&self) -> impl Iterator<Item = (&str, &[String])> {
+        self.windows.iter().map(|talk| (talk.partner.as_str(), talk.lines.as_slice()))
+    }
+
     /// Opens that partner's window, or brings the open one to the front.
     pub fn ensure(&mut self, partner: &str) {
         let partner = partner.trim();
@@ -195,6 +243,19 @@ impl Talks {
         let mut frame = Frame::new([160.0 + step * 24.0, 140.0 + step * 24.0], WIDTH);
         frame.open = true;
         self.windows.push(Talk { partner: partner.to_owned(), lines: Vec::new(), input: String::new(), typing: false, menu: false, frame });
+    }
+
+    /// A whisper line for `name`'s window: an open one takes it and comes to the front; with none, one opens for it when
+    /// `opens` (the Friend Setup box for the sender's kind).
+    pub fn offer(&mut self, name: &str, line: String, opens: bool) -> Offer {
+        let name = name.trim();
+        let open = self.index_of(name).is_some();
+        if name.is_empty() || !(open || opens) {
+            return Offer::default();
+        }
+        self.ensure(name);
+        self.push_line(name, line);
+        Offer { taken: true, opened: !open }
     }
 
     pub fn push_line(&mut self, partner: &str, line: String) {
@@ -298,6 +359,7 @@ impl Talks {
                 [x, y, size[0], size[1]]
             };
             boxes.push((format!("whisper_input:{}", talk.partner), place(INPUT_BOX.0, INPUT_BOX.1)));
+            boxes.push((format!("whisper_close:{}", talk.partner), place(talk.frame.close_button(), crate::window::BUTTON_SIZE)));
             boxes.push((format!("whisper_menu:{}", talk.partner), place(MENU_BUTTON, MENU_BUTTON_SIZE)));
             if talk.menu {
                 boxes.push((format!("whisper_save:{}", talk.partner), place([4.0, MENU_ROW], [WIDTH - 8.0, LINE])));
@@ -403,16 +465,22 @@ pub fn save_log(folder: &Path, partner: &str, lines: &[String]) -> std::io::Resu
     Ok(path)
 }
 
-// ponytail: 280×70, just left of the party window. Checkboxes are bordered squares; the client's radio art would replace them.
+// ponytail: 280 wide, just left of the party window. Checkboxes are bordered squares; the client's checkbox art would replace them.
 const SETUP_W: f32 = 280.0;
-const SETUP_H: f32 = TITLE_HEIGHT + 52.0;
+const SETUP_H: f32 = TITLE_HEIGHT + 74.0;
 const SETUP_ROW: f32 = 22.0;
+/// The boxes in the game's order: each one's button name, message and words when the data has none.
+const SETUP_BOXES: [(&str, usize, &str); 3] = [
+    ("strangers", STRANGERS_MESSAGE, "Open 1:1 Chat between Strangers"),
+    ("friends", FRIENDS_MESSAGE, "Open 1:1 Chat between Friends"),
+    ("alarm", ALARM_MESSAGE, "Alarm when receive a 1:1 Chat"),
+];
 
 #[derive(Debug, PartialEq)]
 pub enum SetupHit {
     Title(TitleHit),
-    Friends,
-    Strangers,
+    /// A box, by its place in `SETUP_BOXES`.
+    Box(usize),
     Window,
 }
 
@@ -442,29 +510,30 @@ impl FriendSetup {
         [8.0, TITLE_HEIGHT + 6.0 + row as f32 * SETUP_ROW]
     }
 
+    /// Box `row`'s setting.
+    fn setting(&mut self, row: usize) -> &mut bool {
+        match row {
+            0 => &mut self.settings.strangers,
+            1 => &mut self.settings.friends,
+            _ => &mut self.settings.alarm,
+        }
+    }
+
     pub fn hit(&self, cursor: [f32; 2]) -> Option<SetupHit> {
         let local = self.frame.local(cursor, SETUP_H)?;
         if let Some(hit) = self.frame.title_hit(local) {
             return Some(SetupHit::Title(hit));
         }
-        if contains(Self::row_at(0), [SETUP_W - 16.0, SETUP_ROW], local) {
-            return Some(SetupHit::Friends);
-        }
-        if contains(Self::row_at(1), [SETUP_W - 16.0, SETUP_ROW], local) {
-            return Some(SetupHit::Strangers);
-        }
-        Some(SetupHit::Window)
+        let row = (0..SETUP_BOXES.len()).find(|&row| contains(Self::row_at(row), [SETUP_W - 16.0, SETUP_ROW], local));
+        Some(row.map_or(SetupHit::Window, SetupHit::Box))
     }
 
     pub fn click(&mut self, hit: SetupHit) -> Option<SetupClick> {
         match hit {
             SetupHit::Title(TitleHit::Close) => Some(SetupClick::Close),
-            SetupHit::Friends => {
-                self.settings.friends = !self.settings.friends;
-                Some(SetupClick::Changed(self.settings))
-            }
-            SetupHit::Strangers => {
-                self.settings.strangers = !self.settings.strangers;
+            SetupHit::Box(row) => {
+                let on = self.setting(row);
+                *on = !*on;
                 Some(SetupClick::Changed(self.settings))
             }
             _ => None,
@@ -479,14 +548,14 @@ impl FriendSetup {
             let [x, y] = self.frame.at(Self::row_at(row));
             [x, y, SETUP_W - 16.0, SETUP_ROW]
         };
-        vec![("friends", place(0)), ("strangers", place(1))]
+        SETUP_BOXES.iter().enumerate().map(|(row, (name, ..))| (*name, place(row))).collect()
     }
 
     pub fn draw<'a>(&self, layer: &mut Layer<'a>, chrome: &'a Chrome, messages: &[String], cursor: [f32; 2]) {
         if !self.frame.open {
             return;
         }
-        // ponytail: the window's title isn't in the spec; the two checkbox strings are.
+        // ponytail: the window's title isn't in the spec; the checkbox strings are.
         self.frame.draw_title(layer, chrome, "1:1 Chat", cursor);
         if self.frame.minimized {
             return;
@@ -497,12 +566,9 @@ impl FriendSetup {
             layer.sprites.push((&chrome.border, at([x, TITLE_HEIGHT]), [1.0, SETUP_H - TITLE_HEIGHT]));
         }
         layer.sprites.push((&chrome.border, at([0.0, SETUP_H - 1.0]), [SETUP_W, 1.0]));
-        let label = |id: usize, fallback: &str| messages.get(id).filter(|text| !text.is_empty()).cloned().unwrap_or_else(|| fallback.to_owned());
-        let rows = [
-            (label(FRIENDS_MESSAGE, "Open 1:1 Chat between Friends"), self.settings.friends),
-            (label(STRANGERS_MESSAGE, "Open 1:1 Chat between Strangers"), self.settings.strangers),
-        ];
-        for (row, (text, on)) in rows.into_iter().enumerate() {
+        let ons = [self.settings.strangers, self.settings.friends, self.settings.alarm];
+        for (row, ((_, id, fallback), on)) in SETUP_BOXES.iter().zip(ons).enumerate() {
+            let text = messages.get(*id).filter(|text| !text.is_empty()).cloned().unwrap_or_else(|| (*fallback).to_owned());
             let corner = Self::row_at(row);
             layer.sprites.push((&chrome.border, at(corner), [12.0, 12.0]));
             if on {
@@ -694,16 +760,40 @@ mod tests {
 
     #[test]
     fn opens_a_window_only_for_the_box_that_is_on() {
-        let off = OpenSettings::default();
-        assert!(!off.opens(true) && !off.opens(false));
-        assert!(OpenSettings { friends: true, strangers: false }.opens(true));
-        assert!(!OpenSettings { friends: true, strangers: false }.opens(false));
-        assert!(!OpenSettings { friends: false, strangers: true }.opens(true));
-        assert!(OpenSettings { friends: false, strangers: true }.opens(false));
-        let both = OpenSettings { friends: true, strangers: true };
-        assert!(both.opens(true) && both.opens(false));
-        assert_eq!(OpenSettings::decode(""), off);
-        assert_eq!(OpenSettings::decode(&both.encode()), both);
+        // All three on out of the box, and for a file that doesn't name them.
+        let all = OpenSettings::default();
+        assert!(all.friends && all.strangers && all.alarm);
+        assert_eq!(OpenSettings::decode(""), all);
+        assert!(all.opens(true) && all.opens(false));
+        let friends = OpenSettings { strangers: false, ..all };
+        assert!(friends.opens(true) && !friends.opens(false));
+        let strangers = OpenSettings { friends: false, ..all };
+        assert!(!strangers.opens(true) && strangers.opens(false));
+        let off = OpenSettings { friends: false, strangers: false, alarm: false };
+        assert_eq!(OpenSettings::decode(&off.encode()), off);
+        assert_eq!(OpenSettings::decode("friends=0\n"), strangers);
+    }
+
+    #[test]
+    fn a_whisper_line_goes_to_its_window_or_the_chat() {
+        let mut talks = Talks::default();
+        let mut chat = crate::chat::Chat::with_tabs(crate::chat::default_tabs());
+        let shown = |chat: &crate::chat::Chat| chat.tab_lines(0).iter().map(|row| row.0.clone()).collect::<Vec<_>>();
+        // No window and the box off: a chat line.
+        let offer = route(&mut talks, &mut chat, "Poring", "Poring : one".into(), received_record("Poring", "one"), false);
+        assert_eq!(offer, Offer::default());
+        assert_eq!(shown(&chat), ["( From Poring ) : one"]);
+        assert!(talks.is_empty());
+        // The box on: a window opens and takes it; the chat window shows nothing.
+        let offer = route(&mut talks, &mut chat, "Poring", "Poring : two".into(), received_record("Poring", "two"), true);
+        assert_eq!(offer, Offer { taken: true, opened: true });
+        assert_eq!(talks.window_names(), ["Whisper:Poring"]);
+        assert_eq!(shown(&chat), ["( From Poring ) : one"]);
+        // A window already open takes the line whatever the box says, and opens nothing new.
+        let offer = route(&mut talks, &mut chat, "poring", "Me : three".into(), "( To Poring ) : three".into(), false);
+        assert_eq!(offer, Offer { taken: true, opened: false });
+        assert_eq!(talks.windows[0].lines, ["Poring : two", "Me : three"]);
+        assert_eq!(shown(&chat), ["( From Poring ) : one"]);
     }
 
     #[test]
@@ -716,8 +806,9 @@ mod tests {
         assert_eq!(sent.result_line(0, &messages), "( To Poring ) : @where");
         sent = Sent { to: "Poring".into(), text: "first real whisper".into() };
         assert_eq!(sent.result_line(0, &messages), "( To Poring ) : first real whisper");
-        assert_eq!(sent.result_line(1, &messages), messages[148]);
-        assert_eq!(sent.result_line(2, &messages), "Poring doesn't want to receive your messages.");
+        assert_eq!(sent.result_line(1, &messages), format!("(Poring){}", messages[148]));
+        assert_eq!(sent.result_line(2, &messages), "(Poring) doesn't want to receive your messages.");
+        assert_eq!(sent.result_line(9, &messages), sent.result_line(1, &messages));
     }
 
     #[test]
@@ -739,8 +830,7 @@ mod tests {
     #[test]
     fn one_window_per_partner_and_the_stranger_box() {
         let mut talks = Talks::default();
-        let settings = OpenSettings { strangers: true, ..OpenSettings::default() };
-        assert!(settings.opens(false));
+        assert!(OpenSettings::default().opens(false));
         talks.ensure("Poring");
         talks.push_line("Poring", "(From Poring) : hi".into());
         talks.ensure("poring");
@@ -763,11 +853,14 @@ mod tests {
             let [x, y, w, h] = setup.button_boxes().into_iter().find(|(found, _)| *found == name).unwrap().1;
             [x + w / 2.0, y + h / 2.0]
         };
+        let all = OpenSettings::default();
         let strangers = point(&setup, "strangers");
         let friends = point(&setup, "friends");
-        assert_eq!(setup.click(setup.hit(strangers).unwrap()), Some(SetupClick::Changed(OpenSettings { strangers: true, ..OpenSettings::default() })));
-        assert_eq!(setup.click(setup.hit(friends).unwrap()), Some(SetupClick::Changed(OpenSettings { friends: true, strangers: true })));
-        assert!(setup.settings.friends && setup.settings.strangers);
+        let alarm = point(&setup, "alarm");
+        assert_eq!(setup.click(setup.hit(strangers).unwrap()), Some(SetupClick::Changed(OpenSettings { strangers: false, ..all })));
+        assert_eq!(setup.click(setup.hit(friends).unwrap()), Some(SetupClick::Changed(OpenSettings { strangers: false, friends: false, ..all })));
+        assert_eq!(setup.click(setup.hit(alarm).unwrap()), Some(SetupClick::Changed(OpenSettings { strangers: false, friends: false, alarm: false })));
+        assert_eq!(setup.click(setup.hit(strangers).unwrap()), Some(SetupClick::Changed(OpenSettings { friends: false, alarm: false, ..all })));
         assert_eq!(setup.click(SetupHit::Title(TitleHit::Close)), Some(SetupClick::Close));
     }
 
