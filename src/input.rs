@@ -489,12 +489,11 @@ impl App {
                 Some(Choice::ViewEquipment(id)) => {
                     let _ = game.session.view_equipment(id);
                 }
-                // Their name in the chat's name box, as the friend list's whisper does.
                 Some(Choice::Uninstall(kind)) => drop(game.session.uninstall(kind)),
+                // Their 1:1 window, opened or raised.
                 Some(Choice::Whisper(id)) => {
-                    if let Some(actor) = game.units.get(&id) {
-                        game.chat.whisper = actor.name.clone();
-                        game.chat.naming = false;
+                    if let Some(name) = game.units.get(&id).map(|actor| actor.name.clone()) {
+                        game.whisper_member(&name);
                     }
                 }
                 Some(Choice::Mail(id)) => {
@@ -559,6 +558,7 @@ impl App {
                 }
                 Some(Choice::Pet(command)) => game.pet_command(command),
                 Some(Choice::Member(choice, account)) => game.member_choice(choice, account, &self.messages),
+                Some(Choice::Friend(choice, account, character)) => game.friend_choice(choice, account, character),
                 Some(Choice::RoomOwner(row)) => {
                     if let Some(name) = game.room.as_ref().and_then(|room| room.member_choices(row, &game.me.name)) {
                         let _ = game.session.hand_over_chat_room(&name);
@@ -1762,11 +1762,10 @@ impl App {
                             game.party_window.picked = None;
                         }
                         Some(party::Hit::Friend(row)) => game.party_window.picked = Some(row),
-                        // A friend picked: whisper them (the name goes into the chat's name box), or drop them.
+                        // A friend picked: their 1:1 window, or drop them.
                         Some(party::Hit::Button(party::Button::Whisper)) => {
-                            if let Some(friend) = game.party_window.picked.and_then(|row| game.friends.get(row)) {
-                                game.chat.whisper = friend.name.clone();
-                                game.chat.naming = false;
+                            if let Some(name) = game.party_window.picked.and_then(|row| game.friends.get(row)).map(|friend| friend.name.clone()) {
+                                game.whisper_member(&name);
                             }
                         }
                         Some(party::Hit::Button(party::Button::Delete)) => {
@@ -1849,6 +1848,8 @@ impl App {
                     game.chat_mode.toggle_line();
                     game.chat.mode_icon = game.chat_mode.icon();
                 } else {
+                    // The chat's boxes take the typing back from a 1:1 window.
+                    game.talks.blur();
                     let said = game.chat.click(cursor);
                     game.chat_said(said, &self.messages);
                 }
@@ -2171,6 +2172,15 @@ impl App {
             if let Some((account, small)) = small.map(|account| (account, true)).or(row.map(|account| (account, false))) {
                 game.right_press = None;
                 game.member_menu(account, small, self.cursor, &self.messages, &self.font);
+                return;
+            }
+            // A friend's row, unlocked: its own menu.
+            if let Some(party::Hit::Friend(row)) = game.party_window.hit(self.cursor, game.party.as_ref(), &game.friends)
+                && !game.party_window.locked
+                && game.window_at(self.cursor) == Some(Panel::Party)
+            {
+                game.right_press = None;
+                game.friend_menu(row, self.cursor, &self.messages, &self.font);
                 return;
             }
         }
@@ -3676,6 +3686,20 @@ impl App {
                             }
                         } else {
                             game.member_windows.press_row(account);
+                        }
+                    }
+                }
+                // A friend's row, unlocked: a second press on it soon after opens the 1:1 chat with them.
+                Panel::Party if matches!(game.party_window.hit(cursor, game.party.as_ref(), &game.friends), Some(party::Hit::Friend(_))) => {
+                    if let Some(party::Hit::Friend(row)) = game.party_window.hit(cursor, game.party.as_ref(), &game.friends)
+                        && !game.party_window.locked
+                        && let Some((account, name)) = game.friends.get(row).map(|friend| (friend.account, friend.name.clone()))
+                    {
+                        let now = Instant::now();
+                        let double = game.row_press.is_some_and(|(at, whose)| whose == account && now.saturating_duration_since(at) < DOUBLE_PRESS);
+                        game.row_press = (!double).then_some((now, account));
+                        if double {
+                            game.whisper_member(&name);
                         }
                     }
                 }

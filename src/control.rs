@@ -1643,7 +1643,7 @@ fn game_state(app: &App, game: &Game) -> Value {
         )
         .chain(
             game.party_window
-                .button_boxes(game.party.as_ref())
+                .button_boxes(game.party.as_ref(), &game.friends)
                 .into_iter()
                 .chain(game.member_windows.button_boxes(game.party.as_ref(), &crate::party::Grid::new(crate::screen())))
                 .map(|(name, area)| json!({"kind": "button", "name": name, "box": area})),
@@ -2127,8 +2127,8 @@ fn game_state(app: &App, game: &Game) -> Value {
         "chat_names": game.chat.recent,
         "block_names": game.block_list.as_ref().map(|list| list.names().to_vec()).unwrap_or_default(),
         "whisper_open": json!({"friends": game.whisper_open.friends, "strangers": game.whisper_open.strangers, "alarm": game.whisper_open.alarm}),
-        // Each 1:1 window, front last: its partner and last lines.
-        "talks": game.talks.logs().map(|(name, lines)| json!({"name": name, "lines": &lines[lines.len().saturating_sub(5)..]})).collect::<Vec<_>>(),
+        // Each 1:1 window, front last: its partner, last lines and whether its input has the caret.
+        "talks": game.talks.logs().map(|(name, lines, typing)| json!({"name": name, "lines": &lines[lines.len().saturating_sub(5)..], "typing": typing})).collect::<Vec<_>>(),
         "chat_line_open": game.chat_mode.chat_line_open(),
         // Which chat box has the caret, "name" (whisper) or "message"; null while the line is closed in battle mode.
         "chat_focus": game.chat_mode.chat_line_open().then(|| game.chat.focus()),

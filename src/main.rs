@@ -2426,6 +2426,8 @@ enum Choice {
     Pet(u8),
     /// A party member's menu entry, for this member (by account).
     Member(party::MemberChoice, u32),
+    /// A friend row's menu entry, for this friend (by account and character).
+    Friend(party::FriendChoice, u32, u32),
     /// The room's owner hands the room to this member, or kicks them out (by their row in the member list).
     RoomOwner(usize),
     RoomKick(usize),

@@ -221,9 +221,9 @@ impl Talks {
         self.windows.iter().filter(|talk| talk.frame.open).map(|talk| format!("Whisper:{}", talk.partner)).collect()
     }
 
-    /// Each window's partner and lines, the front one last.
-    pub fn logs(&self) -> impl Iterator<Item = (&str, &[String])> {
-        self.windows.iter().map(|talk| (talk.partner.as_str(), talk.lines.as_slice()))
+    /// Each window's partner, lines and whether its input has the caret, the front one last.
+    pub fn logs(&self) -> impl Iterator<Item = (&str, &[String], bool)> {
+        self.windows.iter().map(|talk| (talk.partner.as_str(), talk.lines.as_slice(), talk.typing))
     }
 
     /// Opens that partner's window, or brings the open one to the front.
@@ -256,6 +256,15 @@ impl Talks {
         self.ensure(name);
         self.push_line(name, line);
         Offer { taken: true, opened: !open }
+    }
+
+    /// Opens or raises `partner`'s window with the caret in its input: the player asked for it ("Open 1:1 Chat").
+    pub fn open_typing(&mut self, partner: &str) {
+        self.ensure(partner);
+        let partner = partner.trim();
+        for talk in &mut self.windows {
+            talk.typing = talk.partner.eq_ignore_ascii_case(partner);
+        }
     }
 
     pub fn push_line(&mut self, partner: &str, line: String) {
