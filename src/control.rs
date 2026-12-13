@@ -2128,7 +2128,11 @@ fn game_state(app: &App, game: &Game) -> Value {
         "block_names": game.block_list.as_ref().map(|list| list.names().to_vec()).unwrap_or_default(),
         "whisper_open": json!({"friends": game.whisper_open.friends, "strangers": game.whisper_open.strangers, "alarm": game.whisper_open.alarm}),
         // Each 1:1 window, front last: its partner, last lines and whether its input has the caret.
-        "talks": game.talks.logs().map(|(name, lines, typing)| json!({"name": name, "lines": &lines[lines.len().saturating_sub(5)..], "typing": typing})).collect::<Vec<_>>(),
+        "talks": game
+            .talks
+            .logs()
+            .map(|(name, lines, input, typing)| json!({"name": name, "lines": &lines[lines.len().saturating_sub(5)..], "input": input, "typing": typing}))
+            .collect::<Vec<_>>(),
         "chat_line_open": game.chat_mode.chat_line_open(),
         // Which chat box has the caret, "name" (whisper) or "message"; null while the line is closed in battle mode.
         "chat_focus": game.chat_mode.chat_line_open().then(|| game.chat.focus()),

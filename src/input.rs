@@ -2599,6 +2599,8 @@ impl App {
                 _ if game.chat.settings.as_ref().is_some_and(|settings| settings.hit(self.cursor).is_some()) => {
                     game.chat.settings.as_mut().unwrap().scroll(rows)
                 }
+                // Three rows a notch, as the chat's.
+                _ if game.talks.wheel(self.cursor, rows * 3, &self.font) => {}
                 // Over Game Settings' open skin list, the wheel scrolls it.
                 _ if game.settings_window.as_mut().is_some_and(|window| window.wheel(self.cursor, rows)) => {}
                 _ if game.dressroom.as_ref().is_some_and(|room| room.hit(self.cursor).is_some()) => {
@@ -4647,9 +4649,41 @@ impl App {
                 }
                 _ => {}
             },
+            // A 1:1 window's input edits as the chat line does; a / command other than its own runs as if typed in the
+            // chat, and what the chat line held comes back after.
             Scene::Game(game) if game.talks.typing() => match key {
-                Key::Named(NamedKey::Enter) => game.send_focused_talk(),
+                Key::Named(NamedKey::Enter) => {
+                    if let Some(command) = game.send_focused_talk() {
+                        let held = std::mem::replace(&mut game.chat.input, command);
+                        self.send_chat_input(false, false);
+                        if let Scene::Game(game) = &mut self.scene {
+                            game.chat.input = held;
+                        }
+                    }
+                }
                 Key::Named(NamedKey::Backspace) => game.talks.backspace(),
+                Key::Named(NamedKey::Insert) if self.modifiers.shift_key() => game.talks.type_text(&clipboard_line()),
+                Key::Named(NamedKey::Delete) if self.modifiers.shift_key() => set_clipboard(&game.talks.cut()),
+                Key::Named(NamedKey::Delete) => game.talks.delete(),
+                Key::Named(named @ (NamedKey::ArrowLeft | NamedKey::ArrowRight | NamedKey::Home | NamedKey::End)) => {
+                    let to = match named {
+                        NamedKey::ArrowLeft => line_edit::Move::Left,
+                        NamedKey::ArrowRight => line_edit::Move::Right,
+                        NamedKey::Home => line_edit::Move::Home,
+                        _ => line_edit::Move::End,
+                    };
+                    game.talks.go(to, self.modifiers.shift_key());
+                }
+                Key::Named(named @ (NamedKey::ArrowUp | NamedKey::ArrowDown)) => game.talks.recall(*named == NamedKey::ArrowUp),
+                Key::Character(letter)
+                    if (self.modifiers.control_key() || self.modifiers.super_key()) && matches!(letter.to_lowercase().as_str(), "a" | "c" | "x") =>
+                {
+                    match letter.to_lowercase().as_str() {
+                        "a" => game.talks.select_all(),
+                        "c" => set_clipboard(&game.talks.selected()),
+                        _ => set_clipboard(&game.talks.cut()),
+                    }
+                }
                 _ if pasted || (!self.modifiers.alt_key() && !self.modifiers.super_key() && !self.modifiers.control_key()) => {
                     game.talks.type_text(event.text.as_deref().unwrap_or_default());
                 }
