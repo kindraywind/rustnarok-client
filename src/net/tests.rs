@@ -306,6 +306,27 @@ fn writes_the_room_owners_requests() {
 }
 
 #[test]
+fn tells_our_rooms_change_from_a_board() {
+    // ZC_ROOM_NEWENTRY and ZC_CHANGE_CHATROOM share a layout: length, owner, room, limit, users, kind, title. Only the
+    // room's members get the change.
+    let room = |id: u16| {
+        let mut packet = vec![0; 17];
+        packet[..2].copy_from_slice(&id.to_le_bytes());
+        packet[2..4].copy_from_slice(&19u16.to_le_bytes());
+        packet[4..8].copy_from_slice(&7u32.to_le_bytes());
+        packet[8..12].copy_from_slice(&9u32.to_le_bytes());
+        packet[12..14].copy_from_slice(&5u16.to_le_bytes());
+        packet[14..16].copy_from_slice(&2u16.to_le_bytes());
+        packet.extend(b"QA");
+        decode_map_packet(&packet)
+    };
+    for (id, changed) in [(ZC_ROOM_NEWENTRY, false), (ZC_CHANGE_CHATROOM, true)] {
+        let Some(MapEvent::ChatRoom { owner: 7, id: 9, limit: 5, users: 2, kind: 0, title, ours }) = room(id) else { panic!("{id:#06x}") };
+        assert_eq!((title.as_str(), ours), ("QA", changed));
+    }
+}
+
+#[test]
 fn reads_a_refused_skill() {
     // ZC_ACK_TOUSESKILL: skill, detail, the item, then ok and the cause.
     let mut packet = ZC_ACK_TOUSESKILL.to_le_bytes().to_vec();

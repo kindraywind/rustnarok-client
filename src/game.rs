@@ -3502,22 +3502,41 @@ impl Game {
         None
     }
 
-    /// The room maker's OK: opens the room (the window stays until the server says). What it sends is kept for Room Setup.
+    /// The room maker's OK: a box for what's missing, else sends and closes at once. What it sends is kept: the room
+    /// window opens from it on the server's answer, and Room Setup starts from it.
     pub(crate) fn make_room(&mut self) {
-        if let Some(make) = &self.room_make
-            && !make.title.trim().is_empty()
-        {
-            let settings = make.settings();
-            let chatroom::Settings { title, password, public, limit } = &settings;
-            if make.editing {
-                // The server's ZC_CHANGE_CHATROOM brings the changed sign.
-                let _ = self.session.change_chat_room(title, *limit, *public, password);
-                self.room_make = None;
-            } else {
-                let _ = self.session.make_chat_room(title, *limit, *public, password);
-            }
-            self.room_settings = settings;
+        let Some(make) = &self.room_make else { return };
+        if let Some(message) = make.refusal() {
+            self.question_box = Some(BoxQuestion::Notice(message));
+            return;
         }
+        let settings = make.settings();
+        let chatroom::Settings { title, password, public, limit } = &settings;
+        if !make.editing {
+            let _ = self.session.make_chat_room(title, *limit, *public, password);
+        } else if self.room.is_some() {
+            // The server's ZC_CHANGE_CHATROOM brings the changed sign.
+            let _ = self.session.change_chat_room(title, *limit, *public, password);
+        }
+        self.room_settings = settings;
+        self.room_make = None;
+    }
+
+    /// Alt+C on the room maker.
+    pub(crate) fn toggle_room_make(&mut self) {
+        let open = self.room_make.as_ref().is_some_and(|make| !make.editing);
+        match chatroom::toggle(open, self.room.is_some(), self.vend_setup.is_some() || self.my_shop.is_some()) {
+            chatroom::Toggle::Close => self.room_make = None,
+            chatroom::Toggle::Nothing => {}
+            chatroom::Toggle::Refuse => self.question_box = Some(BoxQuestion::Notice(chatroom::VENDING)),
+            chatroom::Toggle::Open => self.room_make = Some(chatroom::Make::default()),
+        }
+    }
+
+    /// The room window, made from the kept settings when the server talks of our room and none is open.
+    pub(crate) fn room_window(&mut self) -> &mut chatroom::Room {
+        let (sign, size) = (self.room_settings.sign(), self.room_size);
+        self.room.get_or_insert_with(|| chatroom::Room::new(sign, Vec::new(), size))
     }
 
     /// Locks our side of the deal in, with the zeny typed (no more than carried; 0 too).
