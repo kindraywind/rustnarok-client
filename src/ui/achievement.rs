@@ -287,7 +287,7 @@ impl AchievementWindow {
         let look = |target: Hit| usize::from(hit == Some(target)) + usize::from(hit == Some(target) && pointer.1);
 
         // The score and rank along the top, the rank on the gold circle.
-        layer.sprites.push((&assets.upper, at([0.0, TITLE_HEIGHT]), assets.upper.size));
+        layer.sprites.push((&assets.upper, at([0.0, TITLE_HEIGHT]), [WIDTH, UPPER]));
         let level = totals.level.to_string();
         layer.texts.push((level.clone(), at([23.0 - font.width(&level) / 2.0, TITLE_HEIGHT + 17.0]), TEXT));
         layer.texts.push((format!("{} {}", message(SCORE), totals.score), at([48.0, TITLE_HEIGHT + 8.0]), TEXT));
@@ -386,8 +386,11 @@ impl AchievementWindow {
         let message = |id: usize| messages.get(id).map_or("", String::as_str);
         let at = |local: [f32; 2]| self.frame.at(local);
         layer.sprites.push((&assets.list, at([TABS_WIDTH, BODY_TOP]), assets.list.size));
-        layer.sprites.push((&assets.detail, at([DETAIL_LEFT, BODY_TOP]), assets.detail.size));
-
+        layer.sprites.push((&assets.detail, at([DETAIL_LEFT, BODY_TOP]), [
+            WIDTH - DETAIL_LEFT,
+            HEIGHT - BODY_TOP,
+        ]));
+        
         // The tab's achievements: icon, title, summary, progress; done ones badged, a reward box when there's one.
         for (row, id) in self.shown(table).into_iter().enumerate().skip(self.scroll).take(ROWS) {
             let Some(info) = table.get(&id) else { continue };
@@ -395,7 +398,7 @@ impl AchievementWindow {
             let done = achievement.is_some_and(|achievement| achievement.completed);
             let top = BODY_TOP + (row - self.scroll) as f32 * ROW[1];
             let image = &assets.rows[usize::from(done)][usize::from(self.picked == Some(id))];
-            layer.sprites.push((image, at([TABS_WIDTH, top]), image.size));
+            layer.sprites.push((image, at([TABS_WIDTH, top]), ROW));
             if let Some(Some(icon)) = icons.get(&icon_path(&info.group)) {
                 layer.sprites.push((icon, at([TABS_WIDTH + 8.0, top + 10.0]), icon.size));
             }
