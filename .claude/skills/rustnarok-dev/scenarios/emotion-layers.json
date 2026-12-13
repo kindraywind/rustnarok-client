@@ -1,10 +1,10 @@
 {
-  "about": "An emotion over the player's head: the bubble and the face are the sprite's layers and the face shows over the bubble, not blended into it. Three emotions from the list, each shot a moment after it starts.",
+  "about": "An emotion over the player's head: the bubble and the face are the sprite's layers and the face shows over the bubble, not blended into it. Two emotions double-clicked in the list, each shot a moment after it starts.",
   "account": "",
   "slot": 0,
   "steps": [
     {
-      "say": "@warp prontera 156 180"
+      "say": "@warp geffen 135 125"
     },
     {
       "settle": 1500
@@ -19,7 +19,8 @@
       "click": [
         533,
         249
-      ]
+      ],
+      "count": 2
     },
     {
       "wait_for": {
@@ -50,7 +51,7 @@
       "threshold": 5
     },
     {
-      "wait": 1800
+      "wait": 2300
     },
     {
       "key": "Alt+L"
@@ -62,7 +63,8 @@
       "click": [
         567,
         249
-      ]
+      ],
+      "count": 2
     },
     {
       "wait_for": {
@@ -93,7 +95,7 @@
       "threshold": 5
     },
     {
-      "wait": 1800
+      "wait": 2300
     }
   ]
 }

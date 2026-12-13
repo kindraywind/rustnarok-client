@@ -1,10 +1,10 @@
 {
-  "about": "The emotion list (Alt+L) and the chat macros (Alt+M, Alt+1 to Alt+0): an emotion clicked from the list shows; macro line 10 edited to a chat line is sent by Alt+0; Alt+1 sends the default /! (issue #61).",
+  "about": "The emotion list (Alt+L) and the chat macros (Alt+M, Alt+1 to Alt+0): a click on an emotion puts its command (/lv2) in the chat line and sends nothing, a double click shows it, and an emotion within 2.5 s of the last one is dropped (Enter on the /lv2 left in the line); with the macro window open a click fills the macro line being typed in (line 3); macro line 10 edited to a chat line is sent by Alt+0; Alt+1 sends the default /! (issues #61, #1516).",
   "account": "",
   "slot": 0,
   "steps": [
     {
-      "say": "@warp iz_int01 18 26"
+      "say": "@warp geffen 135 125"
     },
     {
       "settle": 1500
@@ -52,7 +52,46 @@
     {
       "wait_for": {
         "event": "Emotion",
+        "ms": 1500
+      },
+      "none": true
+    },
+    {
+      "expect": {
+        "state": {
+          "chat_input": "/lv2",
+          "chat_focus": "message"
+        }
+      }
+    },
+    {
+      "click": [
+        533,
+        249
+      ],
+      "count": 2
+    },
+    {
+      "wait_for": {
+        "event": "Emotion",
         "ms": 5000
+      }
+    },
+    {
+      "key": "Enter"
+    },
+    {
+      "wait_for": {
+        "event": "Emotion",
+        "ms": 1500
+      },
+      "none": true
+    },
+    {
+      "expect": {
+        "state": {
+          "chat_input": ""
+        }
       }
     },
     {
@@ -73,6 +112,52 @@
           "Macros"
         ]
       }
+    },
+    {
+      "click": [
+        515,
+        340
+      ]
+    },
+    {
+      "wait": 200
+    },
+    {
+      "key": "Alt+L"
+    },
+    {
+      "wait": 500
+    },
+    {
+      "expect": {
+        "windows_open": [
+          "EmotionList",
+          "Macros"
+        ]
+      }
+    },
+    {
+      "click": [
+        533,
+        249
+      ]
+    },
+    {
+      "wait": 200
+    },
+    {
+      "expect": {
+        "state": {
+          "macro_lines.2": "/lv2",
+          "chat_input": ""
+        }
+      }
+    },
+    {
+      "key": "Alt+L"
+    },
+    {
+      "wait": 300
     },
     {
       "click": [

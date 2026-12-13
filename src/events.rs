@@ -657,6 +657,7 @@ impl App {
                     room: None,
                     room_make: None,
                     emotion_list: None,
+                    emotion_sent: None,
                     macro_window: None,
                     macro_lines: macros::load(macros::path().as_deref()),
                     room_tried: false,

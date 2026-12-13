@@ -618,11 +618,16 @@ impl App {
                 None => {}
             },
             // The room maker's fields and buttons.
-            // The emotion list: a click shows that emotion.
+            // The emotion list: a click puts the emotion's command in the chat line (or the macro box being typed in),
+            // a double click shows it.
             Scene::Game(game) if on(Esc(W::EmotionList)) => match game.emotion_list.as_ref().unwrap().hit(cursor) {
                 Some(emotion_list::Hit::Title(TitleHit::Close)) => game.emotion_list = None,
-                Some(emotion_list::Hit::Emotion(kind)) => {
-                    let _ = game.session.emote(kind);
+                Some(emotion_list::Hit::Emotion(kind, command)) => {
+                    let double = game.emotion_list.as_mut().unwrap().clicks.double(kind.into());
+                    game.put_command(self.messages.get(command).map_or("", String::as_str));
+                    if double {
+                        game.emote(kind);
+                    }
                 }
                 _ => {}
             },

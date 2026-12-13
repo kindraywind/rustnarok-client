@@ -2565,7 +2565,7 @@ impl Game {
             return None;
         }
         if let Some(kind) = emotion::by_command(text) {
-            let _ = self.session.emote(kind);
+            self.emote(kind);
             return None;
         }
         // The client's party commands (messages 138-140).
@@ -3025,6 +3025,28 @@ impl Game {
                 Ok(())
             }
         };
+    }
+
+    /// An emotion list click: `command` replaces the text of the macro box being typed in while the macro window is
+    /// open (nothing when none is), else the chat line's, which takes the caret.
+    pub(crate) fn put_command(&mut self, command: &str) {
+        if let Some(window) = &self.macro_window {
+            window.put(&mut self.macro_lines, command);
+            return;
+        }
+        if !self.chat_mode.chat_line_open() {
+            self.chat_mode.toggle_line();
+        }
+        self.chat.put_input(command);
+    }
+
+    /// Sends an emotion, unless one went out too recently (`emotion::may_send`).
+    pub(crate) fn emote(&mut self, kind: u8) {
+        let now = Instant::now();
+        if emotion::may_send(self.emotion_sent, now) {
+            self.emotion_sent = Some(now);
+            let _ = self.session.emote(kind);
+        }
     }
 
     pub(crate) fn toggle_emotion_list(&mut self) {
