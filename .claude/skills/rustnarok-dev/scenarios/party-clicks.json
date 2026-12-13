@@ -56,7 +56,7 @@
     {"expect": {"state": {"party_window.locked": false}}},
 
     {"click_on": {"button": "member:{second}"}, "count": 2}, {"wait": 300},
-    {"expect": {"state": {"chat_whisper": "{second}"}}},
+    {"expect": {"windows_open": ["Whisper:{second}"]}},
 
     {"as": "second", "say": "@job 4"}, {"as": "second", "wait": 500},
     {"as": "second", "say": "@allskill"}, {"as": "second", "wait": 500},

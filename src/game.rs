@@ -1545,10 +1545,42 @@ impl Game {
         }
     }
 
-    /// "Open 1:1 Chat" with a member: their name in the chat's name box, as the player menu's.
+    /// "Open 1:1 Chat" (the player menu, a party, guild or friend row): that name's 1:1 window opens, or comes to the
+    /// front, with the caret in it, whatever Friend Setup says. The name joins the whisper list.
     pub(crate) fn whisper_member(&mut self, name: &str) {
-        self.chat.whisper = name.to_owned();
-        self.chat.naming = false;
+        if name.trim().is_empty() {
+            return;
+        }
+        self.talks.open_typing(name);
+        self.chat.note_recent(name);
+        self.sync_esc();
+    }
+
+    /// A friend menu's entry chosen, for that friend (by account and character).
+    pub(crate) fn friend_choice(&mut self, choice: party::FriendChoice, account: u32, character: u32) {
+        let Some(friend) = self.friends.iter().find(|friend| friend.account == account && friend.character == character).cloned() else { return };
+        match choice {
+            party::FriendChoice::Whisper => self.whisper_member(&friend.name),
+            party::FriendChoice::Mail => drop(self.session.start_mail(&friend.name)),
+            party::FriendChoice::Delete => drop(self.session.remove_friend(account, character)),
+            party::FriendChoice::JoinParty => drop(self.session.invite_to_party(&friend.name)),
+        }
+    }
+
+    /// The menu on a friend's row (by place in the list), at the pointer + 1.
+    pub(crate) fn friend_menu(&mut self, row: usize, cursor: [f32; 2], messages: &[String], font: &Font) {
+        let Some(friend) = self.friends.get(row) else { return };
+        let party = self.party.as_ref();
+        let leader = party.is_some_and(|party| party.leader() == Some(self.account_id));
+        let in_party = party.is_some_and(|party| party.members.iter().any(|member| member.info.name.eq_ignore_ascii_case(&friend.name)));
+        let (account, character) = (friend.account, friend.character);
+        let label = |choice: party::FriendChoice| rustnarok_client::messages::fill(messages.get(choice.message()).map_or("", String::as_str), &[&friend.name]);
+        let choices = party::friend_menu(friend.online, leader, in_party)
+            .into_iter()
+            .map(|choice| Some((label(choice), Choice::Friend(choice, account, character))))
+            .collect();
+        self.party_window.picked = Some(row);
+        self.menu = Some(menu::Menu::new(offset(cursor, [1.0, 1.0]), choices, font));
     }
 
     /// The menu on a party member (`small`: on their small window), at the pointer + 1.

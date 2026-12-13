@@ -366,6 +366,37 @@ pub fn member_menu(me: u32, account: u32, leader: bool, small: bool, online: boo
     choices
 }
 
+/// An entry of the menu on a friend's row.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FriendChoice {
+    Whisper,
+    Mail,
+    Delete,
+    /// Invite them into our party.
+    JoinParty,
+}
+
+impl FriendChoice {
+    pub fn message(self) -> usize {
+        match self {
+            Self::Whisper => 360,
+            Self::Mail => 2808,
+            Self::Delete => 351,
+            Self::JoinParty => 1330,
+        }
+    }
+}
+
+/// The menu on a friend's row: 1:1 chat, mail, delete; and inviting them when they're online, we lead a party and
+/// they aren't in it.
+pub fn friend_menu(online: bool, leader: bool, in_party: bool) -> Vec<FriendChoice> {
+    let mut choices = vec![FriendChoice::Whisper, FriendChoice::Mail, FriendChoice::Delete];
+    if online && leader && !in_party {
+        choices.push(FriendChoice::JoinParty);
+    }
+    choices
+}
+
 /// Skills that go on a member's row with Shift held (or /noshift on).
 const SUPPORT_SKILLS: [u16; 60] = [
     28, 29, 30, 34, 35, 53, 54, 66, 67, 68, 71, 72, 73, 77, 78, 138, 139, 231, 234, 235, 236, 237, 255, 280, 281, 282, 283, 286, 289, 374, 402, 463, 464, 465,
@@ -1027,9 +1058,9 @@ impl PartyWindow {
         all.iter().skip(self.scroll).take(self.visible_rows()).enumerate()
     }
 
-    /// The buttons (`setup`, `invite`, `leave`, ...), each member's row (`member:<name>`) and the footer's tabs
-    /// (`friends_tab`, `party_tab`) on screen, for the test driver.
-    pub fn button_boxes(&self, party: Option<&Party>) -> Vec<(String, [f32; 4])> {
+    /// The buttons (`setup`, `invite`, `leave`, ...), each member's row (`member:<name>`) or friend's (`friend:<name>`)
+    /// and the footer's tabs (`friends_tab`, `party_tab`) on screen, for the test driver.
+    pub fn button_boxes(&self, party: Option<&Party>, friends: &[Friend]) -> Vec<(String, [f32; 4])> {
         if !self.frame.open || self.frame.minimized {
             return Vec::new();
         }
@@ -1044,6 +1075,8 @@ impl PartyWindow {
         boxes.extend(
             self.shown(members).map(|(row, member)| (format!("member:{}", member.info.name), place([0.0, self.row_top(row)], [width, self.row_height()]))),
         );
+        let friends = if self.friends { friends } else { &[] };
+        boxes.extend(self.shown(friends).map(|(row, friend)| (format!("friend:{}", friend.name), place([0.0, self.row_top(row)], [width, self.row_height()]))));
         let footer = self.size()[1] - FOOTER_ABOVE;
         for (name, friends_tab) in [("friends_tab", true), ("party_tab", false)] {
             let [x, w] = Self::tab_at(friends_tab);
@@ -1549,6 +1582,16 @@ mod tests {
     }
 
     #[test]
+    fn a_friend_row_menu_invites_only_an_online_friend_outside_our_party() {
+        use FriendChoice::*;
+        assert_eq!(friend_menu(true, true, false), [Whisper, Mail, Delete, JoinParty]);
+        assert_eq!(friend_menu(false, true, false), [Whisper, Mail, Delete]);
+        assert_eq!(friend_menu(true, false, false), [Whisper, Mail, Delete]);
+        assert_eq!(friend_menu(true, true, true), [Whisper, Mail, Delete]);
+        assert_eq!([Whisper, Mail, Delete, JoinParty].map(FriendChoice::message), [360, 2808, 351, 1330]);
+    }
+
+    #[test]
     fn words_the_party_lines() {
         assert_eq!(
             (0..=19).map(invite_result_line).collect::<Vec<_>>(),
@@ -1761,7 +1804,7 @@ mod tests {
         party.upsert(PartyMember { online: false, ..member(3, false) });
         let mut window = PartyWindow::default();
         window.frame.open = true;
-        let names: Vec<String> = window.button_boxes(Some(&party)).into_iter().map(|(name, _)| name).collect();
+        let names: Vec<String> = window.button_boxes(Some(&party), &[]).into_iter().map(|(name, _)| name).collect();
         assert_eq!(
             names,
             ["agency", "setup", "lock", "invite", "leave", "sort", "member:M1", "member:M2", "member:M3", "friends_tab", "party_tab", "party_mode"]
@@ -1790,7 +1833,7 @@ mod tests {
         for friends in [false, true] {
             window.friends = friends;
             for (name, tab) in [("friends_tab", true), ("party_tab", false)] {
-                let [x, y, w, h] = window.button_boxes(None).into_iter().find(|(found, _)| found == name).unwrap().1;
+                let [x, y, w, h] = window.button_boxes(None, &[]).into_iter().find(|(found, _)| found == name).unwrap().1;
                 assert_eq!(window.hit([x + w / 2.0, y + h / 2.0], None, &[]), Some(Hit::Tab(tab)), "{name} on the friends tab: {friends}");
             }
         }
