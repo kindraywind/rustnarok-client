@@ -2613,7 +2613,7 @@ impl Game {
             chat::Goes::Command => {}
         }
         // /! /? /ho and the rest show an emotion, by the first word (asked before the other commands, as in the game).
-        if let Some(kind) = emotion::by_command(text) {
+        if let Some(kind) = emotion::by_command(text, messages) {
             self.emote(kind);
             return None;
         }
@@ -3100,12 +3100,12 @@ impl Game {
         self.chat.put_input(command);
     }
 
-    /// Sends an emotion, unless one went out too recently (`emotion::may_send`).
+    /// Sends an emotion (the die rolled), unless one went out too recently (`emotion::may_send`).
     pub(crate) fn emote(&mut self, kind: u8) {
         let now = Instant::now();
         if emotion::may_send(self.emotion_sent, now) {
             self.emotion_sent = Some(now);
-            let _ = self.session.emote(kind);
+            let _ = self.session.emote(emotion::rolled(kind, crate::effects::pick(0, 5)));
         }
     }
 

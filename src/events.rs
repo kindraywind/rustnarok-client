@@ -660,7 +660,7 @@ impl App {
                     emotion_list: None,
                     emotion_sent: None,
                     macro_window: None,
-                    macro_lines: macros::load(macros::path().as_deref()),
+                    macro_lines: macros::load(macros::path().as_deref(), &self.messages),
                     room_tried: false,
                     esc_order: Vec::new(),
                     save_asked: false,
