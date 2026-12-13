@@ -1,0 +1,25 @@
+{
+  "about": "The whisper-name list (issue #1507): six names whispered (none online, so each gets a not-online line in the log) and the blank row make seven; the list shows five, the newest, drawn over the log's lines; the wheel over it scrolls a row a notch up to the first name, and a click on it fills the name box.",
+  "account": "",
+  "slot": 0,
+  "steps": [
+    {"say": "@warp payon 170 140"}, {"settle": 1500},
+    {"key": "Tab"}, {"key": "Ctrl+A"}, {"key": "Backspace"}, {"type": "QAN1"}, {"key": "Tab"}, {"type": "x"}, {"key": "Enter"}, {"wait_for": {"packet": "0x09df", "ms": 3000}}, {"wait": 200},
+    {"key": "Tab"}, {"key": "Ctrl+A"}, {"key": "Backspace"}, {"type": "QAN2"}, {"key": "Tab"}, {"type": "x"}, {"key": "Enter"}, {"wait_for": {"packet": "0x09df", "ms": 3000}}, {"wait": 200},
+    {"key": "Tab"}, {"key": "Ctrl+A"}, {"key": "Backspace"}, {"type": "QAN3"}, {"key": "Tab"}, {"type": "x"}, {"key": "Enter"}, {"wait_for": {"packet": "0x09df", "ms": 3000}}, {"wait": 200},
+    {"key": "Tab"}, {"key": "Ctrl+A"}, {"key": "Backspace"}, {"type": "QAN4"}, {"key": "Tab"}, {"type": "x"}, {"key": "Enter"}, {"wait_for": {"packet": "0x09df", "ms": 3000}}, {"wait": 200},
+    {"key": "Tab"}, {"key": "Ctrl+A"}, {"key": "Backspace"}, {"type": "QAN5"}, {"key": "Tab"}, {"type": "x"}, {"key": "Enter"}, {"wait_for": {"packet": "0x09df", "ms": 3000}}, {"wait": 200},
+    {"key": "Tab"}, {"key": "Ctrl+A"}, {"key": "Backspace"}, {"type": "QAN6"}, {"key": "Tab"}, {"type": "x"}, {"key": "Enter"}, {"wait_for": {"packet": "0x09df", "ms": 3000}}, {"wait": 200},
+    {"click_on": {"button": "whisper_list"}}, {"wait": 300},
+    {"expect": {"button": {"name": "recent:QAN6"}, "no_target": {"button": "recent:QAN2"}}},
+    {"move": [1000, 740]}, {"shot": "whisper-list", "crop": [0, 600, 620, 168]},
+    {"wheel": [56, 700, -1]}, {"wait": 200},
+    {"expect": {"button": {"name": "recent:QAN2"}, "no_target": {"button": "recent:QAN1"}}},
+    {"wheel": [56, 700, -1]}, {"wheel": [56, 700, -1]}, {"wait": 200},
+    {"expect": {"button": {"name": "recent:QAN1"}, "no_target": {"button": "recent:"}}},
+    {"move": [1000, 740]}, {"shot": "whisper-list-scrolled", "crop": [0, 600, 620, 168]},
+    {"click_on": {"button": "recent:QAN1"}}, {"wait": 300},
+    {"expect": {"state": {"whisper_name": "QAN1"}}},
+    {"key": "Tab"}, {"key": "Ctrl+A"}, {"key": "Backspace"}, {"key": "Tab"}
+  ]
+}
