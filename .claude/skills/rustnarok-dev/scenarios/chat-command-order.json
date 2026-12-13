@@ -1,0 +1,32 @@
+{
+  "about": "The way a typed line goes, and how commands are read (issues #1499, #1500). With /battlechat on and the second's name in the whisper box, a line is whispered (the second gets \"( From {first} ) : QA1499 psst\"), not sent to a battleground team; /xyz is \"Invalid Command\" and nothing goes out. A command's first word matches whatever its case: /WHO asks the player count, /HO hi shows the delight emotion and says nothing. A one-word command takes exactly one word: /deal alone and /deal with two words are \"Invalid Command\". With the whisper box emptied a line goes to the team (0x02db). Ends with /battlechat off.",
+  "account": "",
+  "slot": 0,
+  "second": {"account": "2", "slot": 0},
+  "steps": [
+    {"say": "@warp payon 170 140"}, {"settle": 1500},
+    {"say": "@recall {second}"}, {"as": "second", "settle": 2000},
+    {"type": "/battlechat"}, {"key": "Enter"}, {"wait": 300},
+    {"expect": {"state": {"chat.4": "Battlefield Chat has been activated."}}},
+    {"key": "Tab"}, {"type": "{second}"}, {"key": "Tab"},
+    {"type": "QA1499 psst"}, {"key": "Enter"},
+    {"as": "second", "wait_for": {"event": "Whisper", "ms": 5000}}, {"as": "second", "wait": 300},
+    {"as": "second", "expect": {"chat": "( From {first} ) : QA1499 psst"}},
+    {"type": "/xyz"}, {"key": "Enter"}, {"wait_for": {"sent": "0x02db", "ms": 1000}, "none": true},
+    {"expect": {"state": {"chat.4": "Invalid Command"}}},
+    {"type": "/WHO"}, {"key": "Enter"}, {"wait_for": {"packet": "0x00c2", "ms": 5000}}, {"wait": 300},
+    {"type": "/deal"}, {"key": "Enter"}, {"wait": 300},
+    {"expect": {"state": {"chat.4": "Invalid Command"}}},
+    {"type": "/WHO"}, {"key": "Enter"}, {"wait_for": {"packet": "0x00c2", "ms": 5000}}, {"wait": 300},
+    {"type": "/deal {second} now"}, {"key": "Enter"}, {"wait": 300},
+    {"expect": {"state": {"chat.4": "Invalid Command"}}},
+    {"type": "/HO hi"}, {"key": "Enter"}, {"wait_for": {"sent": "0x00bf", "ms": 2000}}, {"wait": 300},
+    {"expect": {"state": {"chat.4": "Invalid Command"}, "no_chat": "{first} : hi"}},
+    {"move": [600, 300]},
+    {"shot": "command-lines", "crop": [0, 640, 620, 128], "threshold": 5},
+    {"key": "Tab"}, {"key": "Ctrl+A"}, {"key": "Backspace"}, {"key": "Tab"},
+    {"type": "QA1499 team"}, {"key": "Enter"}, {"wait_for": {"sent": "0x02db", "ms": 2000}},
+    {"type": "/battlechat"}, {"key": "Enter"}, {"wait": 300},
+    {"expect": {"state": {"chat.4": "Battlefield Chat has been deactivated."}}}
+  ]
+}

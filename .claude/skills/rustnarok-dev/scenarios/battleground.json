@@ -1,5 +1,5 @@
 {
-  "about": "Battlegrounds, a team made by script (issue #107): the test NPC battleground-team.txt puts both players on one team on bat_c01 (a whisper 'join' to npc:RustnarokBG). Each sees the other's camp, the first sees the second's minimap dot and HP bar, and the bar follows @heal -10 0. /battlechat sends a line to the team; 'score#3#1' sets the score; when the second leaves, the first gets the server's line and loses the dot. Both leave and go back to Prontera; the NPC is unloaded.",
+  "about": "Battlegrounds, a team made by script (issue #107): the test NPC battleground-team.txt puts both players on one team on bat_c01 (a whisper 'join' to npc:RustnarokBG). Each sees the other's camp, the first sees the second's minimap dot and HP bar, and the bar follows @heal -10 0. /battlechat sends a line to the team once the whisper box is empty (a name there makes it a whisper); 'score#3#1' sets the score; when the second leaves, the first gets the server's line and loses the dot. Both leave and go back to Prontera; the NPC is unloaded.",
   "account": "",
   "slot": 0,
   "second": {
@@ -156,6 +156,18 @@
       "shot": "battleground-hp"
     },
     {
+      "key": "Tab"
+    },
+    {
+      "key": "Ctrl+A"
+    },
+    {
+      "key": "Backspace"
+    },
+    {
+      "key": "Tab"
+    },
+    {
       "type": "/battlechat"
     },
     {
@@ -208,6 +220,15 @@
       "expect": {
         "chat": "Battlefield Chat has been deactivated."
       }
+    },
+    {
+      "key": "Tab"
+    },
+    {
+      "type": "npc:RustnarokBG"
+    },
+    {
+      "key": "Tab"
     },
     {
       "type": "score#3#1"

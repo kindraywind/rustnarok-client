@@ -2520,6 +2520,61 @@ pub enum Command {
     BattleQueue,
 }
 
+/// Where a sent line goes, in the game's order.
+#[derive(Debug, PartialEq)]
+pub enum Goes {
+    /// A name in the whisper box whispers any line that isn't a `/` command.
+    Whisper,
+    /// A `/` line is a command, never chat (an unknown one only prints "Invalid Command").
+    Command,
+    /// With `/battlechat` on, every chat line goes to the battleground team.
+    Team,
+    /// Otherwise chat: public, party, guild or clan by the send-to group and the line's prefix.
+    Chat,
+}
+
+/// Where `text` goes with `whisper_to` in the name box and `/battlechat` on or off.
+pub fn goes(text: &str, whisper_to: &str, battle_chat: bool) -> Goes {
+    if text.starts_with('/') {
+        Goes::Command
+    } else if !whisper_to.is_empty() {
+        Goes::Whisper
+    } else if battle_chat {
+        Goes::Team
+    } else {
+        Goes::Chat
+    }
+}
+
+/// A typed line as the game matches commands: a `/` line's first word lower-cased (ASCII letters only), so `/WHO` is
+/// `/who`. Any other line comes back as it is.
+pub fn lower_command(text: &str) -> String {
+    let end = if text.starts_with('/') { text.find(' ').unwrap_or(text.len()) } else { 0 };
+    text[..end].to_ascii_lowercase() + &text[end..]
+}
+
+/// A line's first word (up to a space): what a command without an argument matches on, the words after it ignored.
+pub fn first_word(text: &str) -> &str {
+    text.split(' ').next().unwrap_or_default()
+}
+
+/// The argument of a command that takes one word (`/organize name`): the line is one of `commands` and exactly one
+/// word more; any other count is not that command.
+pub fn one_word<'a>(text: &'a str, commands: &[&str]) -> Option<&'a str> {
+    let mut words = text.split(' ').filter(|word| !word.is_empty());
+    match (words.next(), words.next(), words.next()) {
+        (Some(command), Some(word), None) if commands.contains(&command) => Some(word),
+        _ => None,
+    }
+}
+
+/// The argument of a command that takes the rest of the line (`/cl text`): what follows `command` and its spaces, when
+/// there is something.
+pub fn rest<'a>(text: &'a str, command: &str) -> Option<&'a str> {
+    let rest = text.strip_prefix(command)?.strip_prefix(' ')?.trim_start_matches(' ');
+    (!rest.is_empty()).then_some(rest)
+}
+
 /// The command typed, if `text` is one; a name is the rest of the line, quotes taken off.
 pub fn command(text: &str) -> Option<Command> {
     let (command, name) = text.split_once(' ').map_or((text, ""), |(command, rest)| (command, rest.trim().trim_matches('"')));
@@ -3525,5 +3580,40 @@ mod tests {
         for text in ["/in", "/whom", "hello /who", "/sit", "/ho"] {
             assert_eq!(command(text), None, "{text}");
         }
+        // Words after a command without an argument are ignored.
+        assert_eq!(command("/who is on"), Some(Command::Who));
+    }
+
+    #[test]
+    fn sends_a_line_in_the_games_order() {
+        // /battlechat doesn't take whispers or commands: the whisper box and the slash come first.
+        assert_eq!(goes("psst", "Poring", true), Goes::Whisper);
+        assert_eq!(goes("/xyz", "Poring", true), Goes::Command);
+        assert_eq!(goes("/deal Poring", "", true), Goes::Command);
+        assert_eq!(goes("hello", "", true), Goes::Team);
+        assert_eq!(goes("% hello", "", false), Goes::Chat);
+        assert_eq!(goes("/who", "Poring", false), Goes::Command);
+    }
+
+    #[test]
+    fn splits_command_lines_by_the_games_word_rules() {
+        // Only a / line's first word is lower-cased, ASCII letters only.
+        assert_eq!(lower_command("/WHO Is On"), "/who Is On");
+        assert_eq!(lower_command("/HO"), "/ho");
+        assert_eq!(lower_command("Hello /WHO"), "Hello /WHO");
+        assert_eq!(lower_command("/วันนี้ OK"), "/วันนี้ OK");
+        assert_eq!(first_word("/sit now"), "/sit");
+        assert_eq!(first_word("/sit"), "/sit");
+        // One word: exactly two words on the line.
+        assert_eq!(one_word("/deal  Poring ", &["/deal"]), Some("Poring"));
+        assert_eq!(one_word("/거래 Poring", &["/deal", "/거래"]), Some("Poring"));
+        assert_eq!(one_word("/deal", &["/deal"]), None);
+        assert_eq!(one_word("/deal Big Poring", &["/deal"]), None);
+        assert_eq!(one_word("/dealer Poring", &["/deal"]), None);
+        // The rest: everything after the command and its spaces, spaces inside kept.
+        assert_eq!(rest("/cl  hello  clan", "/cl"), Some("hello  clan"));
+        assert_eq!(rest("/cl", "/cl"), None);
+        assert_eq!(rest("/cl ", "/cl"), None);
+        assert_eq!(rest("/clan x", "/cl"), None);
     }
 }

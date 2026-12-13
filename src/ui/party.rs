@@ -794,18 +794,18 @@ pub enum Command<'a> {
     Refuse(bool),
 }
 
-/// The party command a chat line is, if it's one. Names drop the spaces and quotes around them.
+/// The party command a chat line is, if it's one. `/organize` and `/expel` take exactly one word; `/invite` the rest of
+/// the line, the spaces and quotes around it dropped; the others match on their first word.
 // ponytail: /refuse and /accept are rathena's names for them (clif_parse_PartyTick).
 pub fn command(text: &str) -> Option<Command<'_>> {
-    let name = |rest: &'static str| text.strip_prefix(rest).map(|name| name.trim().trim_matches('"'));
-    match text {
+    match crate::chat::first_word(text) {
         "/leave" => Some(Command::Leave),
         "/refuse" => Some(Command::Refuse(true)),
         "/accept" => Some(Command::Refuse(false)),
-        _ => name("/organize ")
+        _ => crate::chat::one_word(text, &["/organize"])
             .map(Command::Organize)
-            .or_else(|| name("/invite ").map(Command::Invite))
-            .or_else(|| text.strip_prefix("/expel ").map(|name| Command::Expel(name.trim()))),
+            .or_else(|| text.strip_prefix("/invite ").map(|name| Command::Invite(name.trim().trim_matches('"'))))
+            .or_else(|| crate::chat::one_word(text, &["/expel"]).map(Command::Expel)),
     }
 }
 
@@ -1774,9 +1774,14 @@ mod tests {
         assert_eq!(command("/invite  \"Two Words\" "), Some(Command::Invite("Two Words")));
         assert_eq!(command("/invite \"\""), Some(Command::Invite("")));
         assert_eq!(command("/invite"), None);
-        assert_eq!(command("/organize \"My Party\""), Some(Command::Organize("My Party")));
+        assert_eq!(command("/organize MyParty"), Some(Command::Organize("MyParty")));
+        // One word only: a name of two words isn't the command (it ends as Invalid Command).
+        assert_eq!(command("/organize \"My Party\""), None);
+        assert_eq!(command("/organize"), None);
         assert_eq!(command("/expel Rndevtwo "), Some(Command::Expel("Rndevtwo")));
+        assert_eq!(command("/expel Rnd two"), None);
         assert_eq!(command("/leave"), Some(Command::Leave));
+        assert_eq!(command("/leave now"), Some(Command::Leave));
         assert_eq!(command("/refuse"), Some(Command::Refuse(true)));
         assert_eq!(command("/accept"), Some(Command::Refuse(false)));
         assert_eq!(command("/inviter x"), None);

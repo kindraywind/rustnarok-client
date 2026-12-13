@@ -3740,10 +3740,12 @@ impl App {
 
     /// Sends what's on the chat's input line, as Enter does: the client's sound commands (/bgm, /sound, /bv, /v), a
     /// typed navigation (`/navi prontera 150/150`), else `Game::send_chat` (party with `party`, guild with `guild`).
+    /// A command's first word matches whatever its case.
     pub(crate) fn send_chat_input(&mut self, party: bool, guild: bool) {
         let Scene::Game(game) = &mut self.scene else { return };
         let music_was_on = self.sound.on[0];
-        if let Some(typed) = navigation::typed(game.chat.input.trim(), NAVI_SERVICES) {
+        let command = chat::lower_command(game.chat.input.trim());
+        if let Some(typed) = navigation::typed(&command, NAVI_SERVICES) {
             let line = std::mem::take(&mut game.chat.input);
             game.chat.sent(&line);
             match typed {
@@ -3763,7 +3765,7 @@ impl App {
                 // /naviopen only ever opens the window.
                 navigation::Typed::Open => game.open_navigation().typing = true,
             }
-        } else if let Some(shown) = self.sound.command(game.chat.input.trim()) {
+        } else if let Some(shown) = self.sound.command(&command) {
             game.chat.input.clear();
             if let Some(audio) = &mut self.audio {
                 audio.set(&self.sound);

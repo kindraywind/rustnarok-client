@@ -2544,8 +2544,9 @@ impl Game {
             return None;
         }
         self.chat.sent(&typed);
-        // A line of only spaces is text, and goes as it is.
-        let text = if typed.trim().is_empty() { typed.as_str() } else { typed.trim() };
+        // A line of only spaces is text, and goes as it is. A / line's first word is matched whatever its case.
+        let text = chat::lower_command(if typed.trim().is_empty() { typed.as_str() } else { typed.trim() });
+        let text = text.as_str();
         if crate::autohunt::command(self, text) {
             return None;
         }
@@ -2555,17 +2556,42 @@ impl Game {
             return None;
         }
         let to = self.chat.whisper.trim().to_owned();
+        match chat::goes(text, &to, self.battle.chat) {
+            chat::Goes::Whisper => {
+                self.whisper(&to, text);
+                self.chat.note_recent(&to);
+                return None;
+            }
+            chat::Goes::Team => {
+                let _ = self.session.battle_chat(&self.me.name, text);
+                return None;
+            }
+            chat::Goes::Chat => {
+                // The send-to group, the `%` / `$` in front and Ctrl / Alt pick where it goes.
+                let member = [self.party.is_some(), self.guild.is_some(), self.clan.is_some()];
+                let _ = match chat::route(self.chat.send_to, text, party, guild, member) {
+                    Some((chat::Route::Public, text)) => self.session.chat(&self.me.name, text),
+                    Some((chat::Route::Party, text)) => self.session.party_chat(&self.me.name, text),
+                    Some((chat::Route::Guild, text)) => self.session.guild_chat(&self.me.name, text),
+                    Some((chat::Route::Clan, text)) => self.session.clan_chat(&self.me.name, text),
+                    None => Ok(()),
+                };
+                return None;
+            }
+            chat::Goes::Command => {}
+        }
+        // /! /? /ho and the rest show an emotion, by the first word (asked before the other commands, as in the game).
+        if let Some(kind) = emotion::by_command(text) {
+            self.emote(kind);
+            return None;
+        }
         if let Some(command) = chat::command(text) {
             self.client_command(command, messages, graphics);
             return None;
         }
-        // /sit sits down or stands up; /! /? /ho and the rest show an emotion.
-        if text == "/sit" {
+        // /sit sits down or stands up.
+        if chat::first_word(text) == "/sit" {
             self.toggle_sit();
-            return None;
-        }
-        if let Some(kind) = emotion::by_command(text) {
-            self.emote(kind);
             return None;
         }
         // The client's party commands (messages 138-140).
@@ -2585,15 +2611,14 @@ impl Game {
             }
             return None;
         }
-        if let Some(name) = text.strip_prefix("/guild ") {
-            let _ = self.session.make_guild(self.me.id, name.trim().trim_matches('"'));
+        if let Some(name) = chat::one_word(text, &["/guild"]) {
+            let _ = self.session.make_guild(self.me.id, name.trim_matches('"'));
             return None;
         }
         // The guild's name is the key; rathena does nothing for a wrong one.
         // ponytail: /breakguild takes the disband window's name check.
-        if let Some(name) = text.strip_prefix("/breakguild ") {
-            let name = name.trim().trim_matches('"');
-            match guild_companion::check_disband(name, self.guild.as_ref().map_or("", |guild| guild.name.as_str())) {
+        if let Some(name) = chat::one_word(text, &["/breakguild"]) {
+            match guild_companion::check_disband(name.trim_matches('"'), self.guild.as_ref().map_or("", |guild| guild.name.as_str())) {
                 guild_companion::Checked::Send(name) => drop(self.session.disband_guild(&name)),
                 guild_companion::Checked::Box(message) => self.question_box = Some(BoxQuestion::Notice(message)),
                 guild_companion::Checked::Line(..) => {}
@@ -2601,44 +2626,17 @@ impl Game {
             return None;
         }
         // ponytail: /cl sends to the clan until the chat window has the send-to choice (messages 85, 86, 437, 2361).
-        if text == "/cl" {
+        if let Some(message) = chat::rest(text, "/cl") {
+            let _ = self.session.clan_chat(&self.me.name, message);
             return None;
         }
-        if let Some(message) = text.strip_prefix("/cl ") {
-            let message = message.trim();
-            if !message.is_empty() {
-                let _ = self.session.clan_chat(&self.me.name, message);
-            }
+        // /deal and a name (one word) asks a player in sight for a deal; no one of that name: nothing happens.
+        if let Some(name) = chat::one_word(text, &["/deal", "/거래", "/교환", "/rjfo", "/ryghks", "/ㅇㄷ미"]) {
+            self.ask_trade(name);
             return None;
-        }
-        // With /battlechat on, a line goes to the battleground team (not to the party, the guild or a whisper).
-        if self.battle.chat {
-            let _ = self.session.battle_chat(&self.me.name, text);
-            return None;
-        }
-        // The client's own commands (message 136): /deal, /거래 or /교환 and a name ask for a deal.
-        if let Some(name) = ["/deal ", "/거래 ", "/교환 "].iter().find_map(|command| text.strip_prefix(command)) {
-            return (!self.ask_trade(name.trim())).then_some(TRADE_NO_ONE);
         }
         // A / line nothing above knows: "Invalid Command", and nothing goes out (not as chat, not as a whisper).
-        if text.starts_with('/') {
-            self.chat_line(messages.get(INVALID_COMMAND).cloned().unwrap_or_default(), CHAT_BROADCAST);
-            return None;
-        }
-        if to.is_empty() {
-            // The send-to group, the `%` / `$` in front and Ctrl / Alt pick where it goes.
-            let member = [self.party.is_some(), self.guild.is_some(), self.clan.is_some()];
-            let _ = match chat::route(self.chat.send_to, text, party, guild, member) {
-                Some((chat::Route::Public, text)) => self.session.chat(&self.me.name, text),
-                Some((chat::Route::Party, text)) => self.session.party_chat(&self.me.name, text),
-                Some((chat::Route::Guild, text)) => self.session.guild_chat(&self.me.name, text),
-                Some((chat::Route::Clan, text)) => self.session.clan_chat(&self.me.name, text),
-                None => Ok(()),
-            };
-        } else {
-            self.whisper(&to, text);
-            self.chat.note_recent(&to);
-        }
+        self.chat_line(messages.get(INVALID_COMMAND).cloned().unwrap_or_default(), CHAT_BROADCAST);
         None
     }
 
@@ -3561,14 +3559,13 @@ impl Game {
         }
     }
 
-    /// Asks a player seen by name for a deal (`/deal name`), or says there's no one of that name.
-    pub(crate) fn ask_trade(&mut self, name: &str) -> bool {
+    /// Asks a player seen by name for a deal (`/deal name`); nothing when no one of that name is in sight.
+    pub(crate) fn ask_trade(&mut self, name: &str) {
         let found = self.units.iter().find(|(_, actor)| actor.kind == PLAYER && actor.name == name).map(|(&id, _)| id);
         if let Some(id) = found {
             self.trade_with = name.to_owned();
             let _ = self.session.request_trade(id);
         }
-        found.is_some()
     }
 
     /// Dev switch `RUSTNAROK_CLIENT_STORE=put|take:<item>:<amount>`, once storage has opened.
