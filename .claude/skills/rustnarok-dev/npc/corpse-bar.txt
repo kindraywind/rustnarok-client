@@ -1,0 +1,15 @@
+// A dead monster's HP bar (issue #1497): a Pupa (it doesn't move) at half HP on prt_fild06 184,180, two cells east of
+// the player, so its bar shows. @corpsebar kills it alone (@killmonster would kill the field's Fabres too, whose deaths
+// come first). Loaded and unloaded by scenarios/corpse-bar.json.
+prt_fild06,1,1,0	script	CorpseBar	-1,{
+OnInit:
+	monster "prt_fild06", 184, 180, "Corpse Pupa", 1008, 1, strnpcinfo(3) + "::OnDead";
+	setunitdata $@mobid[0], UMOB_HP, getmonsterinfo(1008, MOB_MAXHP) / 2;
+	bindatcmd "corpsebar", strnpcinfo(3) + "::OnKill";
+	end;
+OnKill:
+	killmonster "prt_fild06", strnpcinfo(3) + "::OnDead";
+	end;
+OnDead:
+	end;
+}

@@ -1,0 +1,24 @@
+{
+  "about": "A dead monster's HP bar (issue #1497): a Pupa at half HP (npc/corpse-bar.txt, loaded from another map so it comes into view hurt) two cells east of the player; @corpsebar (bound by the NPC) kills it alone. While it plays its death its bar shows empty; once it lies as a corpse it has no bar, only the player's is left. Main kept the empty bar under the corpse until the corpse had faded, about six seconds.",
+  "account": "",
+  "slot": 0,
+  "steps": [
+    {"say": "@warp prt_fild06 182 180"}, {"settle": 1500},
+    {"say": "@killmonster2"}, {"wait": 300},
+    {"say": "@heal"}, {"wait": 300},
+    {"say": "@warp prontera 156 180"}, {"settle": 1500},
+    {"say": "@loadnpc {repo}/.claude/skills/rustnarok-dev/npc/corpse-bar.txt"}, {"wait": 1500},
+    {"say": "@warp prt_fild06 182 180"}, {"settle": 1500},
+    {"move": [1000, 750]}, {"wait": 500},
+    {"expect": {"state": {"player.cell": [182, 180], "bar_order.1": "player"}, "unit": {"name": "Corpse Pupa", "cell": [184, 180]}}},
+    {"say": "@corpsebar"}, {"wait_for": {"event": "Vanish", "ms": 5000, "pause": true}},
+    {"cmd": {"cmd": "clock", "action": "step", "ms": 100}},
+    {"expect": {"state": {"bar_order.1": "player"}, "unit": {"name": "Corpse Pupa", "dying": "died"}}},
+    {"shot": "corpse-bar-dying", "crop": [432, 314, 220, 150], "threshold": 5},
+    {"cmd": {"cmd": "clock", "action": "resume"}}, {"wait": 2500},
+    {"expect": {"state": {"bar_order.0": "player", "bar_order.1": null}, "unit": {"name": "Corpse Pupa", "dying": "died"}}},
+    {"shot": "corpse-bar-corpse", "crop": [432, 314, 220, 150], "threshold": 5},
+    {"say": "@unloadnpcfile {repo}/.claude/skills/rustnarok-dev/npc/corpse-bar.txt"}, {"wait": 300},
+    {"say": "@killmonster2"}, {"wait": 500}
+  ]
+}
