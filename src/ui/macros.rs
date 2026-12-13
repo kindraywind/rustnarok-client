@@ -11,10 +11,8 @@ use crate::{Layer, contains, offset, screen};
 
 pub const COUNT: usize = 10;
 
-// ponytail: the official defaults are an estimate: the emotions Alt+1 to Alt+0 showed in older clients (help line 157,
-// MSI_EXPLAIN_TIP10), emotions 0 to 9; replace them with the real client's if they differ.
-/// What an unset line holds.
-const DEFAULTS: [&str; COUNT] = ["/!", "/?", "/ho", "/lv", "/swt", "/ic", "/an", "/ag", "/$", "/..."];
+/// What an unset line holds: the commands of emotions 0 to 9, message lines (`/!`, `/?`, `/ho`, ... with English data).
+const DEFAULTS: [usize; COUNT] = [544, 545, 546, 547, 549, 550, 551, 552, 553, 554];
 /// The longest line, in code-page bytes.
 const MOST: usize = 50;
 /// Link tags a line may not hold (message 3667 says so instead of sending it).
@@ -30,10 +28,10 @@ pub fn path() -> Option<PathBuf> {
 }
 
 /// The ten lines from `path`: one a line in the file; the defaults without a file, and for lines it doesn't have.
-pub fn load(path: Option<&Path>) -> [String; COUNT] {
+pub fn load(path: Option<&Path>, messages: &[String]) -> [String; COUNT] {
     let text = path.and_then(|path| std::fs::read_to_string(path).ok());
     let lines: Vec<&str> = text.as_deref().map(|text| text.lines().collect()).unwrap_or_default();
-    std::array::from_fn(|n| lines.get(n).map_or(DEFAULTS[n], |line| line).to_owned())
+    std::array::from_fn(|n| lines.get(n).copied().or_else(|| messages.get(DEFAULTS[n]).map(|line| line.trim())).unwrap_or_default().to_owned())
 }
 
 pub fn save(path: Option<&Path>, lines: &[String; COUNT]) {
@@ -140,27 +138,40 @@ impl Window {
 mod tests {
     use super::*;
 
+    /// English data's emotion commands for the defaults.
+    fn english() -> Vec<String> {
+        let mut messages = vec![String::new(); 560];
+        for (id, line) in (544..=554).zip(["/!", "/?", "/ho", "/lv", "/lv2", "/swt", "/ic", "/an", "/ag", "/$", "/..."]) {
+            messages[id] = line.to_owned();
+        }
+        messages
+    }
+
     #[test]
     fn loads_saves_and_falls_back() {
         let dir = std::env::temp_dir().join(format!("rustnarok-macros-{}", std::process::id()));
         let path = dir.join("macros");
         let _ = std::fs::remove_dir_all(&dir);
         // No file: the emotion defaults.
-        let mut lines = load(Some(&path));
-        assert_eq!((lines[0].as_str(), lines[9].as_str()), ("/!", "/..."));
+        let mut lines = load(Some(&path), &english());
+        assert_eq!((lines[0].as_str(), lines[4].as_str(), lines[9].as_str()), ("/!", "/swt", "/..."));
+        // The defaults are the data's own words.
+        let mut korean = english();
+        korean[546] = "/기쁨".into();
+        assert_eq!(load(None, &korean)[2], "/기쁨");
         lines[9] = "hello macro".into();
         save(Some(&path), &lines);
-        assert_eq!(load(Some(&path))[9], "hello macro");
+        assert_eq!(load(Some(&path), &english())[9], "hello macro");
         // A file with fewer lines keeps the defaults for the rest.
         std::fs::write(&path, "/sit\n").unwrap();
-        let lines = load(Some(&path));
+        let lines = load(Some(&path), &english());
         assert_eq!((lines[0].as_str(), lines[1].as_str()), ("/sit", "/?"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn edits_the_boxes_and_stores_them_on_close() {
-        let mut lines = load(None);
+        let mut lines = load(None, &english());
         let mut window = Window::new(&lines);
         window.type_text("ignored");
         let at = |line: usize| offset(Window::frame().at(Window::field(line)), [10.0, 5.0]);
@@ -185,7 +196,7 @@ mod tests {
 
     #[test]
     fn holds_fifty_bytes_and_refuses_link_tags() {
-        let mut window = Window::new(&load(None));
+        let mut window = Window::new(&load(None, &english()));
         window.editing = Some(9);
         window.backspace();
         window.backspace();
