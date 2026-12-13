@@ -266,7 +266,7 @@ pub(crate) fn decode_map_packet(packet: &[u8]) -> Option<MapEvent> {
                 Some(rest) if rest.len() >= 2 && rest.is_char_boundary(2) && rest[..2].chars().all(|digit| digit.is_ascii_digit()) => rest[2..].to_owned(),
                 _ => text,
             };
-            MapEvent::Whisper { from: c_string(&packet[8..32]), text }
+            MapEvent::Whisper { from: c_string(&packet[8..32]), text, admin: packet.get(32) == Some(&1) }
         }
         ZC_ACK_WHISPER => MapEvent::WhisperResult(packet[2]),
         ZC_USER_COUNT => MapEvent::UserCount(u32_at(2)),

@@ -1,0 +1,29 @@
+{
+  "about": "Chat lines by category (issue #1504): a War of Emperium broadcast ('ssss', from the test NPC chat-lines.txt) is WoE Information, so neither default tab shows it, while a plain broadcast is in both; a whisper from an administrator (the second is a GM) is in every tab, the Battle tab too (the friend setup's 1:1 window for strangers is turned off first, so the chat shows the line).",
+  "account": "",
+  "slot": 0,
+  "second": {"account": "2", "slot": 0},
+  "steps": [
+    {"say": "@unloadnpcfile {scenarios}/chat-lines.txt"}, {"wait": 500},
+    {"say": "@loadnpc {scenarios}/chat-lines.txt"}, {"wait": 800},
+    {"say": "@warp payon 170 140"}, {"settle": 1500},
+    {"say": "@recall {second}"}, {"as": "second", "settle": 2000},
+    {"key": "Tab"}, {"type": "npc:RustnarokChat"}, {"key": "Tab"},
+    {"type": "/qa1504"}, {"key": "Enter"}, {"wait": 300},
+    {"type": "woe"}, {"key": "Enter"},
+    {"wait_for": {"packet": "0x009a", "ms": 5000}}, {"wait": 300},
+    {"expect": {"chat": "QA1504 castle notice", "state": {"chat_last_kind": "woe"}}},
+    {"type": "plain"}, {"key": "Enter"},
+    {"wait_for": {"packet": "0x009a", "ms": 5000}}, {"wait": 300},
+    {"expect": {"state": {"chat_tabs.0.3": "Invalid Command", "chat_tabs.0.4": "QA1504 plain notice", "chat_tabs.1.-1": "QA1504 plain notice"}}},
+    {"key": "Tab"}, {"key": "Ctrl+A"}, {"key": "Backspace"}, {"key": "Tab"},
+    {"key": "Alt+H"}, {"wait": 300}, {"click_on": {"button": "friendsetup"}}, {"wait": 200}, {"click_on": {"button": "strangers"}}, {"wait": 200},
+    {"expect": {"state": {"whisper_open.strangers": false}}},
+    {"click_on": {"button": "friendsetup"}}, {"wait": 200}, {"key": "Alt+H"}, {"wait": 300},
+    {"as": "second", "key": "Tab"}, {"as": "second", "type": "{first}"}, {"as": "second", "key": "Tab"}, {"as": "second", "type": "QA1504 gm"}, {"as": "second", "key": "Enter"},
+    {"wait_for": {"event": "Whisper", "ms": 5000}}, {"wait": 300},
+    {"expect": {"state": {"chat_tabs.1.-1": "( From {second} ) : QA1504 gm"}}},
+    {"move": [1000, 740]}, {"shot": "chat-lines", "crop": [0, 640, 620, 128], "threshold": 5},
+    {"say": "@unloadnpcfile {scenarios}/chat-lines.txt"}, {"wait": 500}
+  ]
+}

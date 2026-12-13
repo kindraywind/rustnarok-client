@@ -466,7 +466,7 @@ const GUILD_INVITED: usize = 377;
 const GUILD_ONLINE: usize = 485;
 const GUILD_CHAT: [u8; 3] = [180, 255, 180];
 // ponytail: clan chat's color isn't in the data files; calibrate against the official client.
-const CLAN_CHAT: [u8; 3] = [180, 220, 255];
+const CLAN_CHAT: [u8; 3] = chat::CLAN;
 /// Friends: "Register as a Friend", "(%s) wishes to be friends with you...", how adding went (821 + the result, but
 /// 819 and 820 for full lists), "%s has logged in/out".
 const FRIEND_CHOICE: usize = 358;

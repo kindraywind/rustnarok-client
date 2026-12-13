@@ -2730,9 +2730,9 @@ impl Game {
 
     /// A whisper line, in or out, offered to `name`'s 1:1 window (`whisper::route`). A window made for it joins the
     /// name to the whisper list when the strangers box is on.
-    fn route_whisper(&mut self, name: &str, line: String, record: String) -> whisper::Offer {
+    fn route_whisper(&mut self, name: &str, line: String, record: String, kind: chat::Kind) -> whisper::Offer {
         let opens = self.whisper_open.opens(self.is_friend(name));
-        let offer = whisper::route(&mut self.talks, &mut self.chat, name, line, record, opens);
+        let offer = whisper::route(&mut self.talks, &mut self.chat, name, line, record, opens, kind);
         if offer.opened {
             if self.whisper_open.strangers && !name.eq_ignore_ascii_case(&self.me.name) {
                 self.chat.note_recent(name);
@@ -2744,8 +2744,8 @@ impl Game {
 
     /// An incoming whisper: its 1:1 window takes it when one is open or the setup opens one; else a chat line, which
     /// shows the chat. One away reply either way. Returns whether a window opened.
-    pub(crate) fn receive_whisper(&mut self, from: String, text: String) -> bool {
-        let offer = self.route_whisper(&from, format!("{from} : {text}"), whisper::received_record(&from, &text));
+    pub(crate) fn receive_whisper(&mut self, from: String, text: String, admin: bool) -> bool {
+        let offer = self.route_whisper(&from, format!("{from} : {text}"), whisper::received_record(&from, &text), whisper::received_kind(admin));
         if !offer.taken {
             self.chat.whispered_by(&from);
         }
@@ -2768,7 +2768,7 @@ impl Game {
         }
         let whisper::Sent { to, text } = self.whispered.clone();
         let own = format!("{} : {text}", self.me.name);
-        self.route_whisper(&to, own, line).opened
+        self.route_whisper(&to, own, line, chat::Kind::Whisper).opened
     }
 
     /// Whispers `text` to `to`; the server's result echoes it (`whispered`).

@@ -2576,6 +2576,24 @@ fn encodes_whisper_settings_and_who() {
 }
 
 #[test]
+fn decodes_a_whisper_and_its_admin_flag() {
+    let whisper = |admin: u8| {
+        let mut packet = vec![0xDE, 0x09, 0, 0, 1, 0, 0, 0];
+        let mut name = b"GM".to_vec();
+        name.resize(24, 0);
+        packet.extend(name);
+        packet.push(admin);
+        packet.extend(b"hi\0");
+        let length = packet.len() as u16;
+        packet[2..4].copy_from_slice(&length.to_le_bytes());
+        decode_map_packet(&packet)
+    };
+    let Some(MapEvent::Whisper { from, text, admin: true }) = whisper(1) else { panic!() };
+    assert_eq!((from.as_str(), text.as_str()), ("GM", "hi"));
+    let Some(MapEvent::Whisper { admin: false, .. }) = whisper(0) else { panic!() };
+}
+
+#[test]
 fn decodes_who_and_whisper_settings() {
     let Some(MapEvent::UserCount(1234)) = decode_map_packet(&[0xC2, 0x00, 0xD2, 0x04, 0, 0]) else { panic!() };
     let Some(MapEvent::WhisperSetting { allow: false, result: 2 }) = decode_map_packet(&[0xD1, 0x00, 0, 2]) else { panic!() };

@@ -90,7 +90,7 @@ pub const PARTY: [u8; 3] = [255, 200, 200];
 const OWN: [u8; 3] = [0x00, 0xFF, 0x00];
 const PUBLIC: [u8; 3] = [255, 255, 255];
 const GUILD: [u8; 3] = [180, 255, 180];
-const CLAN: [u8; 3] = [180, 220, 255];
+pub const CLAN: [u8; 3] = [255, 180, 180];
 const SKILL_MESSAGE: [u8; 3] = [0xCD, 0xCD, 0xFF];
 /// Pure red: an error line the game shows in every tab.
 const ERROR_RED: [u8; 3] = [0xFF, 0x00, 0x00];
@@ -508,6 +508,16 @@ impl LogBox {
     /// The row under `cursor`, from the top.
     fn row_at(self, cursor: [f32; 2]) -> Option<usize> {
         self.contains(cursor).then(|| ((cursor[1] - self.corner[1] - LINE_TEXT[1]) / LINE).floor().max(0.0) as usize)
+    }
+}
+
+/// A broadcast's kind: "ssss" (War of Emperium) lines are WoE Information, shown where that option is on; a speaker's
+/// ("micc") lines are general; the rest are broadcasts, in every tab.
+pub fn broadcast_kind(kind: &rustnarok_client::net::BroadcastKind) -> Kind {
+    match kind {
+        rustnarok_client::net::BroadcastKind::Woe => Kind::Woe,
+        rustnarok_client::net::BroadcastKind::Speaker(_) => Kind::General,
+        rustnarok_client::net::BroadcastKind::Normal => Kind::Broadcast,
     }
 }
 
@@ -1553,7 +1563,8 @@ impl Chat {
     }
 
     /// A click on a log: the speaker of the row when it completes a double click there.
-    pub fn log_click(&mut self, cursor: [f32; 2]) -> Option<String> {
+    /// A double click on a row: its speaker, unless that's `me` (our own party, guild or clan line).
+    pub fn log_click(&mut self, cursor: [f32; 2], me: &str) -> Option<String> {
         let row = match self.torn_at(cursor) {
             Some(index) => {
                 let window = &self.torn[index];
@@ -1564,7 +1575,7 @@ impl Chat {
         if !self.clicks.double(row as u16) {
             return None;
         }
-        self.speaker_at(cursor).map(str::to_owned)
+        self.speaker_at(cursor).filter(|name| *name != me).map(str::to_owned)
     }
 
     /// Adds a name to the end of the whisper-name list, if it isn't there.
@@ -1585,6 +1596,11 @@ impl Chat {
     /// A whisper came in: the window shows, and so does the log if it was down to the input bar.
     pub fn whispered_by(&mut self, name: &str) {
         self.note_recent(name);
+        self.wake();
+    }
+
+    /// A received whisper or someone's party chat shows a hidden chat window and opens a closed one to its first step.
+    pub fn wake(&mut self) {
         self.hidden = false;
         if self.size == 0 {
             self.set_step(1);
@@ -2946,12 +2962,39 @@ mod tests {
         assert_eq!(chat.speaker_at(row(0)), Some("Bob"));
         assert_eq!(chat.speaker_at(row(1)), None, "a whisper names no speaker");
         assert_eq!(chat.speaker_at(row(2)), None, "an empty row");
-        assert_eq!(chat.log_click(row(0)), None);
-        assert_eq!(chat.log_click(row(0)).as_deref(), Some("Bob"));
+        assert_eq!(chat.log_click(row(0), "Me"), None);
+        assert_eq!(chat.log_click(row(0), "Me").as_deref(), Some("Bob"));
+        // Our own name as the speaker (our party, guild or clan line) fills nothing.
+        assert_eq!(chat.log_click(row(0), "Bob"), None);
+        assert_eq!(chat.log_click(row(0), "Bob"), None);
         chat.whisper_to("Bob");
         assert_eq!((chat.whisper.as_str(), chat.recent.as_slice()), ("Bob", ["Bob".to_owned()].as_slice()));
         assert_eq!([speaker("Leader : party", Kind::Party), speaker("You used Bash.", Kind::General)], [Some("Leader".into()), None]);
         assert_eq!(speaker(&format!("{} : long", "n".repeat(24)), Kind::Public), None);
+    }
+
+    #[test]
+    fn broadcasts_go_by_their_prefix() {
+        use rustnarok_client::net::BroadcastKind;
+        assert_eq!(broadcast_kind(&BroadcastKind::Woe), Kind::Woe);
+        assert_eq!(broadcast_kind(&BroadcastKind::Speaker("Bob".into())), Kind::General);
+        assert_eq!(broadcast_kind(&BroadcastKind::Normal), Kind::Broadcast);
+        // A WoE line skips the tabs without its option (both default tabs); a plain broadcast is in every tab.
+        let mut chat = fresh();
+        chat.push_kind("The castle is taken".into(), [255, 255, 0], Kind::Woe);
+        chat.push_kind("Server notice".into(), [255, 255, 0], Kind::Broadcast);
+        chat.layout(&|text: &str| text.len() as f32);
+        let texts = |tab: usize| chat.tab_lines(tab).iter().map(|row| row.0.clone()).collect::<Vec<_>>();
+        assert_eq!((texts(0), texts(1)), (vec!["Server notice".to_owned()], vec!["Server notice".to_owned()]));
+    }
+
+    #[test]
+    fn a_hidden_chat_wakes_up() {
+        let mut chat = fresh();
+        chat.hidden = true;
+        chat.set_step(0);
+        chat.wake();
+        assert!(!chat.hidden && chat.size == 1);
     }
 
     #[test]

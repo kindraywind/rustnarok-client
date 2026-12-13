@@ -1,0 +1,12 @@
+// Broadcasts to the whisperer alone, for the chat-lines scenario (issue #1504). Load it with @loadnpc <absolute path>,
+// take it out with @unloadnpcfile <absolute path>. Whisper npc:RustnarokChat: "woe" sends a War of Emperium broadcast
+// ("ssss"), "plain" a plain one.
+-	script	RustnarokChat	-1,{
+	end;
+OnWhisperGlobal:
+	if (@whispervar0$ == "woe")
+		announce "QA1504 castle notice", bc_self|bc_woe;
+	else if (@whispervar0$ == "plain")
+		announce "QA1504 plain notice", bc_self;
+	end;
+}

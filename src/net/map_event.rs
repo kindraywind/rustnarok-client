@@ -1348,10 +1348,11 @@ pub enum MapEvent {
     TradeDone {
         result: u8,
     },
-    /// Someone whispered to the player.
+    /// Someone whispered to the player; `admin` when the server flags the sender as an administrator.
     Whisper {
         from: String,
         text: String,
+        admin: bool,
     },
     /// How a whisper went: 0 sent, 1 nobody of that name online, 2 ignored by them, 3 they ignore everyone.
     WhisperResult(u8),
