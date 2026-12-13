@@ -570,7 +570,12 @@ impl App {
                     }
                 }
                 // The owner's Room Setup: the make window, filled from the room.
-                Some(Choice::RoomSetup) => game.room_make = game.room.as_ref().map(|room| chatroom::Make::from_sign(&room.sign)),
+                Some(Choice::RoomSetup) => game.room_make = game.room.is_some().then(|| chatroom::Make::setup(&game.room_settings)),
+                Some(Choice::RoomLimit(limit)) => {
+                    if let Some(make) = &mut game.room_make {
+                        make.limit = limit;
+                    }
+                }
                 // The details alone, beside the list when it's open, else in the middle.
                 Some(Choice::QuestInfo(id)) => {
                     game.quest_window.pick(id, screen());
@@ -640,7 +645,10 @@ impl App {
             Scene::Game(game) if on(Esc(W::RoomMake)) => {
                 let make = game.room_make.as_mut().unwrap();
                 let hit = make.hit(cursor).unwrap();
-                if make.click(hit) {
+                if hit == chatroom::MakeHit::Limit {
+                    let choices = chatroom::LIMITS.map(|limit| Some((chatroom::limit_label(limit, &self.messages), Choice::RoomLimit(limit))));
+                    game.menu = Some(menu::Menu::new(chatroom::Make::limit_list(), choices.into(), &self.font));
+                } else if make.click(hit) {
                     game.make_room();
                 } else if hit == chatroom::MakeHit::Cancel {
                     game.room_make = None;

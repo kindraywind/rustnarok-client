@@ -1,0 +1,277 @@
+{
+  "about": "Room Setup keeps the room's password and size (issue #1511). The first makes a private room with a password, picking 5 people from the limit drop-down (2, 3, 5, 10, 15, 20 Ppl); Room Setup starts from the password and the 5, and a new title is sent with them. The second, made a normal player for the session with @adjgroup 0 (GMs skip room passwords), is refused a wrong password, still gets in with that one, and sees the room for 5. Both leave by the close button.",
+  "account": "",
+  "slot": 0,
+  "second": {
+    "account": "2",
+    "slot": 0
+  },
+  "steps": [
+    {
+      "say": "@warp alberta 138 128"
+    },
+    {
+      "settle": 1500
+    },
+    {
+      "as": "second",
+      "say": "@warp alberta 141 128"
+    },
+    {
+      "as": "second",
+      "settle": 2000
+    },
+    {
+      "as": "second",
+      "say": "@adjgroup 0"
+    },
+    {
+      "key": "Alt+C"
+    },
+    {
+      "wait": 400
+    },
+    {
+      "type": "QA setup"
+    },
+    {
+      "click_on": {
+        "button": "room_make_private"
+      }
+    },
+    {
+      "type": "pw12"
+    },
+    {
+      "click_on": {
+        "button": "room_make_limit"
+      }
+    },
+    {
+      "wait": 200
+    },
+    {
+      "move": [
+        900,
+        700
+      ]
+    },
+    {
+      "shot": "limit-list",
+      "crop": [
+        370,
+        300,
+        300,
+        220
+      ]
+    },
+    {
+      "click_on": {
+        "menu_item": "5 Ppl"
+      }
+    },
+    {
+      "wait": 200
+    },
+    {
+      "expect": {
+        "state": {
+          "room_make.limit": 5,
+          "room_make.public": false,
+          "room_make.password_bytes": 4
+        }
+      }
+    },
+    {
+      "shot": "maker",
+      "crop": [
+        370,
+        300,
+        300,
+        160
+      ]
+    },
+    {
+      "key": "Enter"
+    },
+    {
+      "wait": 1500
+    },
+    {
+      "expect": {
+        "chat": "Room has been successfully created.",
+        "state": {
+          "room.title": "QA setup",
+          "room.limit": 5,
+          "room.public": false
+        }
+      }
+    },
+    {
+      "click_on": {
+        "button": "room_member_{first}"
+      },
+      "button": "right"
+    },
+    {
+      "wait": 300
+    },
+    {
+      "click_on": {
+        "menu_item": "Room Setup"
+      }
+    },
+    {
+      "wait": 300
+    },
+    {
+      "expect": {
+        "state": {
+          "room_make.setup": true,
+          "room_make.title": "QA setup",
+          "room_make.limit": 5,
+          "room_make.public": false,
+          "room_make.password_bytes": 4
+        }
+      }
+    },
+    {
+      "move": [
+        900,
+        700
+      ]
+    },
+    {
+      "shot": "setup",
+      "crop": [
+        370,
+        300,
+        300,
+        160
+      ]
+    },
+    {
+      "type": " 2"
+    },
+    {
+      "key": "Enter"
+    },
+    {
+      "wait": 1000
+    },
+    {
+      "expect": {
+        "windows_closed": [
+          "RoomMake"
+        ],
+        "state": {
+          "room.title": "QA setup 2",
+          "room.limit": 5
+        }
+      }
+    },
+    {
+      "as": "second",
+      "click_on": {
+        "button": "room_sign"
+      },
+      "count": 2
+    },
+    {
+      "wait": 700
+    },
+    {
+      "as": "second",
+      "expect": {
+        "windows_open": [
+          "Amount"
+        ]
+      }
+    },
+    {
+      "as": "second",
+      "type": "nope"
+    },
+    {
+      "as": "second",
+      "key": "Enter"
+    },
+    {
+      "wait": 1000
+    },
+    {
+      "as": "second",
+      "expect": {
+        "chat": "Incorrect",
+        "windows_closed": [
+          "ChatRoom"
+        ]
+      }
+    },
+    {
+      "as": "second",
+      "click_on": {
+        "button": "room_sign"
+      },
+      "count": 2
+    },
+    {
+      "wait": 700
+    },
+    {
+      "as": "second",
+      "type": "pw12"
+    },
+    {
+      "as": "second",
+      "key": "Enter"
+    },
+    {
+      "wait": 1500
+    },
+    {
+      "as": "second",
+      "expect": {
+        "windows_open": [
+          "ChatRoom"
+        ],
+        "state": {
+          "room.title": "QA setup 2",
+          "room.limit": 5,
+          "room.public": false
+        }
+      }
+    },
+    {
+      "expect": {
+        "state": {
+          "room.members": 2
+        }
+      }
+    },
+    {
+      "as": "second",
+      "click_on": {
+        "button": "room_close"
+      }
+    },
+    {
+      "wait": 800
+    },
+    {
+      "click_on": {
+        "button": "room_close"
+      }
+    },
+    {
+      "wait": 800
+    },
+    {
+      "expect": {
+        "windows_closed": [
+          "ChatRoom"
+        ]
+      }
+    }
+  ]
+}

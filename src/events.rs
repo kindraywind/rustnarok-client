@@ -656,6 +656,7 @@ impl App {
                     item_links: Vec::new(),
                     room: None,
                     room_make: None,
+                    room_settings: chatroom::Settings::default(),
                     emotion_list: None,
                     emotion_sent: None,
                     macro_window: None,
@@ -2394,8 +2395,7 @@ impl App {
                 match result {
                     0 => {
                         if let Some(make) = game.room_make.take() {
-                            let sign =
-                                chatroom::Sign { id: 0, limit: make.limit(), users: 1, kind: u8::from(make.public), title: make.title.trim().to_owned() };
+                            let sign = chatroom::Sign { id: 0, limit: make.limit, users: 1, kind: u8::from(make.public), title: make.title.trim().to_owned() };
                             game.room = Some(chatroom::Room::new(sign, vec![(game.me.name.clone(), true)], game.room_size));
                         }
                         game.chat_line(message(64), CHAT_ITEM);
@@ -2427,6 +2427,7 @@ impl App {
                     kind: 1,
                     title: String::new(),
                 });
+                game.room_settings = chatroom::Settings::from_sign(&sign);
                 game.room = Some(chatroom::Room::new(chatroom::Sign { users: members.len() as u16, ..sign }, members, game.room_size));
             }
             MapEvent::ChatRoomJoined { users, name } => {

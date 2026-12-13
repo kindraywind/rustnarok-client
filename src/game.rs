@@ -3471,18 +3471,21 @@ impl Game {
         None
     }
 
-    /// The room maker's OK: opens the room (the window stays until the server says).
+    /// The room maker's OK: opens the room (the window stays until the server says). What it sends is kept for Room Setup.
     pub(crate) fn make_room(&mut self) {
         if let Some(make) = &self.room_make
             && !make.title.trim().is_empty()
         {
+            let settings = make.settings();
+            let chatroom::Settings { title, password, public, limit } = &settings;
             if make.editing {
                 // The server's ZC_CHANGE_CHATROOM brings the changed sign.
-                let _ = self.session.change_chat_room(make.title.trim(), make.limit(), make.public, &make.password);
+                let _ = self.session.change_chat_room(title, *limit, *public, password);
                 self.room_make = None;
             } else {
-                let _ = self.session.make_chat_room(make.title.trim(), make.limit(), make.public, &make.password);
+                let _ = self.session.make_chat_room(title, *limit, *public, password);
             }
+            self.room_settings = settings;
         }
     }
 
