@@ -61,6 +61,27 @@ impl OpenSettings {
     }
 }
 
+/// The last whisper sent, which the server's result (ZC_ACK_WHISPER `0x09DF`) answers. One slot that every send
+/// overwrites, as the game keeps it: a whisper the server never answers (an @command, an NPC's name) can't put the
+/// later echoes out of step.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Sent {
+    pub to: String,
+    pub text: String,
+}
+
+impl Sent {
+    /// The chat line for a result: the echo for 0, else why it failed (msgs 148-150).
+    pub fn result_line(&self, result: u8, messages: &[String]) -> String {
+        let message = |id: usize| messages.get(id).cloned().unwrap_or_default();
+        match result {
+            0 => format!("( To {} ) : {}", self.to, self.text),
+            1 => message(crate::WHISPER_FAILED),
+            _ => format!("{}{}", self.to, message(crate::WHISPER_FAILED + usize::from(result) - 1)),
+        }
+    }
+}
+
 /// An away message answers each sender once, until the text changes.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Away {
@@ -683,6 +704,20 @@ mod tests {
         assert!(both.opens(true) && both.opens(false));
         assert_eq!(OpenSettings::decode(""), off);
         assert_eq!(OpenSettings::decode(&both.encode()), both);
+    }
+
+    #[test]
+    fn the_result_echoes_the_last_whisper_sent() {
+        let mut messages = vec![String::new(); 151];
+        messages[148] = "There is no such character name or the user is offline.".into();
+        messages[149] = " doesn't want to receive your messages.".into();
+        // An @command with a name in the box goes out as a whisper the server never answers; the next one is echoed.
+        let mut sent = Sent { to: "Poring".into(), text: "@where".into() };
+        assert_eq!(sent.result_line(0, &messages), "( To Poring ) : @where");
+        sent = Sent { to: "Poring".into(), text: "first real whisper".into() };
+        assert_eq!(sent.result_line(0, &messages), "( To Poring ) : first real whisper");
+        assert_eq!(sent.result_line(1, &messages), messages[148]);
+        assert_eq!(sent.result_line(2, &messages), "Poring doesn't want to receive your messages.");
     }
 
     #[test]

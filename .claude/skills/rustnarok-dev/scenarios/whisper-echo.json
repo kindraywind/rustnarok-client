@@ -1,0 +1,20 @@
+{
+  "about": "An @command typed with a name in the whisper box goes out as a whisper the server never answers. The next whisper's echo still shows its own text: the result answers the last whisper sent (one slot, not a queue; issue #1521).",
+  "account": "",
+  "slot": 0,
+  "second": {"account": "2", "slot": 0},
+  "steps": [
+    {"say": "@warp morocc 160 120"}, {"settle": 1500},
+    {"as": "second", "say": "@warp morocc 162 120"}, {"as": "second", "settle": 2000},
+    {"wait": 800},
+    {"key": "Tab"}, {"type": "{second}"}, {"key": "Tab"}, {"type": "@where"}, {"key": "Enter"},
+    {"wait": 1200},
+    {"type": "first real whisper"}, {"key": "Enter"},
+    {"wait_for": {"event": "WhisperResult", "ms": 5000}},
+    {"wait": 300},
+    {"as": "second", "expect": {"chat": "first real whisper"}},
+    {"move": [900, 420]},
+    {"shot": "echo", "crop": [0, 640, 620, 128], "threshold": 5},
+    {"expect": {"chat": "( To {second} ) : first real whisper", "no_chat": "( To {second} ) : @where"}}
+  ]
+}
