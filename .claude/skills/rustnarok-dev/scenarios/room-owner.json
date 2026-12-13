@@ -1,5 +1,5 @@
 {
-  "about": "Chat room owner tools (issue #325): the first player makes a room and the second joins by its board. The owner's Room Setup opens the make window filled from the room; renamed, the second sees the new title. The owner's right click on the second's name gives the menu (Give Master Authority, Kick Character Out): handed over, the second is the owner, and kicks the first: the client sends CZ_REQ_EXPEL_MEMBER (rathena refuses to kick a GM account, PC_PERM_NO_CHAT_KICK, and both lane characters are GMs, so the first stays). Both leave by warping.",
+  "about": "Chat room owner tools (issue #325): the first player makes a room and the second joins by its board. The owner's Room Setup opens the make window filled from the room; renamed, the second sees the new title. The owner picks the second's name (a left click) and right-clicks: the menu (Kick Character Out, Give Master Authority, ...): handed over, the second is the owner, picks the first and kicks them: the client sends CZ_REQ_EXPEL_MEMBER (rathena refuses to kick a GM account, PC_PERM_NO_CHAT_KICK, and both lane characters are GMs, so the first stays). Both leave by warping.",
   "account": "",
   "slot": 0,
   "second": {
@@ -8,7 +8,7 @@
   },
   "steps": [
     {
-      "say": "@warp prontera 156 180"
+      "say": "@warp alberta 138 128"
     },
     {
       "settle": 1500
@@ -35,7 +35,7 @@
     },
     {
       "as": "second",
-      "say": "@warp prontera 160 180"
+      "say": "@warp alberta 141 128"
     },
     {
       "as": "second",
@@ -193,6 +193,11 @@
     {
       "click_on": {
         "button": "room_member_{second}"
+      }
+    },
+    {
+      "click_on": {
+        "button": "room_member_{second}"
       },
       "button": "right"
     },
@@ -217,6 +222,12 @@
         "state": {
           "room.owner": "{second}"
         }
+      }
+    },
+    {
+      "as": "second",
+      "click_on": {
+        "button": "room_member_{first}"
       }
     },
     {
@@ -264,13 +275,13 @@
     },
     {
       "as": "second",
-      "say": "@warp prontera 156 184"
+      "say": "@warp alberta 138 132"
     },
     {
       "wait": 800
     },
     {
-      "say": "@warp prontera 156 180"
+      "say": "@warp alberta 138 128"
     },
     {
       "wait": 800

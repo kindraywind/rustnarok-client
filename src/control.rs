@@ -2151,6 +2151,7 @@ fn game_state(app: &App, game: &Game) -> Value {
             "public": room.sign.kind != 0,
             "owner": room.members.iter().find(|(_, owner)| *owner).map(|(name, _)| name.clone()),
             "members": room.members.len(),
+            "picked": room.picked_name(),
             "size": room.size,
         })),
         // The room maker or Room Setup, when open: what it holds (the password by its length).

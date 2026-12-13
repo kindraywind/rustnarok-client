@@ -2450,6 +2450,7 @@ impl App {
             }
             MapEvent::ChatRoomJoined { users, name } => {
                 let room = game.room_window();
+                room.picked = None;
                 room.sign.users = users;
                 room.lines.push((rustnarok_client::messages::fill(self.messages.get(179).map_or("", String::as_str), &[&name]), chatroom::JOIN_LINE));
                 room.members.push((name, false));
@@ -2461,6 +2462,7 @@ impl App {
                         game.chat_line(self.messages.get(68).cloned().unwrap_or_default(), CHAT_ERROR);
                     }
                 } else if let Some(room) = &mut game.room {
+                    room.picked = None;
                     room.sign.users = users;
                     room.members.retain(|(member, _)| *member != name);
                     let line = rustnarok_client::messages::fill(self.messages.get(if kicked { 181 } else { 180 }).map_or("", String::as_str), &[&name]);
@@ -2468,6 +2470,9 @@ impl App {
                 }
             }
             MapEvent::ChatRoomOwner { owner, name } => {
+                if let Some(room) = &mut game.room {
+                    room.picked = None;
+                }
                 for (member, owns) in game.room.iter_mut().flat_map(|room| room.members.iter_mut()) {
                     if *member == name {
                         *owns = owner;

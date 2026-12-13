@@ -3115,6 +3115,20 @@ impl Game {
                 sent
             }
             chat::Command::BlockList => self.session.whisper_list(),
+            // /q leaves the room we're in (its window closes when the server says so); outside one it does nothing.
+            chat::Command::LeaveRoom if self.room.is_some() => self.session.leave_chat_room(),
+            chat::Command::LeaveRoom => Ok(()),
+            // /chat: box 587 while our shop is open; with the vending setup open it only asks to close the shop
+            // (0x012e); else the room maker opens.
+            chat::Command::MakeRoom if self.my_shop.is_some() => {
+                self.question_box = Some(BoxQuestion::Notice(chatroom::VENDING));
+                Ok(())
+            }
+            chat::Command::MakeRoom if self.vend_setup.is_some() => self.session.close_shop(),
+            chat::Command::MakeRoom => {
+                self.room_make = Some(chatroom::Make::default());
+                Ok(())
+            }
             chat::Command::Away => {
                 let typed = self.away.text().unwrap_or("").to_owned();
                 self.away_prompt = Some(whisper::AwayPrompt::new(typed));
@@ -3643,6 +3657,25 @@ impl Game {
         }
         self.room_settings = settings;
         self.room_make = None;
+    }
+
+    /// A line typed in the room to its picked member: a whisper, as the chat line's name box sends it.
+    pub(crate) fn whisper_room_member(&mut self, name: &str, text: &str) {
+        if text.is_empty() {
+            return;
+        }
+        self.whisper(name, text);
+        self.chat.note_recent(name);
+        self.talks.push_line(name, format!("(To {name}) : {text}"));
+    }
+
+    /// Save Chat as Text File in the room's member list: its talk into the Chat folder, and the file's name in the chat.
+    pub(crate) fn save_room_talk(&mut self) {
+        let Some(room) = &self.room else { return };
+        match room.save(&std::env::current_dir().unwrap_or_default().join(chatroom::SAVE_FOLDER)) {
+            Ok(path) => self.chat_line(format!("{} is Saved.", path.display()), CHAT_SELF),
+            Err(error) => eprintln!("room talk not saved: {error}"),
+        }
     }
 
     /// Alt+C on the room maker.
