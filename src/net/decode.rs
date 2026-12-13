@@ -1077,9 +1077,15 @@ pub(crate) fn decode_map_packet(packet: &[u8]) -> Option<MapEvent> {
         ZC_EMOTION_EXPANSION if u16_at(6) == 0 => MapEvent::Emotion { id: u32_at(2), kind: u16_at(8) as u8 },
         ZC_ACK_REQ_DISCONNECT => MapEvent::QuitAck(u16_at(2)),
         ZC_RESURRECTION => MapEvent::Revived { id: u32_at(2) },
-        ZC_ROOM_NEWENTRY | ZC_CHANGE_CHATROOM => {
-            MapEvent::ChatRoom { owner: u32_at(4), id: u32_at(8), limit: u16_at(12), users: u16_at(14), kind: packet[16], title: c_string(&packet[17..]) }
-        }
+        ZC_ROOM_NEWENTRY | ZC_CHANGE_CHATROOM => MapEvent::ChatRoom {
+            owner: u32_at(4),
+            id: u32_at(8),
+            limit: u16_at(12),
+            users: u16_at(14),
+            kind: packet[16],
+            title: c_string(&packet[17..]),
+            ours: u16_at(0) == ZC_CHANGE_CHATROOM,
+        },
         ZC_DESTROY_ROOM => MapEvent::ChatRoomGone { id: u32_at(2) },
         ZC_ACK_CREATE_CHATROOM => MapEvent::ChatRoomMade(packet[2]),
         ZC_REFUSE_ENTER_ROOM => MapEvent::ChatRoomRefused(packet[2]),

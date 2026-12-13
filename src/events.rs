@@ -2380,9 +2380,13 @@ impl App {
                 }
             }
             // Chat rooms: signs over heads, the one we're in.
-            MapEvent::ChatRoom { owner, id, limit, users, kind, title } => {
+            MapEvent::ChatRoom { owner, id, limit, users, kind, title, ours } => {
                 let sign = chatroom::Sign { id, limit, users, kind, title };
-                if let Some(room) = game.room.as_mut().filter(|room| room.sign.id == id || owner == game.account_id) {
+                // A change to the room we're in opens its window when there's none.
+                if ours {
+                    game.room_window();
+                }
+                if let Some(room) = game.room.as_mut().filter(|room| ours || room.sign.id == id || owner == game.account_id) {
                     room.sign = chatroom::Sign { id: room.sign.id.max(id), ..sign.clone() };
                 }
                 if owner != game.account_id {
@@ -2393,11 +2397,9 @@ impl App {
             MapEvent::ChatRoomMade(result) => {
                 let message = |id: usize| self.messages.get(id).cloned().unwrap_or_default();
                 match result {
+                    // Made: the room window, from what was asked, with us its owner.
                     0 => {
-                        if let Some(make) = game.room_make.take() {
-                            let sign = chatroom::Sign { id: 0, limit: make.limit, users: 1, kind: u8::from(make.public), title: make.title.trim().to_owned() };
-                            game.room = Some(chatroom::Room::new(sign, vec![(game.me.name.clone(), true)], game.room_size));
-                        }
+                        game.room = Some(chatroom::Room::new(game.room_settings.sign(), vec![(game.me.name.clone(), true)], game.room_size));
                         game.chat_line(message(64), CHAT_ITEM);
                     }
                     1 => game.chat_line(message(65), CHAT_ERROR),
@@ -2431,11 +2433,10 @@ impl App {
                 game.room = Some(chatroom::Room::new(chatroom::Sign { users: members.len() as u16, ..sign }, members, game.room_size));
             }
             MapEvent::ChatRoomJoined { users, name } => {
-                if let Some(room) = &mut game.room {
-                    room.sign.users = users;
-                    room.lines.push((rustnarok_client::messages::fill(self.messages.get(179).map_or("", String::as_str), &[&name]), chatroom::JOIN_LINE));
-                    room.members.push((name, false));
-                }
+                let room = game.room_window();
+                room.sign.users = users;
+                room.lines.push((rustnarok_client::messages::fill(self.messages.get(179).map_or("", String::as_str), &[&name]), chatroom::JOIN_LINE));
+                room.members.push((name, false));
             }
             MapEvent::ChatRoomLeft { users, name, kicked } => {
                 if name == game.me.name {

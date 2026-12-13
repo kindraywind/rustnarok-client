@@ -367,11 +367,44 @@ impl Settings {
     pub fn from_sign(sign: &Sign) -> Self {
         Self { title: sign.title.clone(), password: String::new(), public: sign.kind != 0, limit: sign.limit }
     }
+
+    /// The room these settings make, with us alone in it (its ID unknown yet).
+    pub fn sign(&self) -> Sign {
+        Sign { id: 0, limit: self.limit, users: 1, kind: u8::from(self.public), title: self.title.clone() }
+    }
 }
 
 /// The limit drop-down's words for a size: "20 Ppl".
 pub fn limit_label(limit: u16, messages: &[String]) -> String {
     format!("{limit} {}", messages.get(PPL).map_or("", String::as_str))
+}
+
+/// "Please Enter Room Title.", "Please enter Password.", "... at least 4 characters long.", and Alt+C while vending.
+const NO_TITLE: usize = 13;
+const NO_PASSWORD: usize = 15;
+const SHORT_PASSWORD: usize = 16;
+pub const VENDING: usize = 587;
+
+/// What Alt+C does: closes the room maker when it is open; nothing while in a room; refuses while vending (box 587);
+/// otherwise opens it.
+#[derive(Debug, PartialEq)]
+pub enum Toggle {
+    Close,
+    Nothing,
+    Refuse,
+    Open,
+}
+
+pub fn toggle(maker_open: bool, in_room: bool, vending: bool) -> Toggle {
+    if maker_open {
+        Toggle::Close
+    } else if in_room {
+        Toggle::Nothing
+    } else if vending {
+        Toggle::Refuse
+    } else {
+        Toggle::Open
+    }
 }
 
 /// The window making a room: title, size, open or with a password.
@@ -414,7 +447,19 @@ impl Make {
 
     /// What OK sends.
     pub fn settings(&self) -> Settings {
-        Settings { title: self.title.trim().to_owned(), password: self.password.clone(), public: self.public, limit: self.limit }
+        Settings { title: self.title.clone(), password: self.password.clone(), public: self.public, limit: self.limit }
+    }
+
+    /// Why OK can't send, as the message its box shows: no title; a private room with no password, or one under 4 bytes.
+    pub fn refusal(&self) -> Option<usize> {
+        let password = self.password.chars().map(rustnarok_client::net::text_bytes).sum::<usize>();
+        if self.title.is_empty() {
+            Some(NO_TITLE)
+        } else if !self.public && password < 4 {
+            Some(if password == 0 { NO_PASSWORD } else { SHORT_PASSWORD })
+        } else {
+            None
+        }
     }
 
     fn corner() -> [f32; 2] {
@@ -467,7 +512,7 @@ impl Make {
                 self.public = public;
                 self.on_password = !public;
             }
-            MakeHit::Ok => return !self.title.trim().is_empty(),
+            MakeHit::Ok => return true,
             MakeHit::Cancel | MakeHit::Window => {}
         }
         false
@@ -620,6 +665,7 @@ mod tests {
         let make = Make::setup(&kept);
         assert_eq!((make.title.as_str(), make.limit, make.public, make.password.as_str(), make.editing), ("QA room", 12, false, "pw12", true));
         assert_eq!(make.settings(), kept);
+        assert_eq!(kept.sign(), Sign { id: 0, users: 1, ..sign.clone() });
         assert_eq!(Settings::from_sign(&sign), Settings { password: String::new(), ..kept });
     }
 
@@ -648,6 +694,17 @@ mod tests {
         make.type_text("123456789");
         assert_eq!(make.password, "12345678");
         assert!(make.click(MakeHit::Ok));
+        assert_eq!(make.refusal(), None);
+        // OK's checks: a title, then a private room's password of 4 bytes or more.
+        assert_eq!(Make::default().refusal(), Some(NO_TITLE));
+        let private = |password: &str| Make { title: "Hi".into(), public: false, password: password.into(), ..Make::default() };
+        assert_eq!([private("").refusal(), private("abc").refusal(), private("abcd").refusal()], [Some(NO_PASSWORD), Some(SHORT_PASSWORD), None]);
+        assert_eq!(Make { public: true, ..private("") }.refusal(), None);
+        // Alt+C: a toggle, then nothing in a room, then the vending refusal.
+        assert_eq!(
+            [toggle(true, true, true), toggle(false, true, true), toggle(false, false, true), toggle(false, false, false)],
+            [Toggle::Close, Toggle::Nothing, Toggle::Refuse, Toggle::Open]
+        );
         // The title bar's close is Cancel.
         let close = offset(Make::corner(), [MAKE_SIZE[0] - 14.0 + 5.0, 3.0 + 5.0]);
         assert_eq!(make.hit(close), Some(MakeHit::Cancel));

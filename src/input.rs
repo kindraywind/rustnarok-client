@@ -3937,9 +3937,7 @@ impl App {
                 game.party_window.frame.toggle();
                 game.raise(Panel::Party);
             }
-            shortcuts::Action::ChatRoom => {
-                game.room_make = if game.room_make.is_some() || game.room.is_some() { None } else { Some(chatroom::Make::default()) };
-            }
+            shortcuts::Action::ChatRoom => game.toggle_room_make(),
             shortcuts::Action::Cart if game.cart.cart.is_some() => {
                 game.cart.frame.toggle();
                 game.raise(Panel::Cart);

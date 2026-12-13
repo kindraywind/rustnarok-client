@@ -293,7 +293,8 @@ pub enum MapEvent {
         id: u32,
     },
     /// A chat room over its owner's head, new or changed (ZC_ROOM_NEWENTRY, ZC_CHANGE_CHATROOM): its ID, size, how
-    /// many are in, kind (0 password, 1 open, 2 an NPC's waiting room) and title.
+    /// many are in, kind (0 password, 1 open, 2 an NPC's waiting room) and title. `ours`: ZC_CHANGE_CHATROOM, which only
+    /// the room's members get.
     ChatRoom {
         owner: u32,
         id: u32,
@@ -301,6 +302,7 @@ pub enum MapEvent {
         users: u16,
         kind: u8,
         title: String,
+        ours: bool,
     },
     ChatRoomGone {
         id: u32,

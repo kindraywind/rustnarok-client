@@ -1,0 +1,201 @@
+{
+  "about": "The room maker's OK (issue #1512): an empty title gets box 13, a private room with no password box 15 and with a 2-byte one box 16, each leaving the window open; a valid room closes the window at once and the room window opens on the server's answer. Next to an NPC the server refuses without an answer: OK still closes the window and no room opens. Alt+C does nothing inside a room.",
+  "account": "",
+  "slot": 0,
+  "steps": [
+    {
+      "say": "@warp alberta 138 128"
+    },
+    {
+      "settle": 1500
+    },
+    {
+      "key": "Alt+C"
+    },
+    {
+      "wait": 400
+    },
+    {
+      "key": "Enter"
+    },
+    {
+      "wait": 300
+    },
+    {
+      "expect": {
+        "windows_open": [
+          "RoomMake",
+          "Notice"
+        ]
+      }
+    },
+    {
+      "move": [
+        900,
+        700
+      ]
+    },
+    {
+      "shot": "no-title",
+      "crop": [
+        360,
+        300,
+        310,
+        320
+      ]
+    },
+    {
+      "key": "Enter"
+    },
+    {
+      "type": "QA checks"
+    },
+    {
+      "click_on": {
+        "button": "room_make_private"
+      }
+    },
+    {
+      "key": "Enter"
+    },
+    {
+      "wait": 300
+    },
+    {
+      "expect": {
+        "windows_open": [
+          "RoomMake",
+          "Notice"
+        ]
+      }
+    },
+    {
+      "shot": "no-password",
+      "crop": [
+        360,
+        300,
+        310,
+        320
+      ]
+    },
+    {
+      "key": "Enter"
+    },
+    {
+      "type": "ab"
+    },
+    {
+      "key": "Enter"
+    },
+    {
+      "wait": 300
+    },
+    {
+      "expect": {
+        "windows_open": [
+          "RoomMake",
+          "Notice"
+        ]
+      }
+    },
+    {
+      "shot": "short-password",
+      "crop": [
+        360,
+        300,
+        310,
+        320
+      ]
+    },
+    {
+      "key": "Enter"
+    },
+    {
+      "type": "cd"
+    },
+    {
+      "key": "Enter"
+    },
+    {
+      "expect": {
+        "windows_closed": [
+          "RoomMake",
+          "Notice"
+        ]
+      }
+    },
+    {
+      "wait": 1500
+    },
+    {
+      "expect": {
+        "chat": "Room has been successfully created.",
+        "windows_open": [
+          "ChatRoom"
+        ],
+        "state": {
+          "room.title": "QA checks",
+          "room.public": false,
+          "room.members": 1
+        }
+      }
+    },
+    {
+      "key": "Alt+C"
+    },
+    {
+      "wait": 300
+    },
+    {
+      "expect": {
+        "windows_closed": [
+          "RoomMake"
+        ]
+      }
+    },
+    {
+      "click_on": {
+        "button": "room_close"
+      }
+    },
+    {
+      "wait": 800
+    },
+    {
+      "say": "@warp alberta 133 139"
+    },
+    {
+      "settle": 1500
+    },
+    {
+      "key": "Alt+C"
+    },
+    {
+      "wait": 400
+    },
+    {
+      "type": "QA near"
+    },
+    {
+      "key": "Enter"
+    },
+    {
+      "expect": {
+        "windows_closed": [
+          "RoomMake"
+        ]
+      }
+    },
+    {
+      "wait": 1500
+    },
+    {
+      "expect": {
+        "windows_closed": [
+          "RoomMake",
+          "ChatRoom"
+        ]
+      }
+    }
+  ]
+}
