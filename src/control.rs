@@ -2126,7 +2126,9 @@ fn game_state(app: &App, game: &Game) -> Value {
         "chat_whisper": game.chat.whisper,
         "chat_names": game.chat.recent,
         "block_names": game.block_list.as_ref().map(|list| list.names().to_vec()).unwrap_or_default(),
-        "whisper_open": json!({"friends": game.whisper_open.friends, "strangers": game.whisper_open.strangers}),
+        "whisper_open": json!({"friends": game.whisper_open.friends, "strangers": game.whisper_open.strangers, "alarm": game.whisper_open.alarm}),
+        // Each 1:1 window, front last: its partner and last lines.
+        "talks": game.talks.logs().map(|(name, lines)| json!({"name": name, "lines": &lines[lines.len().saturating_sub(5)..]})).collect::<Vec<_>>(),
         "chat_line_open": game.chat_mode.chat_line_open(),
         // Which chat box has the caret, "name" (whisper) or "message"; null while the line is closed in battle mode.
         "chat_focus": game.chat_mode.chat_line_open().then(|| game.chat.focus()),
@@ -2751,6 +2753,7 @@ const FIELD_GRADES: &[(&str, Grade)] = {
         ("storage_scroll", Fair),
         ("storage_title", Fair),
         ("talkie", Test),
+        ("talks", Fair),
         ("targets", Assist),
         ("tint", Fair),
         ("title", Fair),
@@ -3030,6 +3033,24 @@ fn asked_of_party(game: &Game) -> Value {
 mod tests {
     use super::*;
     use crate::escape::WindowId;
+
+    #[test]
+    fn every_received_whisper_stays_in_the_chat_state() {
+        // Scripts read whispers from `chat` and `chat_recent`: a whisper a 1:1 window took is listed there as one that
+        // went to the chat window, though the chat window doesn't show it.
+        use crate::whisper::{Talks, received_record, route};
+        let mut chat = crate::chat::Chat::with_tabs(crate::chat::default_tabs());
+        let mut talks = Talks::default();
+        for (text, opens) in [("no window", false), ("opens one", true), ("window open", false)] {
+            route(&mut talks, &mut chat, "Poring", format!("Poring : {text}"), received_record("Poring", text), opens);
+        }
+        let recent = recent_chat(&chat.lines);
+        for (line, text) in recent.iter().zip(["no window", "opens one", "window open"]) {
+            assert_eq!(*line, json!({"text": format!("( From Poring ) : {text}"), "kind": "whisper"}));
+        }
+        assert_eq!(recent.len(), 3);
+        assert_eq!(chat.tab_lines(0).len(), 1, "only the first is shown in the chat window");
+    }
 
     #[test]
     fn recent_chat_keeps_twenty_lines_with_their_kinds() {

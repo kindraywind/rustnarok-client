@@ -2638,29 +2638,56 @@ impl Game {
         } else {
             self.whisper(&to, text);
             self.chat.note_recent(&to);
-            self.talks.push_line(&to, format!("(To {to}) : {text}"));
         }
         None
     }
 
-    /// An incoming whisper: always a main-chat line, a 1:1 window when that sender's box is on, and one away reply.
-    pub(crate) fn receive_whisper(&mut self, from: String, text: String) {
-        let line = format!("(From {from}) : {text}");
-        self.chat_line_kind(format!("( From {from} ) : {text}"), WHISPER_COLOR, chat::Kind::Whisper);
-        self.chat.whispered_by(&from);
-        let friend = self.friends.iter().any(|friend| friend.name.eq_ignore_ascii_case(&from));
-        if self.whisper_open.opens(friend) {
-            self.talks.ensure(&from);
+    /// Whether `name` is in the friend list.
+    fn is_friend(&self, name: &str) -> bool {
+        self.friends.iter().any(|friend| friend.name.eq_ignore_ascii_case(name))
+    }
+
+    /// A whisper line, in or out, offered to `name`'s 1:1 window (`whisper::route`). A window made for it joins the
+    /// name to the whisper list when the strangers box is on.
+    fn route_whisper(&mut self, name: &str, line: String, record: String) -> whisper::Offer {
+        let opens = self.whisper_open.opens(self.is_friend(name));
+        let offer = whisper::route(&mut self.talks, &mut self.chat, name, line, record, opens);
+        if offer.opened {
+            if self.whisper_open.strangers && !name.eq_ignore_ascii_case(&self.me.name) {
+                self.chat.note_recent(name);
+            }
             self.sync_esc();
         }
-        self.talks.push_line(&from, line);
+        offer
+    }
+
+    /// An incoming whisper: its 1:1 window takes it when one is open or the setup opens one; else a chat line, which
+    /// shows the chat. One away reply either way. Returns whether a window opened.
+    pub(crate) fn receive_whisper(&mut self, from: String, text: String) -> bool {
+        let offer = self.route_whisper(&from, format!("{from} : {text}"), whisper::received_record(&from, &text));
+        if !offer.taken {
+            self.chat.whispered_by(&from);
+        }
         if let Some(reply) = self.away.reply(&from) {
             self.whisper(&from, &reply);
             self.chat.note_recent(&from);
-            self.talks.push_line(&from, format!("(To {from}) : {reply}"));
             // ponytail: a plain line; the client's wording for an automatic answer isn't identified.
             self.chat_line_kind(format!("Away: answered {from}."), WHISPER_COLOR, chat::Kind::Whisper);
         }
+        offer.opened
+    }
+
+    /// The server's result for the last whisper sent: on success our line "MyName : text" goes to that 1:1 window (which
+    /// may open for it, as for a received one) or is the chat's echo; else why it failed. Returns whether a window opened.
+    pub(crate) fn whisper_result(&mut self, result: u8, messages: &[String]) -> bool {
+        let line = self.whispered.result_line(result, messages);
+        if result != 0 {
+            self.chat_line_kind(line, WHISPER_COLOR, chat::Kind::Whisper);
+            return false;
+        }
+        let whisper::Sent { to, text } = self.whispered.clone();
+        let own = format!("{} : {text}", self.me.name);
+        self.route_whisper(&to, own, line).opened
     }
 
     /// Whispers `text` to `to`; the server's result echoes it (`whispered`).
@@ -2669,12 +2696,12 @@ impl Game {
         self.whispered = whisper::Sent { to: to.to_owned(), text: text.to_owned() };
     }
 
-    /// Typing in a 1:1 window whispers that partner, the same packet as the chat's name box.
+    /// Typing in a 1:1 window whispers that partner, the same packet as the chat's name box; the line shows when the
+    /// server says it arrived.
     pub(crate) fn send_focused_talk(&mut self) {
         let Some((partner, text)) = self.talks.take_input() else { return };
         self.whisper(&partner, &text);
         self.chat.note_recent(&partner);
-        self.talks.push_line(&partner, format!("(To {partner}) : {text}"));
     }
 
     pub(crate) fn open_friend_setup(&mut self) {
@@ -2688,7 +2715,7 @@ impl Game {
 
     pub(crate) fn apply_whisper_open(&mut self, settings: whisper::OpenSettings) {
         self.whisper_open = settings;
-        // A driven client (a scenario) doesn't keep the boxes, so the next run still starts with both off.
+        // A driven client (a scenario) doesn't keep the boxes, so the next run still starts with the defaults.
         if !control::driven() {
             settings.save();
         }

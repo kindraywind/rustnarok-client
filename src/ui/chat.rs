@@ -645,7 +645,7 @@ pub fn tabs_text(tabs: &[Tab], torn: &[Torn], locked: bool) -> String {
 }
 
 /// The game's two tabs, with their kinds when nothing is saved.
-fn default_tabs() -> Vec<Tab> {
+pub(crate) fn default_tabs() -> Vec<Tab> {
     TAB_MESSAGES.into_iter().zip(default_kinds()).map(|(id, kinds)| Tab::new(Label::Message(id), kinds)).collect()
 }
 
@@ -1446,6 +1446,12 @@ impl Chat {
     /// Adds a line of the kind its colour tells.
     pub fn push(&mut self, text: String, color: [u8; 3]) {
         self.push_kind(text, color, Kind::of_color(color));
+    }
+
+    /// A line no tab shows but the full log keeps (the control socket's `chat` and `chat_recent`): a whisper a 1:1 window
+    /// took.
+    pub fn record(&mut self, text: String, color: [u8; 3], kind: Kind) {
+        self.lines.push((text, color, kind));
     }
 
     /// A line for the tabs that show its kind, cut into pieces; `layout` wraps them.
