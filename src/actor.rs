@@ -3088,6 +3088,15 @@ impl Actor {
         self.fade.is_some_and(|(from, _)| now >= from)
     }
 
+    /// The HP its bar shows: empty while it plays its death, and no bar once it lies as a corpse.
+    pub fn bar_hp(&self, hp: i32, now: Instant) -> Option<i32> {
+        match (self.fading(now), self.remove_at.is_some()) {
+            (true, _) => None,
+            (false, true) => Some(0),
+            (false, false) => Some(hp),
+        }
+    }
+
     /// Fades out from `from` over `ms`, then goes.
     pub fn fade_out(&mut self, from: Instant, ms: f32) {
         self.fade = Some((from, ms));
@@ -3532,6 +3541,20 @@ impl Actor {
 mod tests {
     use super::*;
     use std::cell::Cell;
+
+    #[test]
+    fn a_dying_monsters_bar_shows_empty_and_its_corpse_has_none() {
+        let now = Instant::now();
+        let ms = |ms: u64| Duration::from_millis(ms);
+        let mut poring = Actor::new("Poring".into(), None, [10, 10], 0, 150);
+        assert_eq!(poring.bar_hp(40, now), Some(40));
+        // Its death plays for 500 ms, then it lies as a corpse and fades.
+        poring.fade_out(now + ms(500), 6120.0);
+        assert_eq!(poring.bar_hp(40, now), Some(0));
+        assert_eq!(poring.bar_hp(40, now + ms(499)), Some(0));
+        assert_eq!(poring.bar_hp(40, now + ms(500)), None);
+        assert_eq!(poring.bar_hp(40, now + ms(3000)), None);
+    }
 
     #[test]
     fn faces_a_cell_within_a_sixteenth_turn() {

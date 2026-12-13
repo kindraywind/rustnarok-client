@@ -1602,11 +1602,11 @@ impl App {
                 bars.push((overhead::BarOwner::Summon, kind.to_string(), feet, rows, [border, background], overhead::bar_fill));
             }
         }
-        // Monsters' bars in their own colors; a dying unit's bar shows empty until it's gone. Party members and
-        // battleground teammates fill by whole percents.
+        // Monsters' bars in their own colors; a dying unit's bar shows empty while it dies, and its corpse has none.
+        // Party members and battleground teammates fill by whole percents.
         bars.extend(game.unit_hp.iter().filter_map(|(id, &(hp, max))| {
             let actor = game.units.get(id)?;
-            let hp = if actor.remove_at.is_some() { 0 } else { hp };
+            let hp = actor.bar_hp(hp, now)?;
             let monster = actor.kind == MONSTER;
             let [border, background, fill, low] = if monster { assets.monster_bars.each_ref() } else { [border, background, green, red] };
             let filled: overhead::Fill = if monster { overhead::bar_fill } else { overhead::party_fill };
