@@ -844,6 +844,14 @@ impl Assets {
     }
 }
 
+/// What the input bar held while a macro line was sent through it (`Chat::macro_line`).
+pub struct Held {
+    input: String,
+    whisper: String,
+    carets: [Caret; 2],
+    history: History,
+}
+
 /// A rename under way: of a tab of the strip or of a torn-off window, what's typed and its caret.
 struct Rename {
     target: Renamed,
@@ -2052,6 +2060,21 @@ impl Chat {
         self.groups_open = false;
     }
 
+    /// A macro line goes out as if typed: it takes the message box, the whisper box is emptied (a macro is never a
+    /// whisper) and sending it leaves no history. `put_back` restores what the bar held.
+    pub fn macro_line(&mut self, line: String) -> Held {
+        Held {
+            input: std::mem::replace(&mut self.input, line),
+            whisper: std::mem::take(&mut self.whisper),
+            carets: self.carets,
+            history: std::mem::take(&mut self.history),
+        }
+    }
+
+    pub fn put_back(&mut self, held: Held) {
+        (self.input, self.whisper, self.carets, self.history) = (held.input, held.whisper, held.carets, held.history);
+    }
+
     /// The message box's text replaced from outside (an emotion list click): the caret goes there, at its end.
     pub fn put_input(&mut self, text: &str) {
         self.input = text.to_owned();
@@ -2582,6 +2605,23 @@ mod tests {
         assert_eq!((chat.input.as_str(), chat.focus()), ("/ho", "message"));
         chat.type_text(" hi");
         assert_eq!(chat.input, "/ho hi");
+    }
+
+    #[test]
+    fn sends_a_macro_line_without_touching_the_bar() {
+        let mut chat = fresh();
+        chat.input = "earlier".into();
+        chat.sent("earlier");
+        chat.input = "draft".into();
+        chat.whisper = "Friend".into();
+        let held = chat.macro_line("hello".into());
+        assert_eq!((chat.input.as_str(), chat.whisper.as_str()), ("hello", ""));
+        chat.sent("hello");
+        chat.put_back(held);
+        assert_eq!((chat.input.as_str(), chat.whisper.as_str()), ("draft", "Friend"));
+        // Up recalls what was typed, not the macro.
+        chat.recall(true);
+        assert_eq!(chat.input, "earlier");
     }
 
     #[test]

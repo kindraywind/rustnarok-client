@@ -3788,17 +3788,23 @@ impl App {
         }
     }
 
-    /// Alt+1 to Alt+0: sends macro line `line` as if typed and sent with Enter, keeping what the player was typing.
+    /// Alt+1 to Alt+0: sends macro line `line` as if typed and sent with Enter, but never as a whisper: the whisper
+    /// name box is left out, and the chat line's text, caret and history stay as they were. A line holding a link tag
+    /// isn't sent (message 3667 says so).
     pub(crate) fn send_macro(&mut self, line: usize) {
         let Scene::Game(game) = &mut self.scene else { return };
         let text = game.macro_lines[line].clone();
         if text.trim().is_empty() {
             return;
         }
-        let typing = std::mem::replace(&mut game.chat.input, text);
+        if macros::has_tag(&text) {
+            game.question_box = Some(BoxQuestion::Notice(MACRO_LINK_TAG));
+            return;
+        }
+        let held = game.chat.macro_line(text);
         self.send_chat_input(false, false);
         if let Scene::Game(game) = &mut self.scene {
-            game.chat.input = typing;
+            game.chat.put_back(held);
         }
     }
 
@@ -4438,16 +4444,13 @@ impl App {
                 Key::Named(NamedKey::Tab) => game.mail.enter(true),
                 _ => game.mail.type_text(event.text.as_deref().unwrap_or_default()),
             },
-            // A macro line being edited takes the typing; Enter or Esc ends it.
+            // A macro box being edited takes the typing; Enter ends it. (Esc, above, closes the window.)
             Scene::Game(game) if game.macro_window.as_ref().is_some_and(|window| window.editing.is_some()) => {
                 let window = game.macro_window.as_mut().unwrap();
                 match key {
-                    Key::Named(NamedKey::Escape | NamedKey::Enter) => {
-                        window.editing = None;
-                        macros::save(macros::path().as_deref(), &game.macro_lines);
-                    }
-                    Key::Named(NamedKey::Backspace) => window.backspace(&mut game.macro_lines),
-                    _ => window.type_text(&mut game.macro_lines, event.text.as_deref().unwrap_or_default()),
+                    Key::Named(NamedKey::Enter) => window.editing = None,
+                    Key::Named(NamedKey::Backspace) => window.backspace(),
+                    _ => window.type_text(event.text.as_deref().unwrap_or_default()),
                 }
             }
             Scene::Game(game) if game.room_make.is_some() => {

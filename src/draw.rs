@@ -2598,7 +2598,7 @@ impl App {
             list.draw(shop_layer.esc(W::EmotionList), &assets.chrome, font, messages, game.emotion_sprite.as_ref(), &emotion_icons, pointer.0);
         }
         if let Some(window) = &game.macro_window {
-            window.draw(shop_layer.esc(W::Macros), &assets.chrome, font, messages, &game.macro_lines, pointer.0, caret);
+            window.draw(shop_layer.esc(W::Macros), &assets.chrome, font, messages, pointer.0, caret);
         }
         game.mail.draw(
             shop_layer.esc(W::Mailbox),

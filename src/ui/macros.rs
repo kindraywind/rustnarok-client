@@ -1,5 +1,6 @@
-//! Chat macros: ten lines the player sets in the macro window (Alt+M) and sends with Alt+1 to Alt+0, as if typed and
-//! sent with Enter. Kept in the settings folder's `macros` (`settings_path`), one a line.
+//! Chat macros: ten lines the player sets in the macro window (Alt+M) and sends with Alt+1 to Alt+0. A `/` line runs
+//! as typed; any other goes out by the chat's send-to group, never as a whisper. Kept in the settings folder's
+//! `macros` (`settings_path`), one a line.
 
 use std::path::{Path, PathBuf};
 
@@ -14,8 +15,15 @@ pub const COUNT: usize = 10;
 // MSI_EXPLAIN_TIP10), emotions 0 to 9; replace them with the real client's if they differ.
 /// What an unset line holds.
 const DEFAULTS: [&str; COUNT] = ["/!", "/?", "/ho", "/lv", "/swt", "/ic", "/an", "/ag", "/$", "/..."];
-/// The longest line, as the chat's.
-const MOST: usize = 70;
+/// The longest line, in code-page bytes.
+const MOST: usize = 50;
+/// Link tags a line may not hold (message 3667 says so instead of sending it).
+const TAGS: [&str; 6] = ["<URL>", "<ITEM>", "<TIPBOX>", "<NAVI>", "<ITEML>", "<QUEST>"];
+
+/// Whether a line holds a link tag, which keeps it from being sent.
+pub fn has_tag(line: &str) -> bool {
+    TAGS.iter().any(|tag| line.contains(tag))
+}
 
 pub fn path() -> Option<PathBuf> {
     crate::settings_path("macros")
@@ -50,13 +58,26 @@ pub enum Hit {
     Window,
 }
 
-/// The macro window: which line is being edited, if one is.
-#[derive(Default)]
+/// The macro window: its boxes (the lines as they were when it opened) and which one is being typed in, if one is.
 pub struct Window {
     pub editing: Option<usize>,
+    boxes: [String; COUNT],
 }
 
 impl Window {
+    pub fn new(lines: &[String; COUNT]) -> Self {
+        Self { editing: None, boxes: lines.clone() }
+    }
+
+    /// The window closes: each box with text becomes its line; a box left empty keeps the old line.
+    pub fn store(&self, lines: &mut [String; COUNT]) {
+        for (line, typed) in lines.iter_mut().zip(&self.boxes) {
+            if !typed.is_empty() {
+                line.clone_from(typed);
+            }
+        }
+    }
+
     fn frame() -> Frame {
         let mut frame = Frame::new([((screen()[0] - WIDTH) / 2.0).floor(), ((screen()[1] - HEIGHT) / 2.0).floor()], WIDTH);
         frame.open = true;
@@ -77,41 +98,32 @@ impl Window {
         Some((0..COUNT).find(|&line| contains(Self::field(line), [width, ROW - 3.0], local)).map_or(Hit::Window, Hit::Line))
     }
 
-    /// Types into the line being edited.
-    pub fn type_text(&self, lines: &mut [String; COUNT], text: &str) {
+    /// Types into the box being edited, up to MOST bytes.
+    pub fn type_text(&mut self, text: &str) {
         let Some(line) = self.editing else { return };
-        let room = MOST - lines[line].chars().count().min(MOST);
-        lines[line].extend(text.chars().filter(|character| !character.is_control()).take(room));
+        let typed: String = text.chars().filter(|character| !character.is_control()).collect();
+        self.put(&format!("{}{typed}", self.boxes[line]));
     }
 
-    /// Replaces the text of the line being edited, if one is.
-    pub fn put(&self, lines: &mut [String; COUNT], text: &str) {
+    /// Replaces the text of the box being edited, if one is (an emotion list click), up to MOST bytes.
+    pub fn put(&mut self, text: &str) {
         if let Some(line) = self.editing {
-            lines[line] = text.chars().take(MOST).collect();
+            self.boxes[line] = crate::chat::capped(text, MOST).to_owned();
         }
     }
 
-    pub fn backspace(&self, lines: &mut [String; COUNT]) {
+    pub fn backspace(&mut self) {
         if let Some(line) = self.editing {
-            lines[line].pop();
+            self.boxes[line].pop();
         }
     }
 
-    pub fn draw<'a>(
-        &self,
-        layer: &mut Layer<'a>,
-        chrome: &'a Chrome,
-        font: &Font,
-        messages: &[String],
-        lines: &[String; COUNT],
-        pointer: [f32; 2],
-        caret: bool,
-    ) {
+    pub fn draw<'a>(&self, layer: &mut Layer<'a>, chrome: &'a Chrome, font: &Font, messages: &[String], pointer: [f32; 2], caret: bool) {
         let frame = Self::frame();
         frame.draw_title(layer, chrome, messages.get(TITLE).map_or("", String::as_str), pointer);
         layer.sprites.push((&chrome.white, frame.at([0.0, TITLE_HEIGHT]), [WIDTH, HEIGHT - TITLE_HEIGHT]));
         let width = WIDTH - SIDE * 2.0 - LABEL;
-        for (n, line) in lines.iter().enumerate() {
+        for (n, line) in self.boxes.iter().enumerate() {
             let field = Self::field(n);
             // Alt+1 … Alt+9, Alt+0.
             layer.texts.push((format!("Alt+{}", (n + 1) % 10), frame.at([SIDE, field[1] + 1.0]), [0, 0, 0]));
@@ -147,22 +159,41 @@ mod tests {
     }
 
     #[test]
-    fn edits_the_line_clicked() {
+    fn edits_the_boxes_and_stores_them_on_close() {
         let mut lines = load(None);
-        let mut window = Window::default();
-        window.type_text(&mut lines, "ignored");
-        assert_eq!(lines[3], "/lv");
+        let mut window = Window::new(&lines);
+        window.type_text("ignored");
         let at = |line: usize| offset(Window::frame().at(Window::field(line)), [10.0, 5.0]);
         assert_eq!(window.hit(at(3)), Some(Hit::Line(3)));
         window.editing = Some(3);
-        window.backspace(&mut lines);
-        window.type_text(&mut lines, "2\u{8}");
-        assert_eq!(lines[3], "/l2");
-        // An emotion list click replaces the line being edited, and nothing without one.
-        window.put(&mut lines, "/ho");
-        assert_eq!(lines[3], "/ho");
+        window.backspace();
+        window.type_text("2\u{8}");
+        assert_eq!(window.boxes[3], "/l2");
+        // An emotion list click replaces the box being edited, and nothing without one.
+        window.put("/ho");
+        assert_eq!(window.boxes[3], "/ho");
+        // A box emptied keeps its old line; the lines change only when the window closes.
+        window.editing = Some(0);
+        window.backspace();
+        window.backspace();
         window.editing = None;
-        window.put(&mut lines, "/!");
-        assert_eq!(lines.iter().filter(|line| *line == "/!").count(), 1);
+        window.put("/!");
+        assert_eq!(lines[3], "/lv");
+        window.store(&mut lines);
+        assert_eq!((lines[0].as_str(), lines[3].as_str()), ("/!", "/ho"));
+    }
+
+    #[test]
+    fn holds_fifty_bytes_and_refuses_link_tags() {
+        let mut window = Window::new(&load(None));
+        window.editing = Some(9);
+        window.backspace();
+        window.backspace();
+        window.backspace();
+        window.backspace();
+        window.type_text(&"a".repeat(60));
+        assert_eq!(window.boxes[9].len(), MOST);
+        assert!(has_tag("look <ITEML>000001</ITEML>") && has_tag("<NAVI>Geffen<INFO>geffen,120,100</INFO></NAVI>"));
+        assert!(!has_tag("<3 hello") && !has_tag("<ITEMLINK>"));
     }
 }

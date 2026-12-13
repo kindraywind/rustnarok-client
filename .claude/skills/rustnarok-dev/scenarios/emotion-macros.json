@@ -1,5 +1,5 @@
 {
-  "about": "The emotion list (Alt+L) and the chat macros (Alt+M, Alt+1 to Alt+0): a click on an emotion puts its command (/lv2) in the chat line and sends nothing, a double click shows it, and an emotion within 2.5 s of the last one is dropped (Enter on the /lv2 left in the line); with the macro window open a click fills the macro line being typed in (line 3); macro line 10 edited to a chat line is sent by Alt+0; Alt+1 sends the default /! (issues #61, #1516).",
+  "about": "The emotion list (Alt+L) and the chat macros (Alt+M, Alt+1 to Alt+0): a click on an emotion puts its command (/lv2) in the chat line and sends nothing, a double click shows it, and an emotion within 2.5 s of the last one is dropped (Enter on the /lv2 left in the line). With the macro window open a click fills the macro box being typed in (line 3). The boxes become the lines only when the window closes (Esc here, with the caret in a box), and an emptied box (line 1) keeps its line; a box takes 50 bytes (line 9). Alt+0 sends line 10 as public chat though the whisper box holds a name, and leaves the chat line's text and history alone; Alt+8, a line with a link tag, isn't sent: message 3667. Alt+1 still sends /! (issues #61, #1516, #1517).",
   "account": "",
   "slot": 0,
   "steps": [
@@ -148,7 +148,7 @@
     {
       "expect": {
         "state": {
-          "macro_lines.2": "/lv2",
+          "macro_lines.2": "/ho",
           "chat_input": ""
         }
       }
@@ -158,6 +158,60 @@
     },
     {
       "wait": 300
+    },
+    {
+      "click": [
+        515,
+        300
+      ]
+    },
+    {
+      "wait": 200
+    },
+    {
+      "key": "Backspace"
+    },
+    {
+      "key": "Backspace"
+    },
+    {
+      "click": [
+        515,
+        460
+      ]
+    },
+    {
+      "wait": 200
+    },
+    {
+      "key": "Backspace"
+    },
+    {
+      "key": "Backspace"
+    },
+    {
+      "type": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    {
+      "click": [
+        515,
+        440
+      ]
+    },
+    {
+      "wait": 200
+    },
+    {
+      "key": "Backspace"
+    },
+    {
+      "key": "Backspace"
+    },
+    {
+      "key": "Backspace"
+    },
+    {
+      "type": "<NAVI>x</NAVI>"
     },
     {
       "click": [
@@ -235,7 +289,16 @@
       ]
     },
     {
-      "key": "Alt+M"
+      "click": [
+        515,
+        480
+      ]
+    },
+    {
+      "wait": 200
+    },
+    {
+      "key": "Escape"
     },
     {
       "wait": 300
@@ -249,7 +312,41 @@
     },
     {
       "expect": {
+        "state": {
+          "macro_lines.0": "/!",
+          "macro_lines.2": "/lv2",
+          "macro_lines.7": "<NAVI>x</NAVI>",
+          "macro_lines.8": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "macro_lines.9": "hello macro"
+        }
+      }
+    },
+    {
+      "expect": {
         "no_chat": "hello macro"
+      }
+    },
+    {
+      "key": "Tab"
+    },
+    {
+      "type": "NoSuchMacroName"
+    },
+    {
+      "key": "Tab"
+    },
+    {
+      "type": "draft"
+    },
+    {
+      "wait": 200
+    },
+    {
+      "expect": {
+        "state": {
+          "chat_whisper": "NoSuchMacroName",
+          "chat_input": "draft"
+        }
       }
     },
     {
@@ -260,7 +357,74 @@
     },
     {
       "expect": {
-        "chat": "hello macro"
+        "chat_line": {
+          "text": "{first} : hello macro",
+          "kind": "own"
+        },
+        "state": {
+          "chat_whisper": "NoSuchMacroName",
+          "chat_input": "draft"
+        }
+      }
+    },
+    {
+      "key": "Up"
+    },
+    {
+      "wait": 200
+    },
+    {
+      "expect": {
+        "state": {
+          "chat_input": "/lv2"
+        }
+      }
+    },
+    {
+      "key": "Ctrl+A"
+    },
+    {
+      "key": "Backspace"
+    },
+    {
+      "key": "Tab"
+    },
+    {
+      "key": "Ctrl+A"
+    },
+    {
+      "key": "Backspace"
+    },
+    {
+      "key": "Tab"
+    },
+    {
+      "key": "Alt+8"
+    },
+    {
+      "wait": 300
+    },
+    {
+      "expect": {
+        "windows_open": [
+          "Notice"
+        ]
+      }
+    },
+    {
+      "shot": "macro-link-tag"
+    },
+    {
+      "key": "Enter"
+    },
+    {
+      "wait": 300
+    },
+    {
+      "expect": {
+        "windows_closed": [
+          "Notice"
+        ]
       }
     },
     {
