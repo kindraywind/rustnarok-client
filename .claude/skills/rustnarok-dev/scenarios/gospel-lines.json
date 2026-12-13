@@ -47,6 +47,9 @@
    "key": "Enter"
   },
   {
+   "key": "Enter"
+  },
+  {
    "wait_for": {
     "event": "PartyMade",
     "ms": 5000

@@ -17,3 +17,4 @@ __pycache__/
 
 # A UI skin folder (Game Settings, Basic, Skin): game images.
 /Skin
+/Chat/

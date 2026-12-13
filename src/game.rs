@@ -1431,15 +1431,7 @@ impl Game {
             return;
         }
         match asked {
-            BoxQuestion::Leave => match self.party.as_ref().map(|party| party::leave_decision(party, self.account_id, &self.map)) {
-                Some(party::Leaving::HandOver(account)) => {
-                    let _ = self.session.change_party_leader(account);
-                    self.leave_party();
-                }
-                Some(party::Leaving::Delegate) => self.chat_line(messages.get(party::LEAVE_AFTER_DELEGATION).cloned().unwrap_or_default(), CHAT_ERROR),
-                Some(party::Leaving::AskDisband) => self.question_box = Some(BoxQuestion::Disband),
-                Some(party::Leaving::Leave) | None => self.leave_party(),
-            },
+            BoxQuestion::Leave => self.leave_checked(messages),
             BoxQuestion::Disband => self.leave_party(),
             BoxQuestion::Expel(account, name) => {
                 let _ = self.session.expel_from_party(account, &name);
@@ -1519,6 +1511,36 @@ impl Game {
     }
 
     /// CZ_REQ_LEAVE_GROUP; the invite window closes.
+    /// Leave (asked by the window, or /leave): a leader hands the party over first, or is kept in (3273), or is asked
+    /// whether to disband (3257).
+    pub(crate) fn leave_checked(&mut self, messages: &[String]) {
+        match self.party.as_ref().map(|party| party::leave_decision(party, self.account_id, &self.map)) {
+            Some(party::Leaving::HandOver(account)) => {
+                let _ = self.session.change_party_leader(account);
+                self.leave_party();
+            }
+            Some(party::Leaving::Delegate) => self.chat_line(messages.get(party::LEAVE_AFTER_DELEGATION).cloned().unwrap_or_default(), CHAT_ERROR),
+            Some(party::Leaving::AskDisband) => self.question_box = Some(BoxQuestion::Disband),
+            Some(party::Leaving::Leave) | None => self.leave_party(),
+        }
+    }
+
+    /// /organize and a name (`party::organize`): the window to make the party opens with the name filled in.
+    pub(crate) fn organize(&mut self, name: &str, messages: &[String]) {
+        let no_party_map = self.map_property.is_some_and(|(_, flags)| flags & net::MAP_NO_PARTY != 0);
+        match party::organize(name, self.party.is_some(), no_party_map) {
+            party::Organize::Nothing => {}
+            party::Organize::Line(id) => self.chat_line(messages.get(id).cloned().unwrap_or_default(), [255, 150, 110]),
+            party::Organize::Box(id) => self.question_box = Some(BoxQuestion::Notice(id)),
+            party::Organize::Open => {
+                let docked = self.party_window.frame.open.then_some((self.party_window.frame.position, self.party_window.size()[0]));
+                let mut dialog = party::PartyDialog::new(party::DialogKind::Create, None, false, party::docked_at(docked, screen()));
+                dialog.name = name.to_owned();
+                self.party_dialog = Some(dialog);
+            }
+        }
+    }
+
     pub(crate) fn leave_party(&mut self) {
         let _ = self.session.leave_party();
         if self.party_dialog.as_ref().is_some_and(|dialog| dialog.kind == party::DialogKind::Invite) {
@@ -2621,18 +2643,47 @@ impl Game {
             self.client_command(command, messages, graphics);
             return None;
         }
-        // /sit sits down or stands up.
-        if chat::first_word(text) == "/sit" {
+        // /sit, /stand and their Korean names: sit down or stand up, as Insert does.
+        if chat::SIT_COMMANDS.contains(&chat::first_word(text)) {
             self.toggle_sit();
+            return None;
+        }
+        // /hi [text]: "(Hi) text" whispered to every friend, "*^_^*" when nothing follows.
+        if chat::first_word(text) == "/hi" {
+            let greeting = format!("(Hi) {}", chat::rest(text, "/hi").unwrap_or("*^_^*"));
+            // ponytail: the one sent-whisper slot ends on the last friend, so each answer echoes that one.
+            for friend in self.friends.iter().map(|friend| friend.name.clone()).collect::<Vec<_>>() {
+                self.whisper(&friend, &greeting);
+            }
+            self.chat_line(format!("[ To Friends ] : {greeting}"), [255, 255, 30]);
+            return None;
+        }
+        // /gc (/guildchat) and some text: to the guild.
+        if let Some(message) = chat::rest(text, "/gc").or_else(|| chat::rest(text, "/guildchat")) {
+            let _ = self.session.guild_chat(&self.me.name, message);
+            return None;
+        }
+        // /guildinvite and a name: only in a guild with the right to invite; a name of 24 bytes or more is refused (531).
+        // ponytail: alone it does nothing.
+        if let Some(command) = ["/guildinvite", "/길드초대", "/rlfemcheo"].into_iter().find(|command| chat::first_word(text) == *command) {
+            let name = chat::rest(text, command).unwrap_or_default();
+            if !name.is_empty() && self.guild.as_ref().is_some_and(guild::Guild::can_invite) {
+                if !party::name_fits(name) {
+                    self.question_box = Some(BoxQuestion::Notice(guild_companion::NAME_TOO_LONG));
+                } else if self.session.invite_to_guild(name).is_ok() {
+                    let line = rustnarok_client::messages::fill(messages.get(GUILD_CHOICE).map_or("", String::as_str), &[&name]);
+                    self.chat_line(line, [0x00, 0xFF, 0xFF]);
+                }
+            }
             return None;
         }
         // The client's party commands (messages 138-140).
         if let Some(command) = party::command(text) {
             match command {
-                party::Command::Organize(name) => drop(self.session.make_party(name, false, false)),
+                party::Command::Organize(name) => self.organize(name, messages),
                 party::Command::Invite("") => {}
                 party::Command::Invite(name) => drop(self.session.invite_to_party(name)),
-                party::Command::Leave => drop(self.session.leave_party()),
+                party::Command::Leave => self.leave_checked(messages),
                 party::Command::Refuse(refuse) => drop(self.session.refuse_parties(refuse)),
                 party::Command::Expel(name) => {
                     let member = self.party.as_ref().and_then(|party| party.members.iter().find(|member| member.info.name == name));
@@ -2658,7 +2709,7 @@ impl Game {
             return None;
         }
         // ponytail: /cl sends to the clan until the chat window has the send-to choice (messages 85, 86, 437, 2361).
-        if let Some(message) = chat::rest(text, "/cl") {
+        if let Some(message) = chat::rest(text, "/cl").or_else(|| chat::rest(text, "/clanchat")) {
             let _ = self.session.clan_chat(&self.me.name, message);
             return None;
         }
@@ -3003,12 +3054,31 @@ impl Game {
                 self.chat_line(format!("noshift: {}", if self.no_shift { "On" } else { "Off" }), CHAT_ITEM);
                 Ok(())
             }
-            // ponytail: plain on/off lines, as /noshift prints.
-            chat::Command::LoginOut | chat::Command::NoGuildTalk => {
-                let (name, on) = match command {
-                    chat::Command::LoginOut => ("loginout", &mut self.login_notices),
-                    _ => ("notalkmsg2", &mut self.no_guild_talk),
+            // /notalkmsg, /notalkmsg2: shown in the game's option lines, the chat window shown first.
+            chat::Command::NoTalk | chat::Command::NoGuildTalk => {
+                let (name, on, lines) = match command {
+                    chat::Command::NoTalk => ("notalkmsg", &mut self.no_talk, NO_TALK_LINES),
+                    _ => ("notalkmsg2", &mut self.no_guild_talk, NO_GUILD_TALK_LINES),
                 };
+                *on = !*on;
+                let on = *on;
+                if let Some(path) = settings_path(name) {
+                    let _ = path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(path, if on { "1" } else { "0" }));
+                }
+                self.chat.hidden = false;
+                self.chat_line(message(lines[usize::from(!on)]), OPTION_LINE);
+                Ok(())
+            }
+            // /savechat: "<file> is Saved." in green for each tab written.
+            chat::Command::SaveChat => {
+                for path in self.chat.save_logs(std::path::Path::new(chat::SAVE_FOLDER), messages) {
+                    self.chat_line(format!("{} is Saved.", path.display()), [0, 255, 0]);
+                }
+                Ok(())
+            }
+            // ponytail: plain on/off lines, as /noshift prints.
+            chat::Command::LoginOut => {
+                let (name, on) = ("loginout", &mut self.login_notices);
                 *on = !*on;
                 let on = *on;
                 if let Some(path) = settings_path(name) {

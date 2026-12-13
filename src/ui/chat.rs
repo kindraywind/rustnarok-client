@@ -1496,6 +1496,26 @@ impl Chat {
         WIDTH / self.tabs.len() as f32 - TAB_PADDING
     }
 
+    /// /savechat: each tab's log, the torn-off windows' too (not the MCP tab), written to `folder/Chat_<name>.txt`, or
+    /// `Chat_<name>_001.txt` and on when that is taken. The files written (one that fails is left out).
+    pub fn save_logs(&self, folder: &Path, messages: &[String]) -> Vec<PathBuf> {
+        let _ = std::fs::create_dir_all(folder);
+        let tabs = self.tabs.iter().chain(self.torn.iter().map(|torn| &torn.tab)).filter(|tab| !tab.is_mcp());
+        let mut written = Vec::new();
+        for tab in tabs {
+            let name = tab.label.text(messages);
+            if name.is_empty() {
+                continue;
+            }
+            let path = free_log_path(folder, name);
+            let lines: Vec<&str> = tab.rows.iter().chain(&tab.fresh).map(|(text, ..)| text.as_str()).collect();
+            if std::fs::write(&path, lines.join("\n")).is_ok() {
+                written.push(path);
+            }
+        }
+        written
+    }
+
     /// The rows tab `tab` shows, oldest first (pieces not yet wrapped at the end).
     pub fn tab_lines(&self, tab: usize) -> Vec<&Row> {
         self.tabs[tab].rows.iter().chain(&self.tabs[tab].fresh).collect()
@@ -2482,9 +2502,13 @@ pub enum Command {
     NoShift,
     /// /shopping, /sh: a shop's sign opens on one click (on) or only on a double click (off).
     Shopping,
-    /// /loginout (/li): the guild notice and members' log-in lines on or off; /notalkmsg2 (/nm2): guild chat hidden.
+    /// /loginout (/li): the guild notice and members' log-in lines on or off. /notalkmsg (/nm): others' public chat
+    /// left out of the log (their balloons stay); /notalkmsg2 (/nm2): that and guild and clan chat.
     LoginOut,
+    NoTalk,
     NoGuildTalk,
+    /// /savechat: every tab's log written to a file.
+    SaveChat,
     /// /emblem: guild and clan emblems next to hovered players' names, on or off.
     Emblem,
     /// /notrade, /nt: deal requests are refused at once, on or off.
@@ -2546,6 +2570,27 @@ pub fn goes(text: &str, whisper_to: &str, battle_chat: bool) -> Goes {
     }
 }
 
+/// The commands that sit down or stand up (all toggle, like Insert).
+pub const SIT_COMMANDS: [&str; 8] = ["/sit", "/stand", "/앉기", "/서기", "/dkswrl", "/tjrl", "/냣", "/ㄴㅅ뭉"];
+
+/// Whether /notalkmsg or /notalkmsg2 keeps a public line out of the log: someone else's plain chat (0x008d), not our
+/// own and not an NPC's coloured line.
+pub fn talk_hidden(from_other: bool, colored: bool, no_talk: bool, no_guild_talk: bool) -> bool {
+    from_other && !colored && (no_talk || no_guild_talk)
+}
+
+/// Where /savechat writes, next to the client.
+pub const SAVE_FOLDER: &str = "Chat";
+
+/// `folder/Chat_<name>.txt`, or the first of `Chat_<name>_001.txt`, `_002`, ... not taken.
+fn free_log_path(folder: &Path, name: &str) -> PathBuf {
+    let safe: String = name.chars().filter(|character| !matches!(character, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|')).collect();
+    std::iter::once(folder.join(format!("Chat_{safe}.txt")))
+        .chain((1..).map(|n| folder.join(format!("Chat_{safe}_{n:03}.txt"))))
+        .find(|path| !path.exists())
+        .unwrap_or_default()
+}
+
 /// A typed line as the game matches commands: a `/` line's first word lower-cased (ASCII letters only), so `/WHO` is
 /// `/who`. Any other line comes back as it is.
 pub fn lower_command(text: &str) -> String {
@@ -2599,7 +2644,9 @@ pub fn command(text: &str) -> Option<Command> {
         "/noshift" => Command::NoShift,
         "/shopping" | "/sh" => Command::Shopping,
         "/loginout" | "/li" => Command::LoginOut,
+        "/notalkmsg" | "/nm" => Command::NoTalk,
         "/notalkmsg2" | "/nm2" => Command::NoGuildTalk,
+        "/savechat" | "/갈무리" | "/rkfanfl" => Command::SaveChat,
         "/emblem" => Command::Emblem,
         "/goldpc" => Command::GoldPc,
         "/notrade" | "/nt" => Command::NoTrade,
@@ -3545,6 +3592,11 @@ mod tests {
         assert_eq!(command("/sh"), Some(Command::Shopping));
         assert_eq!((command("/loginout"), command("/li")), (Some(Command::LoginOut), Some(Command::LoginOut)));
         assert_eq!((command("/notalkmsg2"), command("/nm2")), (Some(Command::NoGuildTalk), Some(Command::NoGuildTalk)));
+        assert_eq!((command("/notalkmsg"), command("/nm")), (Some(Command::NoTalk), Some(Command::NoTalk)));
+        assert_eq!(
+            [command("/savechat"), command("/갈무리"), command("/rkfanfl")],
+            [Some(Command::SaveChat), Some(Command::SaveChat), Some(Command::SaveChat)]
+        );
         assert_eq!(command("/emblem"), Some(Command::Emblem));
         assert_eq!([command("/notrade"), command("/nt")], [Some(Command::NoTrade), Some(Command::NoTrade)]);
         assert_eq!([command("/noctrl"), command("/nc")], [Some(Command::NoCtrl), Some(Command::NoCtrl)]);
@@ -3582,6 +3634,29 @@ mod tests {
         }
         // Words after a command without an argument are ignored.
         assert_eq!(command("/who is on"), Some(Command::Who));
+    }
+
+    #[test]
+    fn no_talk_hides_only_others_plain_chat() {
+        assert!(talk_hidden(true, false, true, false) && talk_hidden(true, false, false, true));
+        assert!(!talk_hidden(true, false, false, false), "both off");
+        assert!(!talk_hidden(false, false, true, true), "our own line");
+        assert!(!talk_hidden(true, true, true, true), "an NPC's coloured line");
+    }
+
+    #[test]
+    fn saves_each_tab_to_a_free_file() {
+        let folder = std::env::temp_dir().join(format!("rustnarok-savechat-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        let mut chat = fresh();
+        chat.push("hello there".into(), PUBLIC);
+        chat.layout(&six_px);
+        let names = |paths: Vec<PathBuf>| paths.iter().map(|path| path.file_name().unwrap().to_string_lossy().into_owned()).collect::<Vec<_>>();
+        assert_eq!(names(chat.save_logs(&folder, &labels())), ["Chat_Public.txt", "Chat_Battle.txt"]);
+        assert_eq!(std::fs::read_to_string(folder.join("Chat_Public.txt")).unwrap(), "hello there");
+        // Taken: the next free number.
+        assert_eq!(names(chat.save_logs(&folder, &labels())), ["Chat_Public_001.txt", "Chat_Battle_001.txt"]);
+        let _ = std::fs::remove_dir_all(&folder);
     }
 
     #[test]

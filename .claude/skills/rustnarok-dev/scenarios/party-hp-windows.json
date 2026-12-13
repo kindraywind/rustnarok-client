@@ -21,6 +21,7 @@
     {"as": "second", "settle": 2000},
     {"type": "/organize QAParty"},
     {"key": "Enter"},
+    {"key": "Enter"},
     {"wait": 1500},
     {"expect": {"windows_open": ["Party"]}},
     {"key": "Alt+Z"},

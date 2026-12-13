@@ -13,7 +13,7 @@
     {"say": "@warp prontera 156 180"}, {"settle": 1500},
     {"type": "/leave"}, {"key": "Enter"}, {"as": "second", "type": "/leave"}, {"as": "second", "key": "Enter"}, {"wait": 1500},
     {"say": "@recall {second}"}, {"as": "second", "settle": 2000},
-    {"type": "/organize QAMini"}, {"key": "Enter"}, {"wait_for": {"event": "PartyMade", "ms": 5000}}, {"wait": 500},
+    {"type": "/organize QAMini"}, {"key": "Enter"}, {"key": "Enter"}, {"wait_for": {"event": "PartyMade", "ms": 5000}}, {"wait": 500},
     {"key": "Alt+Z"},
     {"click_on": {"unit": "{second}"}, "button": "right"}, {"wait": 400},
     {"click_on": {"menu_item": "party"}},

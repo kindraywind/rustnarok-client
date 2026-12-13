@@ -1269,6 +1269,8 @@ pub const MAP_SIMPLE_EFFECT: u32 = 1 << 3;
 pub const MAP_NO_LOCK_ON: u32 = 1 << 4;
 /// Show the PvP rank counter.
 pub const MAP_COUNT_PK: u32 = 1 << 5;
+/// No party can be made or changed here.
+pub const MAP_NO_PARTY: u32 = 1 << 6;
 pub const MAP_BATTLEFIELD: u32 = 1 << 7;
 pub const MAP_NO_COSTUME: u32 = 1 << 8;
 pub const MAP_SUN_MOON_STAR_MIRACLE: u32 = 1 << 10;

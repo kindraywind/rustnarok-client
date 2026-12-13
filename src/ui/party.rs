@@ -283,6 +283,38 @@ impl Button {
     }
 }
 
+/// What `/organize name` comes to (`organize`).
+#[derive(Debug, PartialEq)]
+pub enum Organize {
+    Nothing,
+    /// A chat line in (255, 150, 110): a map without parties (1387).
+    Line(usize),
+    /// A notice box: a name with `#` (2839), or too long (531).
+    Box(usize),
+    /// The window to make a party opens with the name; its OK sends.
+    Open,
+}
+
+/// `/organize name`: refused on a map without parties, then nothing in a party, then the name's checks.
+pub fn organize(name: &str, in_party: bool, no_party_map: bool) -> Organize {
+    if no_party_map {
+        Organize::Line(1387)
+    } else if in_party {
+        Organize::Nothing
+    } else if name.contains('#') {
+        Organize::Box(2839)
+    } else if !name_fits(name) {
+        Organize::Box(531)
+    } else {
+        Organize::Open
+    }
+}
+
+/// Whether a character or party name is under 24 bytes in the data's code page.
+pub fn name_fits(name: &str) -> bool {
+    name.chars().map(rustnarok_client::net::text_bytes).sum::<usize>() <= NAME_BYTES
+}
+
 /// What Leave does once asked (`leave_decision`).
 #[derive(Debug, PartialEq, Clone, Copy)]
 pub enum Leaving {
@@ -1809,6 +1841,15 @@ mod tests {
             names,
             ["agency", "setup", "lock", "invite", "leave", "sort", "member:M1", "member:M2", "member:M3", "friends_tab", "party_tab", "party_mode"]
         );
+    }
+
+    #[test]
+    fn organize_checks_the_map_the_party_and_the_name() {
+        assert_eq!(organize("Crabs", false, true), Organize::Line(1387));
+        assert_eq!(organize("Crabs", true, false), Organize::Nothing);
+        assert_eq!(organize("Cr#bs", false, false), Organize::Box(2839));
+        assert_eq!(organize(&"x".repeat(24), false, false), Organize::Box(531));
+        assert_eq!(organize(&"x".repeat(23), false, false), Organize::Open);
     }
 
     #[test]

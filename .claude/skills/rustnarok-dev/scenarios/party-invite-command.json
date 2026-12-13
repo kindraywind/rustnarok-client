@@ -9,7 +9,7 @@
   "steps": [
     {"say": "@warp prontera 156 180"}, {"settle": 1500},
     {"type": "/leave"}, {"key": "Enter"}, {"as": "second", "type": "/leave"}, {"as": "second", "key": "Enter"}, {"wait": 1500},
-    {"type": "/organize QAInvite"}, {"key": "Enter"}, {"wait_for": {"event": "PartyMade", "ms": 5000}}, {"wait": 500},
+    {"type": "/organize QAInvite"}, {"key": "Enter"}, {"key": "Enter"}, {"wait_for": {"event": "PartyMade", "ms": 5000}}, {"wait": 500},
     {"expect": {"windows_open": ["Party"], "button": {"name": "invite"}}},
     {"click_on": {"button": "friends_tab"}}, {"wait": 300},
     {"expect": {"button": {"name": "friendsetup"}, "no_target": {"button": "invite"}}},
