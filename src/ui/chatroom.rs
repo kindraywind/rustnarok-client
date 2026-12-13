@@ -47,8 +47,12 @@ const OWNER: [u8; 3] = [0x36, 0x71, 0x6D];
 const MAKE_SIZE: [f32; 2] = [280.0, 120.0];
 const MAKE_FOOTER: f32 = 27.0;
 const BUTTON: [f32; 2] = [42.0, 20.0];
-/// Room sizes the limit choice cycles through.
-const LIMITS: [u16; 5] = [20, 12, 8, 4, 2];
+/// Room sizes the limit drop-down offers, as "N Ppl" (131); a new room starts at the last.
+pub const LIMITS: [u16; 6] = [2, 3, 5, 10, 15, 20];
+const PPL: usize = 131;
+/// The limit box and its drop button beside it.
+const LIMIT_BOX: [f32; 2] = [68.0, 16.0];
+const DROP_BUTTON: [f32; 2] = [18.0, 18.0];
 /// "Create Chat Room", "Private", "Public", "Chat Room".
 const MAKE_TITLE: usize = 125;
 /// "Room Setup": the owner's menu entry, and the make window's title when it changes the room.
@@ -103,6 +107,8 @@ pub struct Assets {
     ok: [Texture; 3],
     cancel: [Texture; 3],
     radio: [Texture; 2],
+    /// The limit's drop button: normal, under the pointer, pressed.
+    drop: [Texture; 3],
     /// The room window's box to type in.
     typed: Texture,
 }
@@ -120,6 +126,7 @@ impl Assets {
             ok: ["btn_ok", "btn_ok_a", "btn_ok_b"].map(image),
             cancel: ["btn_cancel", "btn_cancel_a", "btn_cancel_b"].map(image),
             radio: [image("radiobtn_off"), image("radiobtn_on")],
+            drop: ["a", "b", "c"].map(|look| image(&format!("basic_interface\\txtbox_btn_{look}"))),
             typed: gpu.solid(TYPED_FILL),
         }
     }
@@ -345,10 +352,33 @@ impl Room {
     }
 }
 
+/// A room's settings as this client last sent them, or as its board showed them on entering (no password then): Room
+/// Setup starts from them.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Settings {
+    pub title: String,
+    pub password: String,
+    pub public: bool,
+    pub limit: u16,
+}
+
+impl Settings {
+    /// What entering a room tells of it: its board's title, kind and limit.
+    pub fn from_sign(sign: &Sign) -> Self {
+        Self { title: sign.title.clone(), password: String::new(), public: sign.kind != 0, limit: sign.limit }
+    }
+}
+
+/// The limit drop-down's words for a size: "20 Ppl".
+pub fn limit_label(limit: u16, messages: &[String]) -> String {
+    format!("{limit} {}", messages.get(PPL).map_or("", String::as_str))
+}
+
 /// The window making a room: title, size, open or with a password.
 pub struct Make {
     pub title: String,
-    limit: usize,
+    /// The room's size: one of LIMITS, or what Room Setup found.
+    pub limit: u16,
     pub public: bool,
     pub password: String,
     /// Typing goes to the password, not the title.
@@ -360,6 +390,7 @@ pub struct Make {
 #[derive(Debug, PartialEq, Clone, Copy)]
 pub enum MakeHit {
     Title,
+    /// The limit's drop button: the sizes to pick from.
     Limit,
     Public(bool),
     Password,
@@ -370,23 +401,24 @@ pub enum MakeHit {
 
 impl Default for Make {
     fn default() -> Self {
-        Self { title: String::new(), limit: 0, public: true, password: String::new(), on_password: false, editing: false }
+        Self { title: String::new(), limit: LIMITS[LIMITS.len() - 1], public: true, password: String::new(), on_password: false, editing: false }
     }
 }
 
 impl Make {
-    /// The window filled from the room's sign, to change it (the password isn't known: it starts empty).
-    pub fn from_sign(sign: &Sign) -> Self {
-        let limit = LIMITS.iter().position(|&limit| limit == sign.limit).unwrap_or(0);
-        Self { title: sign.title.clone(), limit, public: sign.kind != 0, editing: true, ..Self::default() }
+    /// Room Setup: the window filled from the room's kept settings, its password and real size included.
+    pub fn setup(settings: &Settings) -> Self {
+        let Settings { title, password, public, limit } = settings.clone();
+        Self { title, limit, public, password, editing: true, ..Self::default() }
+    }
+
+    /// What OK sends.
+    pub fn settings(&self) -> Settings {
+        Settings { title: self.title.trim().to_owned(), password: self.password.clone(), public: self.public, limit: self.limit }
     }
 
     fn corner() -> [f32; 2] {
         [((screen()[0] - MAKE_SIZE[0]) / 2.0).floor(), ((screen()[1] - MAKE_SIZE[1]) / 2.0).floor()]
-    }
-
-    pub fn limit(&self) -> u16 {
-        LIMITS[self.limit]
     }
 
     /// The rows: title, then the limit, then open or private and the password.
@@ -411,7 +443,7 @@ impl Make {
             MakeHit::Cancel
         } else if contains(offset(title, [60.0, 0.0]), [200.0, 16.0], local) {
             MakeHit::Title
-        } else if contains(offset(limit, [60.0, 0.0]), [40.0, 16.0], local) {
+        } else if contains(offset(limit, [60.0 + LIMIT_BOX[0], -1.0]), DROP_BUTTON, local) {
             MakeHit::Limit
         } else if contains(offset(mode, [60.0, 0.0]), [50.0, 16.0], local) {
             MakeHit::Public(true)
@@ -429,7 +461,8 @@ impl Make {
         match hit {
             MakeHit::Title => self.on_password = false,
             MakeHit::Password => self.on_password = true,
-            MakeHit::Limit => self.limit = (self.limit + 1) % LIMITS.len(),
+            // The pick list under the box is the caller's (see `limit_list`).
+            MakeHit::Limit => {}
             MakeHit::Public(public) => {
                 self.public = public;
                 self.on_password = !public;
@@ -438,6 +471,32 @@ impl Make {
             MakeHit::Cancel | MakeHit::Window => {}
         }
         false
+    }
+
+    /// Where the limit's pick list opens: under its box.
+    pub fn limit_list() -> [f32; 2] {
+        offset(Self::corner(), offset(Self::places()[1], [60.0, LIMIT_BOX[1] + 1.0]))
+    }
+
+    /// The window's boxes and buttons on screen (for the test driver).
+    pub fn button_boxes() -> Vec<(String, [f32; 4])> {
+        let [title, limit, mode] = Self::places();
+        let footer = MAKE_SIZE[1] - MAKE_FOOTER;
+        [
+            ("room_make_title", offset(title, [60.0, 0.0]), [200.0, 16.0]),
+            ("room_make_limit", offset(limit, [60.0 + LIMIT_BOX[0], -1.0]), DROP_BUTTON),
+            ("room_make_public", offset(mode, [60.0, 0.0]), [50.0, 16.0]),
+            ("room_make_private", offset(mode, [110.0, 0.0]), [50.0, 16.0]),
+            ("room_make_password", offset(mode, [165.0, 0.0]), [95.0, 16.0]),
+            ("room_make_ok", [MAKE_SIZE[0] - 110.0, footer + 4.0], BUTTON),
+            ("room_make_cancel", [MAKE_SIZE[0] - 60.0, footer + 4.0], BUTTON),
+        ]
+        .into_iter()
+        .map(|(name, place, size)| {
+            let [x, y] = offset(Self::corner(), place);
+            (name.to_owned(), [x, y, size[0], size[1]])
+        })
+        .collect()
     }
 
     pub fn type_text(&mut self, text: &str) {
@@ -475,8 +534,12 @@ impl Make {
         layer.texts.push(("Title :".to_owned(), at(offset(title, [0.0, 1.0])), [0, 0, 0]));
         field(layer, offset(title, [60.0, 0.0]), 200.0, typed(&self.title, !self.on_password));
         layer.texts.push(("Limit :".to_owned(), at(offset(limit, [0.0, 1.0])), [0, 0, 0]));
-        field(layer, offset(limit, [60.0, 0.0]), 40.0, self.limit().to_string());
-        layer.texts.push((message(130).to_owned(), at(offset(limit, [115.0, 1.0])), [0, 0, 0]));
+        // ponytail: the limit box and its button stand where this window's own rows put them, not the game's places.
+        field(layer, offset(limit, [60.0, 0.0]), LIMIT_BOX[0], limit_label(self.limit, messages));
+        let drop = offset(limit, [60.0 + LIMIT_BOX[0], -1.0]);
+        let look = if self.hit(pointer.0) == Some(MakeHit::Limit) { 1 + usize::from(pointer.1) } else { 0 };
+        layer.sprites.push((&assets.drop[look], at(drop), DROP_BUTTON));
+        layer.texts.push((message(130).to_owned(), at(offset(limit, [160.0, 1.0])), [0, 0, 0]));
         for (public, x, label) in [(true, 60.0, PUBLIC), (false, 110.0, PRIVATE)] {
             let radio = &assets.radio[usize::from(self.public == public)];
             layer.sprites.push((radio, at(offset(mode, [x, 2.0])), radio.size));
@@ -551,13 +614,17 @@ mod tests {
         room.start_resize([0.0; 2]);
         assert!(room.resize_to([40.0, 70.0]) && room.stop_resize() && !room.resize_to([0.0; 2]));
         assert_eq!((room.size, room.divider()), ([312.0, 184.0], 248.0));
-        // Room Setup starts from the room: its title, size and privacy.
-        let make = Make::from_sign(&sign);
-        assert_eq!((make.title.as_str(), make.limit(), make.public, make.editing), ("QA room", 12, false, true));
+        // Room Setup starts from the kept settings: the password and a size not in the list are kept; entering keeps the
+        // board's words with no password.
+        let kept = Settings { title: "QA room".into(), password: "pw12".into(), public: false, limit: 12 };
+        let make = Make::setup(&kept);
+        assert_eq!((make.title.as_str(), make.limit, make.public, make.password.as_str(), make.editing), ("QA room", 12, false, "pw12", true));
+        assert_eq!(make.settings(), kept);
+        assert_eq!(Settings::from_sign(&sign), Settings { password: String::new(), ..kept });
     }
 
     #[test]
-    fn signs_count_and_makes_cycle() {
+    fn signs_count_and_makes_pick_sizes() {
         let sign = Sign { id: 1, limit: 20, users: 3, kind: 1, title: "Hi".into() };
         assert_eq!(sign.text(), "Hi (3/20)");
         assert_eq!(Sign { kind: 3, ..sign }.text(), "Hi");
@@ -565,8 +632,18 @@ mod tests {
         let mut make = Make::default();
         make.type_text("Trade\u{8} room");
         assert_eq!(make.title, "Trade room");
+        // A new room is for 20; the drop button offers 2 to 20 and a click leaves the size as it was.
+        assert_eq!(make.limit, 20);
         assert!(!make.click(MakeHit::Limit));
-        assert_eq!(make.limit(), 12);
+        assert_eq!(make.limit, 20);
+        let messages: Vec<String> = (0..=PPL).map(|id| if id == PPL { "Ppl".into() } else { String::new() }).collect();
+        assert_eq!(LIMITS.map(|limit| limit_label(limit, &messages)), ["2 Ppl", "3 Ppl", "5 Ppl", "10 Ppl", "15 Ppl", "20 Ppl"]);
+        let boxes = Make::button_boxes();
+        let drop = boxes.iter().find(|(name, _)| name == "room_make_limit").unwrap().1;
+        assert_eq!(make.hit([drop[0] + 9.0, drop[1] + 9.0]), Some(MakeHit::Limit));
+        assert_eq!(make.hit([drop[0] - 9.0, drop[1] + 9.0]), Some(MakeHit::Window));
+        // The pick list opens under the limit box.
+        assert_eq!(Make::limit_list(), [drop[0] - LIMIT_BOX[0], drop[1] + 1.0 + LIMIT_BOX[1] + 1.0]);
         make.click(MakeHit::Public(false));
         make.type_text("123456789");
         assert_eq!(make.password, "12345678");

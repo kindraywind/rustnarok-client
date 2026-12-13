@@ -1701,6 +1701,8 @@ struct Game {
     /// The room we're in, and the window making one.
     room: Option<chatroom::Room>,
     room_make: Option<chatroom::Make>,
+    /// The room's settings as last sent or found on entering: Room Setup starts from them.
+    room_settings: chatroom::Settings,
     /// The emotion list (Alt+L), when open.
     emotion_list: Option<emotion_list::List>,
     /// When the last emotion went out (`emotion::may_send`).
@@ -2429,6 +2431,8 @@ enum Choice {
     RoomKick(usize),
     /// The room's owner changes the room: its title, size, password.
     RoomSetup,
+    /// The room maker's size, picked from its drop-down.
+    RoomLimit(u16),
     /// A tracked quest: its details in the quest window, or put it aside.
     QuestInfo(u32),
     QuestAside(u32),
