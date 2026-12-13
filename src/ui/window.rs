@@ -22,6 +22,9 @@ pub struct Chrome {
     buttons: [[Texture; 2]; 3],
     pub white: Texture,
     pub border: Texture,
+    /// A text box's caret and its selection, as the chat line's.
+    pub caret: Texture,
+    pub selection: Texture,
     /// The footer strip's pieces, rounded ends around a middle to stretch: the 21 px set and the 29 px one.
     footers: [[Texture; 3]; 2],
     tooltip: Texture,
@@ -73,6 +76,8 @@ impl Chrome {
             buttons: ["base", "mini", "close"].map(|name| ["off", "on"].map(|state| image(format!("{basic}sys_{name}_{state}.bmp")))),
             white: gpu.solid([255; 4]),
             border: gpu.solid(BORDER),
+            caret: gpu.solid([0x40, 0x40, 0x40, 0xFF]),
+            selection: gpu.solid([0xA8, 0xC8, 0xF0, 0xFF]),
             footers: ["", "2"].map(|set| ["left", "mid", "right"].map(|part| image(format!("{basic}btnbar_{part}{set}.bmp")))),
             tooltip: gpu.solid(TOOLTIP),
             whole_fill: gpu.solid([0, 0, 0, 0x88]),

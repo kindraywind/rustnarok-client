@@ -2728,10 +2728,34 @@ impl Game {
 
     /// Typing in a 1:1 window whispers that partner, the same packet as the chat's name box; the line shows when the
     /// server says it arrived.
-    pub(crate) fn send_focused_talk(&mut self) {
-        let Some((partner, text)) = self.talks.take_input() else { return };
-        self.whisper(&partner, &text);
-        self.chat.note_recent(&partner);
+    /// `/q` closes the window and `/savechat` saves its log; any other `/` command comes back, to run as if typed in the
+    /// chat.
+    pub(crate) fn send_focused_talk(&mut self) -> Option<String> {
+        let (partner, text) = self.talks.take_input()?;
+        match whisper::talk_line(&text) {
+            whisper::TalkLine::Whisper(text) => {
+                self.whisper(&partner, text);
+                self.chat.note_recent(&partner);
+            }
+            whisper::TalkLine::Close => {
+                self.talks.close(&partner);
+                self.sync_esc();
+            }
+            whisper::TalkLine::Save => {
+                let lines = self.talks.log_of(&partner);
+                self.save_talk(&partner, &lines);
+            }
+            whisper::TalkLine::Command(command) => return Some(command.to_owned()),
+        }
+        None
+    }
+
+    /// A 1:1 window's log, saved.
+    fn save_talk(&mut self, partner: &str, lines: &[String]) {
+        match whisper::save_log(std::path::Path::new(screenshot::FOLDER), partner, lines) {
+            Ok(path) => self.chat_line(format!("Chat saved: {}", path.display()), CHAT_ITEM),
+            Err(_) => self.chat_line("Chat was not saved.".into(), CHAT_ERROR),
+        }
     }
 
     pub(crate) fn open_friend_setup(&mut self) {
@@ -2782,10 +2806,7 @@ impl Game {
         }
         if let Some((index, hit)) = self.talks.hit(cursor) {
             match self.talks.click(index, hit, cursor) {
-                whisper::TalkClick::Save(partner, lines) => match whisper::save_log(std::path::Path::new(screenshot::FOLDER), &partner, &lines) {
-                    Ok(path) => self.chat_line(format!("Chat saved: {}", path.display()), CHAT_ITEM),
-                    Err(_) => self.chat_line("Chat was not saved.".into(), CHAT_ERROR),
-                },
+                whisper::TalkClick::Save(partner, lines) => self.save_talk(&partner, &lines),
                 whisper::TalkClick::Friend(partner) => {
                     let _ = self.session.add_friend(&partner);
                 }

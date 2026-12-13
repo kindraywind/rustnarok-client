@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 
 use rustnarok_client::text::Font;
 
+use crate::line_edit::{Caret, History, Move};
 use crate::window::{Chrome, Frame, TITLE_HEIGHT, TitleHit};
 use crate::{Layer, contains, screen};
 
@@ -166,7 +167,9 @@ const INPUT_BOX: ([f32; 2], [f32; 2]) = ([4.0, HEIGHT - 22.0], [WIDTH - 8.0, 16.
 const LOG_TOP: f32 = TITLE_HEIGHT + 22.0;
 const LOG_BOTTOM: f32 = HEIGHT - 26.0;
 const LINE_CAP: usize = 200;
-const INPUT_CAP: usize = 80;
+/// The log's text width and its rows.
+const LOG_WIDTH: f32 = WIDTH - 12.0;
+const LOG_ROWS: usize = ((LOG_BOTTOM - LOG_TOP) / LINE) as usize;
 
 #[derive(Debug, PartialEq)]
 pub enum TalkHit {
@@ -189,7 +192,12 @@ pub enum TalkClick {
 struct Talk {
     partner: String,
     lines: Vec<String>,
+    /// The input, edited like the chat line, with its own lines sent for Up / Down.
     input: String,
+    caret: Caret,
+    history: History,
+    /// The log's rows scrolled back from the newest.
+    scroll: usize,
     typing: bool,
     menu: bool,
     frame: Frame,
@@ -221,9 +229,14 @@ impl Talks {
         self.windows.iter().filter(|talk| talk.frame.open).map(|talk| format!("Whisper:{}", talk.partner)).collect()
     }
 
-    /// Each window's partner, lines and whether its input has the caret, the front one last.
-    pub fn logs(&self) -> impl Iterator<Item = (&str, &[String], bool)> {
-        self.windows.iter().map(|talk| (talk.partner.as_str(), talk.lines.as_slice(), talk.typing))
+    /// Each window's partner, lines, input and whether the input has the caret, the front one last.
+    pub fn logs(&self) -> impl Iterator<Item = (&str, &[String], &str, bool)> {
+        self.windows.iter().map(|talk| (talk.partner.as_str(), talk.lines.as_slice(), talk.input.as_str(), talk.typing))
+    }
+
+    /// `partner`'s log, if their window is open.
+    pub fn log_of(&self, partner: &str) -> Vec<String> {
+        self.index_of(partner).map(|index| self.windows[index].lines.clone()).unwrap_or_default()
     }
 
     /// Opens that partner's window, or brings the open one to the front.
@@ -242,7 +255,17 @@ impl Talks {
         let step = self.windows.len() as f32;
         let mut frame = Frame::new([160.0 + step * 24.0, 140.0 + step * 24.0], WIDTH);
         frame.open = true;
-        self.windows.push(Talk { partner: partner.to_owned(), lines: Vec::new(), input: String::new(), typing: false, menu: false, frame });
+        self.windows.push(Talk {
+            partner: partner.to_owned(),
+            lines: Vec::new(),
+            input: String::new(),
+            caret: Caret::default(),
+            history: History::default(),
+            scroll: 0,
+            typing: false,
+            menu: false,
+            frame,
+        });
     }
 
     /// A whisper line for `name`'s window: an open one takes it and comes to the front; with none, one opens for it when
@@ -270,6 +293,7 @@ impl Talks {
     pub fn push_line(&mut self, partner: &str, line: String) {
         let Some(talk) = self.windows.iter_mut().find(|talk| talk.partner.eq_ignore_ascii_case(partner)) else { return };
         talk.lines.push(line);
+        talk.scroll = 0;
         if talk.lines.len() > LINE_CAP {
             let extra = talk.lines.len() - LINE_CAP;
             talk.lines.drain(0..extra);
@@ -278,6 +302,22 @@ impl Talks {
 
     pub fn close_front(&mut self) {
         self.windows.pop();
+    }
+
+    /// Closes `partner`'s window (`/q` typed in it).
+    pub fn close(&mut self, partner: &str) {
+        if let Some(index) = self.index_of(partner) {
+            self.windows.remove(index);
+        }
+    }
+
+    /// The wheel over a window scrolls its log by `rows` (as the chat's); whether it was over one.
+    pub fn wheel(&mut self, cursor: [f32; 2], rows: i32, font: &Font) -> bool {
+        let Some((index, _)) = self.hit(cursor) else { return false };
+        let talk = &mut self.windows[index];
+        let total = log_rows(&talk.lines, LOG_WIDTH, &|text| font.width(text)).len();
+        talk.scroll = scrolled(talk.scroll, rows, total, LOG_ROWS);
+        true
     }
 
     pub fn hit(&self, cursor: [f32; 2]) -> Option<(usize, TalkHit)> {
@@ -327,22 +367,70 @@ impl Talks {
         }
     }
 
+    fn focused(&mut self) -> Option<&mut Talk> {
+        self.windows.iter_mut().find(|talk| talk.typing)
+    }
+
+    /// Types at the caret of the window being typed in (over the selection), up to the chat line's 234 bytes as sent.
     pub fn type_text(&mut self, text: &str) {
-        let Some(talk) = self.windows.iter_mut().find(|talk| talk.typing) else { return };
-        let room = INPUT_CAP.saturating_sub(talk.input.chars().count());
-        talk.input.extend(text.chars().filter(|character| !character.is_control()).take(room));
+        let Some(talk) = self.focused() else { return };
+        let text: String = text.chars().filter(|character| !character.is_control()).collect();
+        let fits = |candidate: &str| crate::chat::capped(candidate, crate::chat::MESSAGE_MOST).len() == candidate.len();
+        talk.caret.insert(&mut talk.input, &text, &fits);
     }
 
     pub fn backspace(&mut self) {
-        if let Some(talk) = self.windows.iter_mut().find(|talk| talk.typing) {
-            talk.input.pop();
+        if let Some(talk) = self.focused() {
+            talk.caret.backspace(&mut talk.input);
+        }
+    }
+
+    pub fn delete(&mut self) {
+        if let Some(talk) = self.focused() {
+            talk.caret.delete(&mut talk.input);
+        }
+    }
+
+    /// Left, Right, Home, End; with Shift they select.
+    pub fn go(&mut self, to: Move, select: bool) {
+        if let Some(talk) = self.focused() {
+            talk.caret.go(&talk.input, to, select);
+        }
+    }
+
+    pub fn select_all(&mut self) {
+        if let Some(talk) = self.focused() {
+            talk.caret.select_all(&talk.input);
+        }
+    }
+
+    /// The selected text, for the clipboard.
+    pub fn selected(&self) -> String {
+        let talk = self.windows.iter().find(|talk| talk.typing);
+        talk.and_then(|talk| talk.caret.selection(&talk.input).map(|range| talk.input[range].to_owned())).unwrap_or_default()
+    }
+
+    /// Takes the selection out (Ctrl+X); returns it.
+    pub fn cut(&mut self) -> String {
+        self.focused().map(|talk| talk.caret.take_selection(&mut talk.input)).unwrap_or_default()
+    }
+
+    /// Up / Down: the lines sent from this window, the unsent text back past the newest.
+    pub fn recall(&mut self, up: bool) {
+        let Some(talk) = self.focused() else { return };
+        let line = if up { talk.history.up(&talk.input) } else { talk.history.down() }.map(str::to_owned);
+        if let Some(line) = line {
+            talk.input = line;
+            talk.caret.reset();
         }
     }
 
     /// The focused window's partner and the text just sent.
     pub fn take_input(&mut self) -> Option<(String, String)> {
-        let talk = self.windows.iter_mut().find(|talk| talk.typing)?;
+        let talk = self.focused()?;
         let text = std::mem::take(&mut talk.input);
+        talk.caret.reset();
+        talk.history.sent(&text);
         let text = text.trim().to_owned();
         (!text.is_empty()).then(|| (talk.partner.clone(), text))
     }
@@ -378,12 +466,15 @@ impl Talks {
         boxes
     }
 
-    pub fn draw<'a>(&self, layer: &mut Layer<'a>, chrome: &'a Chrome, font: &Font, messages: &[String], pointer: ([f32; 2], bool)) {
+    /// Each window over the ones before it, its menu over its log; `caret` when the caret blinks on.
+    pub fn draw<'a>(&self, layer: &mut Layer<'a>, chrome: &'a Chrome, font: &Font, messages: &[String], pointer: ([f32; 2], bool), caret: bool) {
         let label = |id: usize, fallback: &str| messages.get(id).filter(|text| !text.is_empty()).cloned().unwrap_or_else(|| fallback.to_owned());
+        let measure = |text: &str| font.width(text);
         for talk in &self.windows {
             if !talk.frame.open {
                 continue;
             }
+            layer.esc(crate::escape::WindowId::Whisper);
             talk.frame.draw_title(layer, chrome, &talk.partner, pointer.0);
             if talk.frame.minimized {
                 continue;
@@ -396,7 +487,32 @@ impl Talks {
             layer.sprites.push((&chrome.border, at([0.0, HEIGHT - 1.0]), [WIDTH, 1.0]));
             layer.sprites.push((&chrome.border, at(MENU_BUTTON), MENU_BUTTON_SIZE));
             layer.texts.push(("Menu".to_owned(), at([MENU_BUTTON[0] + 6.0, MENU_BUTTON[1] + 1.0]), [0, 0, 0]));
+            // The log wrapped to its width, scrolled back from the newest.
+            let rows = log_rows(&talk.lines, LOG_WIDTH, &measure);
+            let end = rows.len() - talk.scroll.min(rows.len());
+            for (row, text) in rows[end.saturating_sub(LOG_ROWS)..end].iter().enumerate() {
+                // ponytail: black on the white window. The chat's yellow would vanish there.
+                layer.texts.push((text.clone(), at([6.0, LOG_TOP + row as f32 * LINE]), [0, 0, 0]));
+            }
+            // The input: a white box in a grey line, the part around the caret that fits, the selection and the caret.
+            let (corner, size) = INPUT_BOX;
+            layer.sprites.push((&chrome.border, at(corner), size));
+            layer.sprites.push((&chrome.white, at([corner[0] + 1.0, corner[1] + 1.0]), [size[0] - 2.0, size[1] - 2.0]));
+            let text = &talk.input;
+            let caret_at = talk.caret.at(text);
+            let shown = shown_part(text, caret_at, size[0] - 6.0, &measure);
+            let [x, y] = [corner[0] + 3.0, corner[1] + 1.0];
+            if let Some(range) = talk.caret.selection(text).filter(|_| talk.typing) {
+                let [from, to] = [range.start, range.end].map(|at| at.clamp(shown.start, shown.end));
+                layer.sprites.push((&chrome.selection, at([x + measure(&text[shown.start..from]), y]), [measure(&text[from..to]), font.line_height()]));
+            }
+            layer.texts.push((text[shown.clone()].to_owned(), at([x, y]), [0, 0, 0]));
+            if talk.typing && caret {
+                layer.sprites.push((&chrome.caret, at([x + measure(&text[shown.start..caret_at]), y + 1.0]), [1.0, font.line_height() - 2.0]));
+            }
             if talk.menu {
+                // Over the log, text included.
+                layer.esc(crate::escape::WindowId::Whisper);
                 let save = label(SAVE_MESSAGE, "Save Chat as Text File");
                 let friend = label(FRIEND_MESSAGE, "Register as a Friend");
                 layer.sprites.push((&chrome.border, at([4.0, MENU_ROW]), [WIDTH - 8.0, LINE]));
@@ -404,16 +520,6 @@ impl Talks {
                 layer.texts.push((save, at([8.0, MENU_ROW]), [0, 0, 0]));
                 layer.texts.push((friend, at([8.0, MENU_ROW + LINE]), [0, 0, 0]));
             }
-            let rows = ((LOG_BOTTOM - LOG_TOP) / LINE) as usize;
-            let shown = talk.lines.len().saturating_sub(rows);
-            for (row, line) in talk.lines.iter().skip(shown).enumerate() {
-                let text = window_fit(font, line, WIDTH - 12.0);
-                // ponytail: black on the white window. The chat's yellow would vanish there.
-                layer.texts.push((text, at([6.0, LOG_TOP + row as f32 * LINE]), [0, 0, 0]));
-            }
-            layer.sprites.push((&chrome.border, at(INPUT_BOX.0), INPUT_BOX.1));
-            let typed = if talk.typing { format!("{}_", talk.input) } else { talk.input.clone() };
-            layer.texts.push((typed, at([INPUT_BOX.0[0] + 3.0, INPUT_BOX.0[1] + 1.0]), [0, 0, 0]));
         }
     }
 
@@ -454,15 +560,42 @@ impl Talk {
     }
 }
 
-fn window_fit(font: &Font, text: &str, width: f32) -> String {
-    if font.width(text) <= width {
-        return text.to_owned();
+/// What a line typed in a 1:1 window does: one starting with `/` is a command, `/q` closing the window and `/savechat`
+/// saving its log; any other runs as if typed in the chat.
+#[derive(Debug, PartialEq)]
+pub enum TalkLine<'a> {
+    Whisper(&'a str),
+    Close,
+    Save,
+    Command(&'a str),
+}
+
+pub fn talk_line(text: &str) -> TalkLine<'_> {
+    match text {
+        "/q" | "/ㅂ" => TalkLine::Close,
+        "/savechat" => TalkLine::Save,
+        _ if text.starts_with('/') => TalkLine::Command(text),
+        _ => TalkLine::Whisper(text),
     }
-    let mut cut = text.to_owned();
-    while !cut.is_empty() && font.width(&format!("{cut}...")) > width {
-        cut.pop();
-    }
-    format!("{cut}...")
+}
+
+/// The log's rows: each line wrapped to `width` as the chat wraps, oldest first.
+fn log_rows(lines: &[String], width: f32, measure: &dyn Fn(&str) -> f32) -> Vec<String> {
+    lines.iter().flat_map(|line| crate::chat::wrap(line, width, measure)).collect()
+}
+
+/// The scroll after the wheel moved `rows` (back is negative, as the chat's), kept between the newest row and the
+/// oldest page.
+fn scrolled(scroll: usize, rows: i32, total: usize, shown: usize) -> usize {
+    (scroll as i32 - rows).clamp(0, total.saturating_sub(shown) as i32) as usize
+}
+
+/// The bytes of a one-line box's text shown in `width`: from where the text up to the caret still fits, as far as fits.
+fn shown_part(text: &str, caret: usize, width: f32, measure: &dyn Fn(&str) -> f32) -> std::ops::Range<usize> {
+    let from = text[..caret].char_indices().map(|(at, _)| at).find(|&from| measure(&text[from..caret]) <= width).unwrap_or(caret);
+    let ends = text[from..].char_indices().map(|(at, character)| from + at + character.len_utf8());
+    let end = ends.take_while(|&end| measure(&text[from..end]) <= width).last().unwrap_or(from).max(caret);
+    from..end
 }
 
 /// Writes the log next to the screenshots (`ScreenShot/whisper-<name>.txt`).
@@ -834,6 +967,59 @@ mod tests {
         away.set("   ");
         assert!(away.reply("Drops").is_none());
         assert!(away.text().is_none());
+    }
+
+    #[test]
+    fn the_talk_input_edits_like_the_chat_line() {
+        let mut talks = Talks::default();
+        talks.open_typing("Poring");
+        talks.type_text("abc");
+        talks.go(Move::Left, false);
+        talks.go(Move::Left, false);
+        talks.type_text("X");
+        talks.go(Move::Home, false);
+        talks.type_text("H");
+        assert_eq!(talks.windows[0].input, "HaXbc");
+        talks.go(Move::End, false);
+        talks.go(Move::Left, true);
+        assert_eq!(talks.cut(), "c");
+        assert_eq!(talks.take_input(), Some(("Poring".to_owned(), "HaXb".to_owned())));
+        // Up brings the line sent back; Down the empty draft.
+        talks.recall(true);
+        assert_eq!(talks.windows[0].input, "HaXb");
+        talks.recall(false);
+        assert_eq!(talks.windows[0].input, "");
+        // 234 bytes as sent, as the chat line.
+        talks.type_text(&"a".repeat(300));
+        assert_eq!(talks.windows[0].input.len(), crate::chat::MESSAGE_MOST);
+    }
+
+    #[test]
+    fn a_slash_line_in_a_talk_window_is_a_command() {
+        assert_eq!(talk_line("hello"), TalkLine::Whisper("hello"));
+        assert_eq!(talk_line("/q"), TalkLine::Close);
+        assert_eq!(talk_line("/ㅂ"), TalkLine::Close);
+        assert_eq!(talk_line("/savechat"), TalkLine::Save);
+        assert_eq!(talk_line("/where"), TalkLine::Command("/where"));
+        assert_eq!(talk_line("/quit"), TalkLine::Command("/quit"));
+    }
+
+    #[test]
+    fn the_talk_log_wraps_and_scrolls() {
+        // Six pixels a character.
+        let measure = |text: &str| text.chars().count() as f32 * 6.0;
+        let lines = ["Poring : one two three".to_owned(), "me : hi".to_owned()];
+        assert_eq!(log_rows(&lines, 60.0, &measure), ["Poring :", "one two", "three", "me : hi"]);
+        // Back (rows up) and forward, kept between the newest row and the oldest page.
+        assert_eq!(scrolled(0, 3, 10, 7), 0);
+        assert_eq!(scrolled(0, -2, 10, 7), 2);
+        assert_eq!(scrolled(2, -3, 10, 7), 3);
+        assert_eq!(scrolled(3, 1, 10, 7), 2);
+        assert_eq!(scrolled(0, -3, 5, 7), 0);
+        // The input shows the part around the caret that fits.
+        assert_eq!(shown_part("abcdef", 6, 24.0, &measure), 2..6);
+        assert_eq!(shown_part("abcdef", 1, 24.0, &measure), 0..4);
+        assert_eq!(shown_part("ab", 2, 24.0, &measure), 0..2);
     }
 
     #[test]
