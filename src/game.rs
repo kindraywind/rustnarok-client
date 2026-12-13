@@ -3030,8 +3030,8 @@ impl Game {
     /// An emotion list click: `command` replaces the text of the macro box being typed in while the macro window is
     /// open (nothing when none is), else the chat line's, which takes the caret.
     pub(crate) fn put_command(&mut self, command: &str) {
-        if let Some(window) = &self.macro_window {
-            window.put(&mut self.macro_lines, command);
+        if let Some(window) = &mut self.macro_window {
+            window.put(command);
             return;
         }
         if !self.chat_mode.chat_line_open() {
@@ -3060,13 +3060,21 @@ impl Game {
 
     /// Opens the macro window, or closes it keeping what was typed.
     pub(crate) fn toggle_macro_window(&mut self) {
-        if self.macro_window.take().is_none() {
-            self.macro_window = Some(macros::Window::default());
-            escape::touch(&mut self.esc_order, escape::WindowId::Macros);
-        } else {
-            macros::save(macros::path().as_deref(), &self.macro_lines);
+        if self.close_macro_window() {
             escape::remove(&mut self.esc_order, escape::WindowId::Macros);
+        } else {
+            self.macro_window = Some(macros::Window::new(&self.macro_lines));
+            escape::touch(&mut self.esc_order, escape::WindowId::Macros);
         }
+    }
+
+    /// Every close of the macro window (its button, Alt+M, Esc, closing all) keeps its boxes and saves. False when it
+    /// wasn't open.
+    pub(crate) fn close_macro_window(&mut self) -> bool {
+        let Some(window) = self.macro_window.take() else { return false };
+        window.store(&mut self.macro_lines);
+        macros::save(macros::path().as_deref(), &self.macro_lines);
+        true
     }
 
     /// A text box has the caret. The chat line does while it is open, and so does a window's field while it is typed in.
@@ -3173,9 +3181,7 @@ impl Game {
         }
         self.basic_info.menu_open = false;
         self.equipment.swapping = false;
-        if self.macro_window.take().is_some() {
-            macros::save(macros::path().as_deref(), &self.macro_lines);
-        }
+        self.close_macro_window();
         self.emotion_list = None;
         self.world_map = None;
         self.minimap_window.close();
@@ -4225,11 +4231,7 @@ impl Game {
             }
             RoomMake => self.room_make = None,
             EmotionList => self.emotion_list = None,
-            Macros => {
-                if self.macro_window.take().is_some() {
-                    macros::save(macros::path().as_deref(), &self.macro_lines);
-                }
-            }
+            Macros => drop(self.close_macro_window()),
             VendSetup => {
                 let _ = self.session.open_shop("", false, &[]);
                 self.vend_setup = None;

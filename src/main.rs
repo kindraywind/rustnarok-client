@@ -372,6 +372,8 @@ const MIN_EFFECT_OFF: usize = 688;
 /// (70 + the result), how it ended (75 done, 76 failed, 74 cancelled), too heavy.
 /// "Invalid Command", in yellow.
 const INVALID_COMMAND: usize = 95;
+/// "It cannot be used because it contains an Item Tag.": a macro line with a link tag.
+const MACRO_LINK_TAG: usize = 3667;
 const TRADE_ASKS: usize = 93;
 const TRADE_NO_ONE: usize = 71;
 const TRADE_DONE: usize = 75;
@@ -5108,9 +5110,7 @@ impl App {
                 None if game.navi_window.as_ref().is_some_and(|window| window.typing) => game.navi_window.as_mut().unwrap().type_text(text),
                 None if game.catalog.as_ref().is_some_and(|catalog| catalog.focus.is_some()) => game.catalog.as_mut().unwrap().type_text(text),
                 None if game.room_make.is_some() => game.room_make.as_mut().unwrap().type_text(text),
-                None if game.macro_window.as_ref().is_some_and(|window| window.editing.is_some()) => {
-                    game.macro_window.as_ref().unwrap().type_text(&mut game.macro_lines, text)
-                }
+                None if game.macro_window.as_ref().is_some_and(|window| window.editing.is_some()) => game.macro_window.as_mut().unwrap().type_text(text),
                 None if game.vend_setup.as_ref().is_some_and(vend::Setup::typing) => game.vend_setup.as_mut().unwrap().type_text(text),
                 None if game.buying_setup.as_ref().is_some_and(|setup| setup.focus.is_some()) => game.buying_setup.as_mut().unwrap().type_text(text),
                 None if game.mail.typing() => game.mail.type_text(text),
