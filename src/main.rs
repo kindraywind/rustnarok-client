@@ -1703,6 +1703,8 @@ struct Game {
     room_make: Option<chatroom::Make>,
     /// The emotion list (Alt+L), when open.
     emotion_list: Option<emotion_list::List>,
+    /// When the last emotion went out (`emotion::may_send`).
+    emotion_sent: Option<Instant>,
     /// The macro window (Alt+M), when open, and the ten lines Alt+1 to Alt+0 send.
     macro_window: Option<macros::Window>,
     macro_lines: [String; macros::COUNT],

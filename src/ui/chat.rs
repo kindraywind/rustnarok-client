@@ -2052,6 +2052,13 @@ impl Chat {
         self.groups_open = false;
     }
 
+    /// The message box's text replaced from outside (an emotion list click): the caret goes there, at its end.
+    pub fn put_input(&mut self, text: &str) {
+        self.input = text.to_owned();
+        self.carets[0].reset();
+        self.reopened();
+    }
+
     /// The line opened again: what was typed is kept.
     pub fn reopened(&mut self) {
         self.stale = false;
@@ -2563,6 +2570,18 @@ mod tests {
 
     fn top(chat: &Chat) -> f32 {
         chat.at([0.0, 0.0])[1]
+    }
+
+    #[test]
+    fn puts_an_emotion_command_in_the_message_box() {
+        let mut chat = fresh();
+        chat.input = "typed".into();
+        chat.naming = true;
+        chat.put_input("/ho");
+        // The text is replaced, the message box has the caret, at its end.
+        assert_eq!((chat.input.as_str(), chat.focus()), ("/ho", "message"));
+        chat.type_text(" hi");
+        assert_eq!(chat.input, "/ho hi");
     }
 
     #[test]

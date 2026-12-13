@@ -84,6 +84,13 @@ impl Window {
         lines[line].extend(text.chars().filter(|character| !character.is_control()).take(room));
     }
 
+    /// Replaces the text of the line being edited, if one is.
+    pub fn put(&self, lines: &mut [String; COUNT], text: &str) {
+        if let Some(line) = self.editing {
+            lines[line] = text.chars().take(MOST).collect();
+        }
+    }
+
     pub fn backspace(&self, lines: &mut [String; COUNT]) {
         if let Some(line) = self.editing {
             lines[line].pop();
@@ -151,5 +158,11 @@ mod tests {
         window.backspace(&mut lines);
         window.type_text(&mut lines, "2\u{8}");
         assert_eq!(lines[3], "/l2");
+        // An emotion list click replaces the line being edited, and nothing without one.
+        window.put(&mut lines, "/ho");
+        assert_eq!(lines[3], "/ho");
+        window.editing = None;
+        window.put(&mut lines, "/!");
+        assert_eq!(lines.iter().filter(|line| *line == "/!").count(), 1);
     }
 }

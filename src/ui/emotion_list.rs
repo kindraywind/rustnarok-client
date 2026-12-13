@@ -1,4 +1,5 @@
-//! The emotion list (Alt+L, /emo, /emotion): every emotion the data lists, its picture and its command; a click shows it.
+//! The emotion list (Alt+L, /emo, /emotion): every emotion the data lists, its picture and its command. A click puts
+//! the command in the chat line (or the macro box being typed in), a double click shows the emotion.
 
 use rustnarok_client::text::Font;
 
@@ -19,18 +20,20 @@ const TITLE: usize = 542;
 #[derive(Debug, PartialEq, Clone, Copy)]
 pub enum Hit {
     Title(TitleHit),
-    /// An emotion, by ET_* number.
-    Emotion(u8),
+    /// An emotion: its ET_* number and its command (a message number).
+    Emotion(u8, usize),
     Window,
 }
 
 pub struct List {
     entries: Vec<(u8, usize)>,
+    /// Double clicks on an emotion, by ET_* number.
+    pub clicks: crate::window::Clicks,
 }
 
 impl Default for List {
     fn default() -> Self {
-        Self { entries: emotion::list() }
+        Self { entries: emotion::list(), clicks: Default::default() }
     }
 }
 
@@ -62,7 +65,7 @@ impl List {
         Some(
             (0..self.entries.len())
                 .find(|&index| contains(Self::cell_corner(index), CELL, local))
-                .map_or(Hit::Window, |index| Hit::Emotion(self.entries[index].0)),
+                .map_or(Hit::Window, |index| Hit::Emotion(self.entries[index].0, self.entries[index].1)),
         )
     }
 
@@ -102,7 +105,7 @@ impl List {
         let hovered = self.hit(pointer);
         for (index, &(kind, label)) in self.entries.iter().enumerate() {
             let cell = Self::cell_corner(index);
-            if hovered == Some(Hit::Emotion(kind)) {
+            if hovered == Some(Hit::Emotion(kind, label)) {
                 layer.sprites.push((&chrome.border, frame.at(cell), CELL));
                 layer.sprites.push((&chrome.white, frame.at(offset(cell, [1.0, 1.0])), [CELL[0] - 2.0, CELL[1] - 2.0]));
             }
@@ -138,10 +141,10 @@ mod tests {
         let list = List::default();
         let corner = list.corner();
         let at = |index: usize| offset(corner, offset(List::cell_corner(index), [CELL[0] / 2.0, CELL[1] / 2.0]));
-        assert_eq!(list.hit(at(0)), Some(Hit::Emotion(0)));
+        assert_eq!(list.hit(at(0)), Some(Hit::Emotion(0, 544)));
         // The fifth entry is ET 14 (/lv2), as the data orders them.
-        assert_eq!(list.hit(at(4)), Some(Hit::Emotion(14)));
-        assert_eq!(list.hit(at(63)), Some(Hit::Emotion(80)));
+        assert_eq!(list.hit(at(4)), Some(Hit::Emotion(14, 548)));
+        assert_eq!(list.hit(at(63)), Some(Hit::Emotion(80, 1517)));
         assert_eq!(list.hit([0.0, 0.0]), None);
     }
 }

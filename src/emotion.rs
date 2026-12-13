@@ -112,6 +112,16 @@ pub fn list() -> Vec<(u8, usize)> {
 /// How long an emotion stays when its sprite doesn't say.
 pub const SHOWN_MS: f32 = 2500.0;
 
+/// The least time between two emotions the client sends; one asked for sooner is dropped without a word.
+const GAP: std::time::Duration = std::time::Duration::from_millis(2500);
+
+// ponytail: the game also holds emotions until its own one has played (or the server refused it); the time alone
+// stands in, since a hold the client misses clearing would stop every emotion after it.
+/// Whether an emotion may go out at `now`, the last one having gone at `last`.
+pub fn may_send(last: Option<std::time::Instant>, now: std::time::Instant) -> bool {
+    last.is_none_or(|last| now.saturating_duration_since(last) > GAP)
+}
+
 /// The sprite action of an emotion, by its ET_* number.
 pub fn sprite_action(kind: u8) -> Option<usize> {
     EMOTIONS.get(usize::from(kind)).map(|(action, _)| *action).filter(|&action| action < 1000)
@@ -146,5 +156,15 @@ mod tests {
         assert_eq!(by_command("hello"), None);
         assert_eq!(sprite_action(4), Some(5));
         assert_eq!(sprite_action(34), None);
+    }
+
+    #[test]
+    fn keeps_two_and_a_half_seconds_between_emotions() {
+        let start = std::time::Instant::now();
+        let after = |ms: u64| start + std::time::Duration::from_millis(ms);
+        assert!(may_send(None, start));
+        assert!(!may_send(Some(start), after(1000)));
+        assert!(!may_send(Some(start), after(2500)));
+        assert!(may_send(Some(start), after(2501)));
     }
 }
