@@ -5,7 +5,7 @@
   "steps": [
     {"say": "@warp prontera 156 180"}, {"settle": 1500},
     {"type": "/leave"}, {"key": "Enter"}, {"wait": 500},
-    {"type": "/organize MemorialQA"}, {"key": "Enter"}, {"wait_for": {"event": "PartyMade", "ms": 5000}}, {"wait": 400},
+    {"type": "/organize MemorialQA"}, {"key": "Enter"}, {"key": "Enter"}, {"wait_for": {"event": "PartyMade", "ms": 5000}}, {"wait": 400},
     {"key": "Alt+Z"}, {"wait": 300},
     {"say": "@unloadnpcfile {repo}/.claude/skills/rustnarok-dev/npc/memorial.txt"}, {"wait": 500},
     {"say": "@loadnpc {repo}/.claude/skills/rustnarok-dev/npc/memorial.txt"}, {"wait": 1000},

@@ -338,6 +338,11 @@ const WHISPER_FAILED: usize = 148;
 const LOGOUT_WAIT: usize = 502;
 /// /help: its heading, then the help lines.
 const HELP_TITLE: usize = 22;
+/// /notalkmsg and /notalkmsg2: the lines for on (chat hidden) and off.
+const NO_TALK_LINES: [usize; 2] = [734, 733];
+const NO_GUILD_TALK_LINES: [usize; 2] = [909, 908];
+/// The game's notice colour for option lines.
+const OPTION_LINE: [u8; 3] = [255, 255, 100];
 const HELP_LINES: std::ops::RangeInclusive<usize> = 33..=46;
 /// /who: how many are online (%d).
 const USER_COUNT: usize = 178;
@@ -1579,9 +1584,10 @@ struct Game {
     bars_drawn: Vec<(String, [f32; 4], Vec<Option<f32>>)>,
     /// /noshift: a click on a player attacks without Shift (saved).
     no_shift: bool,
-    /// /loginout: the guild notice and members' log-in lines (on unless turned off; saved). /notalkmsg2: guild chat
-    /// hidden (saved).
+    /// /loginout: the guild notice and members' log-in lines (on unless turned off; saved). /notalkmsg: others' public
+    /// chat left out of the log; /notalkmsg2: that and guild and clan chat (both saved).
     login_notices: bool,
+    no_talk: bool,
     no_guild_talk: bool,
     /// /emblem: emblems next to hovered players' names (saved; on unless turned off).
     show_emblems: bool,

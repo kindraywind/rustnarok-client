@@ -96,6 +96,9 @@
       "key": "Enter"
     },
     {
+      "key": "Enter"
+    },
+    {
       "wait": 1500
     },
     {

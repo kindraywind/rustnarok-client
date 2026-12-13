@@ -556,6 +556,7 @@ impl App {
                     bars_drawn: Vec::new(),
                     no_shift: settings_path("noshift").and_then(|path| std::fs::read_to_string(path).ok()).is_some_and(|text| text.trim() == "1"),
                     login_notices: settings_path("loginout").and_then(|path| std::fs::read_to_string(path).ok()).is_none_or(|text| text.trim() != "0"),
+                    no_talk: settings_path("notalkmsg").and_then(|path| std::fs::read_to_string(path).ok()).is_some_and(|text| text.trim() == "1"),
                     no_guild_talk: settings_path("notalkmsg2").and_then(|path| std::fs::read_to_string(path).ok()).is_some_and(|text| text.trim() == "1"),
                     show_emblems: settings_path("emblem").and_then(|path| std::fs::read_to_string(path).ok()).is_none_or(|text| text.trim() != "0"),
                     gold_pc: None,
@@ -1520,9 +1521,12 @@ impl App {
             MapEvent::Chat { id, message, .. } if game.room.is_some() => {
                 game.room.as_mut().unwrap().lines.push((message, if id.is_none() { chatroom::OWN_LINE } else { [0, 0, 0] }));
             }
+            // Others' plain public chat stays out of the log under /notalkmsg or /notalkmsg2; the balloon shows anyway.
             MapEvent::Chat { id, message, color } => {
                 game.say(id, message.clone(), color.unwrap_or(CHAT_WHITE));
-                game.chat_line(message, color.unwrap_or(if id.is_none() { CHAT_SELF } else { CHAT_WHITE }));
+                if !chat::talk_hidden(id.is_some(), color.is_some(), game.no_talk, game.no_guild_talk) {
+                    game.chat_line(message, color.unwrap_or(if id.is_none() { CHAT_SELF } else { CHAT_WHITE }));
+                }
             }
             MapEvent::MapChange { map, position } => {
                 self.map_loaded = true;
@@ -2695,7 +2699,12 @@ impl App {
                 game.clan = None;
                 game.clan_window.frame.open = false;
             }
-            MapEvent::ClanChat(text) => game.chat_line(text, CLAN_CHAT),
+            // Clan chat, unless /notalkmsg2 hides it.
+            MapEvent::ClanChat(text) => {
+                if !game.no_guild_talk {
+                    game.chat_line(text, CLAN_CHAT);
+                }
+            }
             // Friends: the list, who's online (said in the chat), asking and answering.
             MapEvent::Friends(friends) => game.friends = friends,
             MapEvent::FriendOnline { account, character, online } => {

@@ -19,6 +19,7 @@
     {"expect": {"state": {"party": null, "party_invite": null, "party_dialog": null, "party_question": null}}},
     {"type": "/organize QAState1479"},
     {"key": "Enter"},
+    {"key": "Enter"},
     {"wait_for": {"event": "PartyMade", "ms": 5000}},
     {"wait": 500},
     {"expect": {"state": {"party_window.open": true, "party_window.friends": false, "party_window.scroll": 0, "party.member_details.0.name": "{first}", "party.member_details.0.leader": true, "party.member_details.0.online": true, "party.member_details.0.cell": null}, "state_at_least": {"party.member_details.0.hp.1": 1, "party.member_details.0.level": 1}}},

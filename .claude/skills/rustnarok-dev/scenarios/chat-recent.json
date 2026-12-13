@@ -18,6 +18,7 @@
     {"as": "second", "settle": 2000},
     {"type": "/organize QAChat1481"},
     {"key": "Enter"},
+    {"key": "Enter"},
     {"wait_for": {"event": "PartyMade", "ms": 5000}},
     {"wait": 500},
     {"key": "Alt+Z"}, {"wait": 300},
