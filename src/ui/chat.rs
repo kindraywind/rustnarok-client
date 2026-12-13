@@ -524,13 +524,15 @@ pub fn broadcast_kind(kind: &rustnarok_client::net::BroadcastKind) -> Kind {
 /// A row of a log: its text, colour, kind and speaker (public, party, guild and clan lines).
 pub type Row = (String, [u8; 3], Kind, Option<String>);
 
-/// Who said a line: for public, party, guild and clan lines, what comes before the first " :" if under 24 bytes.
+/// Who said a line: for public, party, guild and clan lines, what comes before the first " :" if under 24 bytes in the
+/// data's code page (a Thai letter is 1, a Hangul letter 2).
 pub fn speaker(text: &str, kind: Kind) -> Option<String> {
     if !matches!(kind, Kind::Public | Kind::Party | Kind::Guild | Kind::Clan) {
         return None;
     }
     let name = &text[..text.find(" :")?];
-    (!name.is_empty() && name.len() < NAME_MOST).then(|| name.to_owned())
+    let bytes: usize = name.chars().map(rustnarok_client::net::text_bytes).sum();
+    (!name.is_empty() && bytes < NAME_MOST).then(|| name.to_owned())
 }
 
 /// A line cut into pieces of at most 94 bytes as the data's code page counts them (a Thai letter 1, a Hangul letter 2),
@@ -2971,6 +2973,8 @@ mod tests {
         assert_eq!((chat.whisper.as_str(), chat.recent.as_slice()), ("Bob", ["Bob".to_owned()].as_slice()));
         assert_eq!([speaker("Leader : party", Kind::Party), speaker("You used Bash.", Kind::General)], [Some("Leader".into()), None]);
         assert_eq!(speaker(&format!("{} : long", "n".repeat(24)), Kind::Public), None);
+        // Counted in the code page, not in UTF-8: ten Thai letters are 30 bytes of UTF-8 but fewer than 24 here.
+        assert_eq!(speaker("สวัสดีครับ : hi", Kind::Public).as_deref(), Some("สวัสดีครับ"));
     }
 
     #[test]
