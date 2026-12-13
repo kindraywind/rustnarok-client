@@ -1395,8 +1395,8 @@ struct Game {
     pick_places: [[f32; 2]; 2],
     /// A card's picture, opened from its info.
     card_view: Option<iteminfo::CardView>,
-    /// Whispers sent and not yet answered: to whom, and what.
-    whispered: VecDeque<(String, String)>,
+    /// The last whisper sent: to whom, and what.
+    whispered: whisper::Sent,
     /// Names whose whispers we asked to block or allow, not yet answered (the answer doesn't name them).
     whisper_asked: VecDeque<String>,
     /// A list of carried items to pick from, and what the pick is for.
@@ -5659,7 +5659,8 @@ impl ApplicationHandler<NetEvent> for App {
                     {
                         game.ask_trade(&name);
                     }
-                    if let Some(whispers) = std::env::var("RUSTNAROK_CLIENT_WHISPER").ok().filter(|_| game.whispered.is_empty() && game.chat.whisper.is_empty())
+                    if let Some(whispers) =
+                        std::env::var("RUSTNAROK_CLIENT_WHISPER").ok().filter(|_| game.whispered.to.is_empty() && game.chat.whisper.is_empty())
                     {
                         let before = self.graphics.clone();
                         for whisper in whispers.split(';') {

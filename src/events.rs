@@ -442,7 +442,7 @@ impl App {
                     quick_moving: false,
                     item_place: iteminfo::DEFAULT_PLACE,
                     pick_places: [pick_list::icon_position(screen()); 2],
-                    whispered: VecDeque::new(),
+                    whispered: whisper::Sent::default(),
                     whisper_asked: VecDeque::new(),
                     pick: None,
                     forge: None,
@@ -3103,12 +3103,7 @@ impl App {
             // Whispers, yellow both ways (the client's "(From name)" wording). A 1:1 window opens when that sender's box is on.
             MapEvent::Whisper { from, text } => game.receive_whisper(from, text),
             MapEvent::WhisperResult(result) => {
-                let (to, text) = game.whispered.pop_front().unwrap_or_default();
-                let line = match result {
-                    0 => format!("( To {to} ) : {text}"),
-                    1 => self.messages.get(WHISPER_FAILED).cloned().unwrap_or_default(),
-                    _ => format!("{to}{}", self.messages.get(WHISPER_FAILED + usize::from(result) - 1).cloned().unwrap_or_default()),
-                };
+                let line = game.whispered.result_line(result, &self.messages);
                 game.chat_line_kind(line, WHISPER_COLOR, chat::Kind::Whisper);
             }
             MapEvent::ItemSkill(skill) => game.cast_item_skill(skill),

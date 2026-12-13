@@ -2636,8 +2636,7 @@ impl Game {
                 None => Ok(()),
             };
         } else {
-            let _ = self.session.whisper(&to, text);
-            self.whispered.push_back((to.clone(), text.to_owned()));
+            self.whisper(&to, text);
             self.chat.note_recent(&to);
             self.talks.push_line(&to, format!("(To {to}) : {text}"));
         }
@@ -2656,8 +2655,7 @@ impl Game {
         }
         self.talks.push_line(&from, line);
         if let Some(reply) = self.away.reply(&from) {
-            let _ = self.session.whisper(&from, &reply);
-            self.whispered.push_back((from.clone(), reply.clone()));
+            self.whisper(&from, &reply);
             self.chat.note_recent(&from);
             self.talks.push_line(&from, format!("(To {from}) : {reply}"));
             // ponytail: a plain line; the client's wording for an automatic answer isn't identified.
@@ -2665,11 +2663,16 @@ impl Game {
         }
     }
 
+    /// Whispers `text` to `to`; the server's result echoes it (`whispered`).
+    fn whisper(&mut self, to: &str, text: &str) {
+        let _ = self.session.whisper(to, text);
+        self.whispered = whisper::Sent { to: to.to_owned(), text: text.to_owned() };
+    }
+
     /// Typing in a 1:1 window whispers that partner, the same packet as the chat's name box.
     pub(crate) fn send_focused_talk(&mut self) {
         let Some((partner, text)) = self.talks.take_input() else { return };
-        let _ = self.session.whisper(&partner, &text);
-        self.whispered.push_back((partner.clone(), text.clone()));
+        self.whisper(&partner, &text);
         self.chat.note_recent(&partner);
         self.talks.push_line(&partner, format!("(To {partner}) : {text}"));
     }
