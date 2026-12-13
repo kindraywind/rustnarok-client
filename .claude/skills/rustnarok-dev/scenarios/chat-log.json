@@ -1,15 +1,15 @@
 {
-  "about": "The chat log (issue #398). 300 lines and a two-row line leave the last 240 rows in the log (\"line 62\" first). A line too wide for the log wraps at 576 px into two rows. Three wheel notches scroll back 9 rows, PageDown with the line open pages, and Ctrl+PageDown goes back to the bottom. A small log fills from the top. Double-clicking \"{second} : hi\" puts {second} in the whisper box and the name list. A whisper reads \"( From {second} ) : psst\".",
+  "about": "The chat log (issues #398, #1510). 300 lines and a two-row line overflow the log: each time it holds 240 rows the oldest 120 go, so between 121 and 240 rows stay, the newest last (how many depends on the lines the login printed before the fill; the unit test pins the rule). A line too wide for the log wraps at 576 px into two rows. Three wheel notches scroll back 9 rows, PageDown with the line open pages, and Ctrl+PageDown goes back to the bottom. A small log fills from the top. Double-clicking \"{second} : hi\" puts {second} in the whisper box and the name list. A whisper reads \"( From {second} ) : psst\".",
   "account": "",
   "slot": 0,
   "second": {"account": "2", "slot": 0},
   "steps": [
-    {"say": "@warp prontera 156 180"}, {"settle": 1500},
+    {"say": "@warp payon 170 140"}, {"settle": 1500},
     {"say": "@recall {second}"}, {"as": "second", "settle": 2000},
     {"say": "@unloadnpcfile {repo}/.claude/skills/rustnarok-dev/npc/chat-fill.txt"}, {"wait": 300},
     {"say": "@loadnpc {repo}/.claude/skills/rustnarok-dev/npc/chat-fill.txt"}, {"wait": 500},
     {"say": "@chatfill"}, {"wait": 2000}, {"move": [600, 300]},
-    {"expect": {"state": {"chat_log_rows": 240, "chat_log_first": "line 62", "chat_log_last": ["WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW", "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW end"]}}},
+    {"expect": {"state": {"chat_log_last": ["WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW", "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW end"]}, "state_at_least": {"chat_log_rows": 121}}},
     {"shot": "chat-wrapped", "crop": [0, 640, 620, 128], "threshold": 5},
     {"wheel": [300, 700, -3]}, {"wait": 300},
     {"expect": {"state": {"chat_scroll": 9}}},

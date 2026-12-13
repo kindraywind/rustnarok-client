@@ -127,9 +127,10 @@ pub fn sprite_action(kind: u8) -> Option<usize> {
     EMOTIONS.get(usize::from(kind)).map(|(action, _)| *action).filter(|&action| action < 1000)
 }
 
-/// The emotion a chat command asks for (`/ho`), if it is one.
+/// The emotion a chat command asks for (`/ho`), if it is one: by the line's first word, the words after it dropped (the
+/// caller lower-cases that word, so an alias holding a capital letter never matches, as in the game).
 pub fn by_command(text: &str) -> Option<u8> {
-    let command = text.strip_prefix('/')?;
+    let command = text.split(' ').next()?.strip_prefix('/')?;
     EMOTIONS.iter().position(|(_, commands)| commands.contains(&command)).map(|kind| kind as u8)
 }
 
@@ -154,6 +155,9 @@ mod tests {
         assert_eq!(by_command("/lv2"), Some(14));
         assert_eq!(by_command("/ㄳ"), Some(15));
         assert_eq!(by_command("hello"), None);
+        // The first word only: `/ho hello` is the emotion and nothing more.
+        assert_eq!(by_command("/ho hello"), Some(2));
+        assert_eq!(by_command("/hoo"), None);
         assert_eq!(sprite_action(4), Some(5));
         assert_eq!(sprite_action(34), None);
     }

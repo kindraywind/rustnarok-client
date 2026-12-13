@@ -368,14 +368,12 @@ const QUAKE_OFF: usize = 2806;
 // ponytail: another build's /mineffect lines (687, 688), their order taken as /effect's.
 const MIN_EFFECT_ON: usize = 687;
 const MIN_EFFECT_OFF: usize = 688;
-/// Deals: "requests a deal", no one of that name, "can't overlap items", "no more than 10 kinds", how asking went
-/// (70 + the result), how it ended (75 done, 76 failed, 74 cancelled), too heavy.
 /// "Invalid Command", in yellow.
 const INVALID_COMMAND: usize = 95;
 /// "It cannot be used because it contains an Item Tag.": a macro line with a link tag.
 const MACRO_LINK_TAG: usize = 3667;
+/// Deals: "requests a deal", how it ended (75 done, 76 failed, 74 cancelled), too heavy.
 const TRADE_ASKS: usize = 93;
-const TRADE_NO_ONE: usize = 71;
 const TRADE_DONE: usize = 75;
 const TRADE_FAILED: usize = 76;
 const TRADE_CANCELLED: usize = 74;
