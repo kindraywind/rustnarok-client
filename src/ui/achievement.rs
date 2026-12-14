@@ -41,7 +41,8 @@ const TAB_STEP: f32 = 38.0;
 const SUB_STEP: f32 = 23.0;
 const ROW: [f32; 2] = [309.0, 81.0];
 const ROWS: usize = 5;
-const DETAIL_LEFT: f32 = TABS_WIDTH + ROW[0];
+/// The list's 11 px scroll bar sits between the rows and the details.
+const DETAIL_LEFT: f32 = TABS_WIDTH + ROW[0] + 11.0;
 const DETAIL_TEXT: f32 = 300.0;
 const CLAIM: [f32; 2] = [148.0, 20.0];
 const CLAIM_AT: [f32; 2] = [DETAIL_LEFT + 90.0, BODY_TOP + 378.0];
@@ -386,11 +387,8 @@ impl AchievementWindow {
         let message = |id: usize| messages.get(id).map_or("", String::as_str);
         let at = |local: [f32; 2]| self.frame.at(local);
         layer.sprites.push((&assets.list, at([TABS_WIDTH, BODY_TOP]), assets.list.size));
-        layer.sprites.push((&assets.detail, at([DETAIL_LEFT, BODY_TOP]), [
-            WIDTH - DETAIL_LEFT,
-            HEIGHT - BODY_TOP,
-        ]));
-        
+        layer.sprites.push((&assets.detail, at([DETAIL_LEFT, BODY_TOP]), assets.detail.size));
+
         // The tab's achievements: icon, title, summary, progress; done ones badged, a reward box when there's one.
         for (row, id) in self.shown(table).into_iter().enumerate().skip(self.scroll).take(ROWS) {
             let Some(info) = table.get(&id) else { continue };
@@ -469,6 +467,8 @@ mod tests {
         let places = window.tab_places();
         assert_eq!(places.iter().filter(|(hit, _)| matches!(hit, Hit::Sub(_))).count(), 3);
         assert_eq!(places[5], (Hit::Tab(2), [1.0, BODY_TOP + 2.0 + 2.0 * TAB_STEP + 3.0 * SUB_STEP]));
+        // bg_detail (328 px wide) ends at the window's right edge.
+        assert_eq!(DETAIL_LEFT + 328.0, WIDTH);
 
         // Only a completed achievement whose reward waits can be claimed.
         let done = |rewarded: bool| Achievement { id: 200005, completed: true, rewarded, ..Default::default() };
