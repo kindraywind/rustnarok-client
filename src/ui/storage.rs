@@ -53,8 +53,10 @@ const SEARCH: [f32; 2] = [65.0, 23.0];
 const SEARCH_MOVED: f32 = 77.0;
 const SEARCH_SIZE: [f32; 2] = [121.0, 18.0];
 const FIND: [f32; 2] = [185.0, 23.0];
+const FIND_SIZE: [f32; 2] = [23.0, 18.0];
 const CLOSE: [f32; 2] = [220.0, 23.0];
-const CLOSE_SIZE: [f32; 2] = [42.0, 20.0];
+/// Close, and the older footer's buttons.
+const BUTTON_SIZE: [f32; 2] = [42.0, 20.0];
 const COUNT_COLOR: [u8; 3] = [0x23, 0x23, 0x23];
 const FULL_COLOR: [u8; 3] = [0xFF, 0x00, 0x00];
 /// The wheel moves this many rows a notch (one less than the rows when fewer).
@@ -108,6 +110,20 @@ const SEARCH_PLACE: [f32; 2] = [510.0, 360.0];
 const SORT_AT: [f32; 2] = [214.0, 52.0];
 const SORT_SIZE: [f32; 2] = [62.0, 18.0];
 const SORT_LINES: [usize; 3] = [3276, 3274, 3275];
+/// Data without the search box's picture (iRO's) has the older footer: a plain light grey text box 104 × 16 at
+/// (103, h − 23), Find (`btn_find`) at (216, h − 25) and one button at (216, h − 50), Sort (`btn_sort`: by name, up)
+/// or, once sorted, Back (`btn_back`: as the items came); no Close (the title's closes it). Seven checkboxes, no
+/// Costumes, `grp_online.bmp` on and `grp_offline.bmp` off, 15 × 15 at (22 + 27i, h − 51), at (19 + 28i, h − 51)
+/// once the height has changed.
+const PLAIN_BOX: [f32; 2] = [103.0, 23.0];
+const PLAIN_BOX_SIZE: [f32; 2] = [104.0, 16.0];
+const PLAIN_FILL: [u8; 4] = [0xCA, 0xCA, 0xCA, 0xFF];
+const PLAIN_FIND: [f32; 2] = [216.0, 25.0];
+const PLAIN_SORT: [f32; 2] = [216.0, 50.0];
+const CHECKS: [usize; 7] = [0, 1, 2, 3, 5, 6, 7];
+const CHECK_X: [[f32; 2]; 2] = [[22.0, 27.0], [19.0, 28.0]];
+const CHECK_UP: f32 = 51.0;
+const CHECK_SIZE: f32 = 15.0;
 
 /// Where a row's full name comes from: the messages, the cards' names and the makers' names.
 pub type Names<'a> = (&'a [String], &'a CardNames, &'a HashMap<u32, Option<String>>);
@@ -150,42 +166,65 @@ pub struct Assets {
     /// A category window's footer.
     bar: [Texture; 3],
     side: [Texture; 2],
-    /// The tab strip with each tab picked, and each category's box on and off.
+    /// The tab strip with each tab picked.
     tabs: Vec<Texture>,
-    boxes: Vec<[Option<Texture>; 2]>,
+    look: Look,
     cell: Texture,
     count: Texture,
-    search_box: Texture,
-    search: [Texture; 3],
     close: [Texture; 3],
     resize: Texture,
     grades: [Texture; 4],
-    /// The sort box's background and its arrow.
-    sort: [Texture; 2],
     /// The loading panel's two colours and its picture.
     panel: [Texture; 2],
     poring: Option<Texture>,
 }
 
+/// The footer's own pieces, by the data: the game's (each category's tile on and off, the search box, its button in
+/// three looks, the sort box's background and arrow), or the older footer's (Find, Sort and Back in three looks, the
+/// checkbox on and off, the text box's grey). One is loaded, once: no point boxing the bigger.
+#[allow(clippy::large_enum_variant)]
+enum Look {
+    Game { boxes: Vec<[Option<Texture>; 2]>, search_box: Texture, search: [Texture; 3], sort: [Texture; 2] },
+    Plain { find: [Texture; 3], sort: [Texture; 3], back: [Texture; 3], check: [Texture; 2], fill: Texture },
+}
+
 impl Assets {
+    fn plain(&self) -> bool {
+        matches!(self.look, Look::Plain { .. })
+    }
+
     pub fn load(gpu: &Gpu, grf: &Grf) -> Self {
         let basic = format!("{UI}basic_interface\\");
         let image = |path: String| gpu.load_texture(grf, &path, false);
         let maybe = |path: String| gpu.try_load_texture(grf, &path, false).ok();
+        let button = |name: &str| ["", "_a", "_b"].map(|look| image(format!("{UI}{name}{look}.bmp")));
+        let look = if grf.contains(&format!("{UI}bg_search.bmp")) {
+            Look::Game {
+                boxes: BOX_IMAGES.iter().map(|name| [1, 2].map(|look| maybe(format!("{basic}{name}-{look}.bmp")))).collect(),
+                search_box: image(format!("{UI}bg_search.bmp")),
+                search: ["normal", "over", "press"].map(|look| image(format!("{UI}bt_search_{look}.bmp"))),
+                sort: ["bg_setting", "combo_btn_a"].map(|name| image(format!("{basic}{name}.bmp"))),
+            }
+        } else {
+            Look::Plain {
+                find: button("btn_find"),
+                sort: button("btn_sort"),
+                back: button("btn_back"),
+                check: ["grp_online", "grp_offline"].map(|name| image(format!("{basic}{name}.bmp"))),
+                fill: gpu.solid(PLAIN_FILL),
+            }
+        };
         Self {
             footer: ["left", "mid", "right"].map(|part| image(format!("{basic}btnbar_{part}3.bmp"))),
             bar: ["left", "mid", "right"].map(|part| image(format!("{basic}btnbar_{part}.bmp"))),
             side: ["left", "right"].map(|part| image(format!("{basic}itemwin_{part}.bmp"))),
             tabs: (1..=TABS).filter_map(|tab| maybe(format!("{basic}tab_item_0{tab}.bmp"))).collect(),
-            boxes: BOX_IMAGES.iter().map(|name| [1, 2].map(|look| maybe(format!("{basic}{name}-{look}.bmp")))).collect(),
+            look,
             cell: image(format!("{basic}itemwin_mid.bmp")),
             count: image(format!("{UI}inventory\\icon_num.bmp")),
-            search_box: image(format!("{UI}bg_search.bmp")),
-            search: ["normal", "over", "press"].map(|look| image(format!("{UI}bt_search_{look}.bmp"))),
             close: ["", "_a", "_b"].map(|look| image(format!("{basic}btn_close{look}.bmp"))),
             resize: image(format!("{UI}btn_resize.bmp")),
             grades: std::array::from_fn(|grade| image(format!("{UI}grade_enchant\\grade_icon{}.bmp", grade + 1))),
-            sort: ["bg_setting", "combo_btn_a"].map(|name| image(format!("{basic}{name}.bmp"))),
             panel: PANEL_COLORS.map(|color| gpu.solid(color)),
             poring: maybe(format!("{basic}notice_poring.bmp")),
         }
@@ -589,15 +628,20 @@ impl Storage {
             let [x, y] = self.frame.at(local);
             [x, y, size[0], size[1]]
         };
-        let _ = assets;
         let tabs = (0..TABS).map(|tab| (format!("storage_tab:{tab}"), place([TABS_AT[0], TABS_AT[1] + tab as f32 * TAB_HEIGHT], [SIDE, TAB_HEIGHT])));
         let mut boxes: Vec<_> = tabs.collect();
-        boxes.extend((0..TABS).map(|tab| (format!("storage_box:{tab}"), place(self.box_at(tab), [BOX_SIZE, BOX_SIZE]))));
-        boxes.push(("storage_close".into(), place(self.footer_at(CLOSE), CLOSE_SIZE)));
+        boxes.extend(self.boxes(assets.plain()).into_iter().map(|(tab, at, size)| (format!("storage_box:{tab}"), place(at, [size; 2]))));
+        // The older footer's Sort/Back is `storage_sort` too.
+        for (hit, at, size) in self.buttons(assets.plain()) {
+            let name = match hit {
+                Hit::Close => "storage_close",
+                Hit::Find => "storage_find",
+                Hit::Search => "storage_search",
+                _ => "storage_sort",
+            };
+            boxes.push((name.into(), place(at, size)));
+        }
         boxes.push(("storage_title_close".into(), place(self.frame.close_button(), window::BUTTON_SIZE)));
-        boxes.push(("storage_search".into(), place(self.search_at(), SEARCH_SIZE)));
-        boxes.push(("storage_find".into(), place(self.footer_at(FIND), assets.search[0].size)));
-        boxes.push(("storage_sort".into(), place(self.footer_at(SORT_AT), SORT_SIZE)));
         if self.sorting {
             for line in 0..3 {
                 boxes.push((format!("storage_sort:{line}"), place(self.sort_line_at(line), SORT_SIZE)));
@@ -644,9 +688,35 @@ impl Storage {
         [x, y - (3 - line) as f32 * SORT_SIZE[1]]
     }
 
-    /// A category's box in the footer, in the window.
-    fn box_at(&self, tab: usize) -> [f32; 2] {
-        self.footer_at([BOX_AT[0] + tab as f32 * BOX_STEP, BOX_AT[1]])
+    /// Each category's box in the footer: its tab, its place in the window and its size; the game's eight tiles, or the
+    /// older footer's seven checkboxes.
+    fn boxes(&self, plain: bool) -> Vec<(usize, [f32; 2], f32)> {
+        if plain {
+            let [x, step] = CHECK_X[usize::from(self.resized)];
+            CHECKS.iter().enumerate().map(|(n, &tab)| (tab, self.footer_at([x + n as f32 * step, CHECK_UP]), CHECK_SIZE)).collect()
+        } else {
+            (0..TABS).map(|tab| (tab, self.footer_at([BOX_AT[0] + tab as f32 * BOX_STEP, BOX_AT[1]]), BOX_SIZE)).collect()
+        }
+    }
+
+    /// The footer's buttons and its text box, in the order a press tries them: each one's hit, place in the window and
+    /// size. The older footer's Sort is a line of the sort box's list (by name, up), and Back the first (as they came).
+    fn buttons(&self, plain: bool) -> Vec<(Hit, [f32; 2], [f32; 2])> {
+        if plain {
+            let sort = if self.order == Order::Base { Order::Up } else { Order::Base };
+            vec![
+                (Hit::SortLine(sort), self.footer_at(PLAIN_SORT), BUTTON_SIZE),
+                (Hit::Find, self.footer_at(PLAIN_FIND), BUTTON_SIZE),
+                (Hit::Search, self.footer_at(PLAIN_BOX), PLAIN_BOX_SIZE),
+            ]
+        } else {
+            vec![
+                (Hit::Sort, self.footer_at(SORT_AT), SORT_SIZE),
+                (Hit::Close, self.footer_at(CLOSE), BUTTON_SIZE),
+                (Hit::Find, self.footer_at(FIND), FIND_SIZE),
+                (Hit::Search, self.search_at(), SEARCH_SIZE),
+            ]
+        }
     }
 
     /// Its rows.
@@ -711,20 +781,11 @@ impl Storage {
         if let Some(tab) = tab_at(local) {
             return Some(Hit::Tab(tab));
         }
-        if let Some(tab) = (0..TABS).find(|&tab| contains(self.box_at(tab), [BOX_SIZE; 2], local)) {
+        if let Some((tab, ..)) = self.boxes(assets.plain()).into_iter().find(|&(_, at, size)| contains(at, [size; 2], local)) {
             return Some(Hit::Box(tab));
         }
-        if contains(self.footer_at(SORT_AT), SORT_SIZE, local) {
-            return Some(Hit::Sort);
-        }
-        if contains(self.footer_at(CLOSE), CLOSE_SIZE, local) {
-            return Some(Hit::Close);
-        }
-        if contains(self.footer_at(FIND), assets.search[0].size, local) {
-            return Some(Hit::Find);
-        }
-        if contains(self.search_at(), SEARCH_SIZE, local) {
-            return Some(Hit::Search);
+        if let Some((hit, ..)) = self.buttons(assets.plain()).into_iter().find(|&(_, at, size)| contains(at, size, local)) {
+            return Some(hit);
         }
         if window::on_grip([WIDTH, self.height()], local) {
             return Some(Hit::Resize);
@@ -947,20 +1008,26 @@ impl Storage {
             self.draw_panel(layer, chrome, assets, messages, font);
         }
 
-        // Footer: the count (red when full, none while loading), the search box, its button, Close.
+        // Footer: the count (red when full, none while loading), the search box, its button, Close; or the older
+        // footer's text box, Find and Sort or Back.
         let [left, middle, right] = &assets.footer;
         let footer_top = h - FOOTER_HEIGHT;
         layer.sprites.push((left, at([0.0, footer_top]), left.size));
         layer.sprites.push((middle, at([left.size[0], footer_top]), [WIDTH - left.size[0] - right.size[0], FOOTER_HEIGHT]));
         layer.sprites.push((right, at([WIDTH - right.size[0], footer_top]), right.size));
         // The category boxes along the footer's top row, on or off; each names its category, 20 px above it.
-        for (tab, images) in assets.boxes.iter().enumerate() {
-            if let Some(image) = &images[usize::from(self.mask & 1 << tab == 0)] {
-                layer.sprites.push((image, at(self.box_at(tab)), [BOX_SIZE, BOX_SIZE]));
+        for (tab, place, size) in self.boxes(assets.plain()) {
+            let off = usize::from(self.mask & 1 << tab == 0);
+            let image = match &assets.look {
+                Look::Game { boxes, .. } => boxes[tab][off].as_ref(),
+                Look::Plain { check, .. } => Some(&check[off]),
+            };
+            if let Some(image) = image {
+                layer.sprites.push((image, at(place), [size; 2]));
             }
             let name = messages.get(CATEGORY_TITLES[tab]).map_or("", String::as_str);
-            if contains(at(self.box_at(tab)), [BOX_SIZE, BOX_SIZE], pointer.0) && !name.is_empty() {
-                window::tooltip(tooltip, chrome, font, name, at(offset(self.box_at(tab), [0.0, -20.0])), [255; 3]);
+            if contains(at(place), [size; 2], pointer.0) && !name.is_empty() {
+                window::tooltip(tooltip, chrome, font, name, at(offset(place, [0.0, -20.0])), [255; 3]);
             }
         }
         layer.sprites.push((&assets.count, at(self.footer_at(COUNT_ICON)), assets.count.size));
@@ -970,16 +1037,35 @@ impl Storage {
             layer.texts.push((count.clone(), at([x, y]), count_color(self.count)));
             layer.texts.push((format!("/{}", self.count[1]), at([x + 1.0 + font.width(&count), y]), [0, 0, 0]));
         }
-        layer.sprites.push((&assets.search_box, at(self.search_at()), SEARCH_SIZE));
         let shown = if self.typing && caret { format!("{}|", self.search) } else { self.search.clone() };
-        layer.texts.push((window::fit(font, &shown, SEARCH_SIZE[0] - 6.0), at(offset(self.search_at(), [3.0, 3.0])), [0, 0, 0]));
-        let find = &assets.search[look(Hit::Find)];
-        layer.sprites.push((find, at(self.footer_at(FIND)), find.size));
-        layer.sprites.push((&assets.close[look(Hit::Close)], at(self.footer_at(CLOSE)), CLOSE_SIZE));
+        match &assets.look {
+            Look::Game { search_box, search, .. } => {
+                layer.sprites.push((search_box, at(self.search_at()), SEARCH_SIZE));
+                layer.texts.push((window::fit(font, &shown, SEARCH_SIZE[0] - 6.0), at(offset(self.search_at(), [3.0, 3.0])), [0, 0, 0]));
+                let find = &search[look(Hit::Find)];
+                layer.sprites.push((find, at(self.footer_at(FIND)), find.size));
+                layer.sprites.push((&assets.close[look(Hit::Close)], at(self.footer_at(CLOSE)), BUTTON_SIZE));
+            }
+            Look::Plain { find, sort, back, fill, .. } => {
+                for (target, place, size) in self.buttons(true) {
+                    let button = match target {
+                        Hit::Search => {
+                            layer.sprites.push((fill, at(place), size));
+                            layer.texts.push((window::fit(font, &shown, size[0] - 4.0), at(offset(place, [2.0, 1.0])), [0, 0, 0]));
+                            continue;
+                        }
+                        Hit::Find => find,
+                        Hit::SortLine(Order::Up) => sort,
+                        _ => back,
+                    };
+                    layer.sprites.push((&button[look(target)], at(place), size));
+                }
+            }
+        }
         layer.sprites.push((&assets.resize, at([WIDTH - window::GRIP, h - window::GRIP]), assets.resize.size));
         self.bar(self.listed(items, names).len()).draw(layer, chrome);
         // The sort box showing the chosen line, and its list while down.
-        let [back, arrow] = &assets.sort;
+        let Look::Game { sort: [back, arrow], .. } = &assets.look else { return };
         let line = |order: Order| messages.get(SORT_LINES[order as usize]).map_or("", String::as_str);
         let sort_at = self.footer_at(SORT_AT);
         layer.sprites.push((back, at(sort_at), back.size));
@@ -1369,6 +1455,32 @@ mod tests {
         assert!(storage.sorting);
         storage.click(Hit::Window, &info, names);
         assert!(!storage.sorting);
+    }
+
+    #[test]
+    fn the_older_footer_has_seven_checkboxes_and_one_sort_button() {
+        let info = named();
+        let (cards, makers) = (CardNames::default(), HashMap::new());
+        let names: Names = (&[], &cards, &makers);
+        let mut storage = Storage::default();
+        let bottom = storage.height();
+        let tabs = |boxes: Vec<(usize, [f32; 2], f32)>| boxes.into_iter().map(|(tab, ..)| tab).collect::<Vec<_>>();
+        assert_eq!(tabs(storage.boxes(false)), [0, 1, 2, 3, 4, 5, 6, 7], "the game's eight tiles");
+        assert_eq!(storage.boxes(false)[1], (1, [31.0, bottom - 52.0], 23.0));
+        assert_eq!(tabs(storage.boxes(true)), [0, 1, 2, 3, 5, 6, 7], "no Costumes");
+        assert_eq!(storage.boxes(true)[4], (5, [130.0, bottom - 51.0], 15.0));
+        storage.resized = true;
+        assert_eq!(storage.boxes(true)[4].1, [131.0, bottom - 51.0], "closer once the height has changed");
+        // No Close; one button that sorts by name and then goes back to the order the items came in.
+        let hits = |storage: &Storage| storage.buttons(true).into_iter().map(|(hit, ..)| hit).collect::<Vec<_>>();
+        assert_eq!(hits(&storage), [Hit::SortLine(Order::Up), Hit::Find, Hit::Search]);
+        assert_eq!(storage.buttons(true)[1].1, [216.0, bottom - 25.0]);
+        storage.click(Hit::SortLine(Order::Up), &info, names);
+        assert_eq!((storage.order, hits(&storage)[0]), (Order::Up, Hit::SortLine(Order::Base)));
+        storage.click(Hit::SortLine(Order::Base), &info, names);
+        assert_eq!(storage.order, Order::Base);
+        assert!(hits(&storage).contains(&Hit::SortLine(Order::Up)));
+        assert!(storage.buttons(false).iter().any(|&(hit, ..)| hit == Hit::Close));
     }
 
     #[test]
