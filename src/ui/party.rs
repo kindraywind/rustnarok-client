@@ -419,6 +419,35 @@ impl FriendChoice {
     }
 }
 
+/// A friend request answered without asking: yes under the dev switch `RUSTNAROK_CLIENT_FRIEND=accept`, no while
+/// `/notrade` is on (as a deal is); else None, and its box asks.
+pub fn friend_request_answer(accept_all: bool, no_trade: bool) -> Option<bool> {
+    if accept_all {
+        Some(true)
+    } else if no_trade {
+        Some(false)
+    } else {
+        None
+    }
+}
+
+/// The line for a friend request's result (0x0209): 0 "You have become friends with (%s)." (821); then why not: 1 they
+/// refused (822), 2 our list is full (819), 3 theirs (820), 4 they asked us already (2737), 6 already friends (3448),
+/// 7 the other side isn't found (3449), 8 a friend with another character (3450); 5 and any other none.
+pub fn friend_added_line(result: u16) -> Option<usize> {
+    Some(match result {
+        0 => 821,
+        1 => 822,
+        2 => 819,
+        3 => 820,
+        4 => 2737,
+        6 => 3448,
+        7 => 3449,
+        8 => 3450,
+        _ => return None,
+    })
+}
+
 /// The menu on a friend's row: 1:1 chat, mail, delete; and inviting them when they're online, we lead a party and
 /// they aren't in it.
 pub fn friend_menu(online: bool, leader: bool, in_party: bool) -> Vec<FriendChoice> {
@@ -1611,6 +1640,21 @@ mod tests {
 
     fn member(account: u32, leader: bool) -> PartyMember {
         PartyMember { account, name: format!("M{account}"), leader, online: true, ..Default::default() }
+    }
+
+    #[test]
+    fn notrade_refuses_a_friend_request_at_once() {
+        assert_eq!(friend_request_answer(false, false), None);
+        assert_eq!(friend_request_answer(false, true), Some(false));
+        assert_eq!(friend_request_answer(true, true), Some(true));
+    }
+
+    #[test]
+    fn a_friend_request_result_prints_its_line() {
+        assert_eq!(
+            (0..=9).map(friend_added_line).collect::<Vec<_>>(),
+            [Some(821), Some(822), Some(819), Some(820), Some(2737), None, Some(3448), Some(3449), Some(3450), None]
+        );
     }
 
     #[test]

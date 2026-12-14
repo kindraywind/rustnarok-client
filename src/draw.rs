@@ -2839,7 +2839,7 @@ impl App {
         }
         // Someone asks to be friends.
         if let Some((_, _, name)) = &game.friend_asked {
-            let dialog = dialog_position(&assets.message);
+            let dialog = friend_box_position(screen());
             shop_layer.window().sprites.push((&assets.message, dialog, assets.message.size));
             shop_layer.sprites.push(button_sprite(pointer, offset(dialog, LEFT_BUTTON), &assets.ok));
             shop_layer.sprites.push(button_sprite(pointer, offset(dialog, RIGHT_BUTTON), &assets.cancel));

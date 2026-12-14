@@ -1,5 +1,5 @@
 {
-  "about": "Open 1:1 Chat opens the 1:1 window, whatever Friend Setup says (issue #1523): from the player menu (the window comes up with the caret in it and the name joins the whisper list), from a friend row's right-click menu (1:1 chat, mail, delete) and from a double click on the row. The friend added on the way is deleted through the same menu at the end (and by the Delete button, for a build without the menu).",
+  "about": "Open 1:1 Chat opens the 1:1 window, whatever Friend Setup says (issue #1523): from the player menu (the window comes up with the caret in it and the name joins the whisper list), from a friend row's right-click menu (1:1 chat, mail, delete) and from a double click on the row. The friend added on the way is deleted through the same menu at the end (Enter answering its question; and by the Delete button, for a build without the menu).",
   "account": "",
   "slot": 0,
   "second": {"account": "2", "slot": 0, "env": {"RUSTNAROK_CLIENT_FRIEND": "accept"}},
@@ -30,8 +30,9 @@
     {"expect": {"windows_open": ["Whisper:{second}"]}},
     {"click_on": {"button": "whisper_close:{second}"}},
     {"click_on": {"button": "friend:{second}"}, "button": "right"}, {"wait": 400},
-    {"click_on": {"menu_item": "delete"}},
+    {"click_on": {"menu_item": "delete"}}, {"wait": 300},
+    {"key": "Enter"},
     {"wait_for": {"event": "FriendRemoved", "ms": 5000}},
-    {"click": [360, 231]}, {"click_on": {"button": "delete"}}, {"wait": 1500}
+    {"click": [360, 231]}, {"click_on": {"button": "delete"}}, {"wait": 300}, {"key": "Enter"}, {"wait": 1500}
   ]
 }
