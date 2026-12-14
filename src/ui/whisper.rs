@@ -87,28 +87,90 @@ pub struct Offer {
 /// otherwise the button sound when the alarm box is on.
 pub const NEW_WINDOW_SOUND: &str = "Msg_NewMsg.wav";
 
-/// Every whisper line, in or out, goes to the 1:1 windows first (`Talks::offer` with `line`). When a window takes it the
-/// chat window shows nothing, but the chat's full log still keeps `record`: the control socket's `chat` and `chat_recent`
-/// list every whisper there for the scripts that read them. Otherwise `record` is a chat line as before.
-#[allow(clippy::too_many_arguments)]
-pub fn route(
-    talks: &mut Talks,
-    chat: &mut crate::chat::Chat,
-    name: &str,
-    line: String,
-    own: bool,
-    record: String,
-    opens: bool,
-    kind: crate::chat::Kind,
-) -> Offer {
-    let offer = talks.offer(name, line, own, opens);
-    if offer.taken {
-        chat.record(record, crate::WHISPER_COLOR, kind);
-    } else {
-        chat.push_kind(record, crate::WHISPER_COLOR, kind);
+/// A whisper line, in or out, in each place it can show.
+pub struct Line {
+    /// "name : text" in the 1:1 window, and whether it's ours.
+    pub talk: String,
+    pub own: bool,
+    /// The chat window's line, when no 1:1 window takes it.
+    pub shown: String,
+    /// The chat's full log keeps this form wherever it shows: the control socket's `chat` and `chat_recent` list every
+    /// whisper as "( From name ) : text" or "( To name ) : text" for the scripts that read them.
+    pub record: String,
+}
+
+/// Every whisper line, in or out, goes to the 1:1 windows first (`Talks::offer`; a new one is `partner`'s). When a
+/// window takes it the chat window shows nothing; otherwise it shows `line.shown`. The full log keeps `line.record`.
+pub fn route(talks: &mut Talks, chat: &mut crate::chat::Chat, name: &str, line: Line, partner: &Partner, opens: bool, kind: crate::chat::Kind) -> Offer {
+    let offer = talks.offer(name, line.talk, line.own, opens, partner);
+    if !offer.taken {
+        chat.show(&line.shown, crate::WHISPER_COLOR, kind);
     }
+    chat.record(line.record, crate::WHISPER_COLOR, kind);
     offer
 }
+
+/// Who a whisper partner is to the player, for a new 1:1 window's title and the chat lines: a friend, a guild member
+/// or neither, and their character's C-Code when it is known.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Partner {
+    pub tie: Tie,
+    pub code: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Tie {
+    #[default]
+    Stranger,
+    Friend,
+    Member,
+}
+
+/// A partner from their character ID as found in the friend list, the guild's, or elsewhere (the party, in sight): a
+/// friend first, then a guild member; the code from the first ID found.
+pub fn partner(friend: Option<u32>, member: Option<u32>, seen: Option<u32>) -> Partner {
+    let tie = match (friend, member) {
+        (Some(_), _) => Tie::Friend,
+        (None, Some(_)) => Tie::Member,
+        (None, None) => Tie::Stranger,
+    };
+    Partner { tie, code: friend.or(member).or(seen).filter(|&character| character != 0).map(crate::trade::c_code) }
+}
+
+impl Partner {
+    /// " (code)" (or in `brackets`) when the code is known, else nothing.
+    fn code_part(&self, brackets: [char; 2]) -> String {
+        self.code.as_ref().map_or(String::new(), |code| format!(" {}{code}{}", brackets[0], brackets[1]))
+    }
+}
+
+/// A received whisper in the chat window, by who sent it, in this order: a friend, an administrator, a guild member,
+/// anyone else.
+pub fn received_line(from: &str, text: &str, partner: &Partner, admin: bool) -> String {
+    match partner.tie {
+        Tie::Friend => format!("[ Friend {from}{} ] : {text}", partner.code_part(['(', ')'])),
+        _ if admin => format!("[ {from}{} ] : {text}", partner.code_part(['(', ')'])),
+        Tie::Member => format!("[ Member {from}{} ] : {text}", partner.code_part(['(', ')'])),
+        Tie::Stranger => format!("( From {from}{} ) : {text}", partner.code_part(['[', ']'])),
+    }
+}
+
+/// Our whisper's echo in the chat window: to a friend or guild member with their code, else as the full log keeps it.
+// ponytail: the game's echo to anyone else shows the code the server's answer carries, which rathena fills with our
+// own character, so it's left out.
+pub fn echo_line(to: &str, text: &str, partner: &Partner) -> String {
+    match partner.tie {
+        Tie::Stranger => format!("( To {to} ) : {text}"),
+        Tie::Friend | Tie::Member => format!("[ To {to}{} ] : {text}", partner.code_part(['(', ')'])),
+    }
+}
+
+/// "Friend": a friend's 1:1 window title tag.
+pub const FRIEND_TAG: usize = 102;
+
+/// What a double click on a 1:1 window's title says when it copies the partner's code.
+pub const CODE_COPIED: &str = "C-Code copied to clipboard";
+pub const CODE_COPIED_COLOR: [u8; 3] = [255, 255, 100];
 
 /// A received whisper's chat kind: an administrator's is in every tab, like a broadcast.
 pub fn received_kind(admin: bool) -> crate::chat::Kind {
@@ -213,9 +275,21 @@ struct Talk {
     frame: Frame,
     size: [f32; 2],
     grip: window::Grip,
+    /// Set when the window opens: a friend or guild member for its title, and their code.
+    tie: Tie,
+    code: Option<String>,
 }
 
 impl Talk {
+    /// The name, or "name  (Friend)  *^_^*" (`friend` is that word) or "name  (GuildMember)  *^_^*".
+    fn title(&self, friend: &str) -> String {
+        match self.tie {
+            Tie::Stranger => self.partner.clone(),
+            Tie::Friend => format!("{}  ({friend})  *^_^*", self.partner),
+            Tie::Member => format!("{}  (GuildMember)  *^_^*", self.partner),
+        }
+    }
+
     fn input_box(&self) -> ([f32; 2], [f32; 2]) {
         ([INPUT_AT[0], self.size[1] - INPUT_AT[1]], [self.size[0] - 30.0, 16.0])
     }
@@ -294,6 +368,11 @@ impl Talks {
             .map(|talk| (talk.partner.as_str(), talk.lines.iter().map(|(line, _)| line.as_str()).collect(), talk.input.as_str(), talk.typing, talk.place()))
     }
 
+    /// Each window's title (`friend` is msg 102) and code, in the order of `logs`.
+    pub fn titles(&self, friend: &str) -> impl Iterator<Item = (String, Option<&str>)> {
+        self.windows.iter().map(move |talk| (talk.title(friend), talk.code.as_deref()))
+    }
+
     /// `partner`'s log, if their window is open.
     pub fn log_of(&self, partner: &str) -> Vec<String> {
         self.index_of(partner).map(|index| self.windows[index].lines.iter().map(|(line, _)| line.clone()).collect()).unwrap_or_default()
@@ -305,7 +384,7 @@ impl Talks {
     }
 
     /// Opens that partner's window, or brings the open one to the front.
-    pub fn ensure(&mut self, partner: &str) {
+    pub fn ensure(&mut self, partner: &str, who: &Partner) {
         let partner = partner.trim();
         if partner.is_empty() {
             return;
@@ -329,25 +408,27 @@ impl Talks {
             frame,
             size,
             grip: window::Grip::default(),
+            tie: who.tie,
+            code: who.code.clone(),
         });
     }
 
     /// A whisper line for `name`'s window (`own`: ours): an open one takes it and comes to the front; with none, one opens
     /// for it when `opens` (the Friend Setup box for the sender's kind).
-    pub fn offer(&mut self, name: &str, line: String, own: bool, opens: bool) -> Offer {
+    pub fn offer(&mut self, name: &str, line: String, own: bool, opens: bool, who: &Partner) -> Offer {
         let name = name.trim();
         let open = self.index_of(name).is_some();
         if name.is_empty() || !(open || opens) {
             return Offer::default();
         }
-        self.ensure(name);
+        self.ensure(name, who);
         self.push_line(name, line, own);
         Offer { taken: true, opened: !open }
     }
 
     /// Opens or raises `partner`'s window with the caret in its input: the player asked for it ("Open 1:1 Chat").
-    pub fn open_typing(&mut self, partner: &str) {
-        self.ensure(partner);
+    pub fn open_typing(&mut self, partner: &str, who: &Partner) {
+        self.ensure(partner, who);
         let partner = partner.trim();
         for talk in &mut self.windows {
             talk.typing = talk.partner.eq_ignore_ascii_case(partner);
@@ -390,17 +471,24 @@ impl Talks {
     }
 
     /// The button going down on window `index`: it comes to the front, and its title bar grabs it or its grip sizes it.
-    pub fn press(&mut self, index: usize, hit: TalkHit, cursor: [f32; 2]) {
+    /// A press on window `index`: its title bar grabs it, its grip sizes it. A second press on the title soon after
+    /// gives the partner's code to copy, when known.
+    pub fn press(&mut self, index: usize, hit: TalkHit, cursor: [f32; 2]) -> Option<String> {
         if index >= self.windows.len() {
-            return;
+            return None;
         }
         self.bring_to_front(index);
         let talk = self.windows.last_mut().unwrap();
         match hit {
-            TalkHit::Title(TitleHit::Title) => talk.frame.start_drag(cursor),
+            TalkHit::Title(TitleHit::Title) => {
+                let twice = talk.frame.title_pressed_twice();
+                talk.frame.start_drag(cursor);
+                return talk.code.clone().filter(|_| twice);
+            }
             TalkHit::Resize => talk.grip.start(cursor, talk.size),
             _ => {}
         }
+        None
     }
 
     /// A click (the button let go) on window `index`: its close button closes it, its input takes the caret. Whether
@@ -536,21 +624,31 @@ impl Talks {
             let (corner, size) = talk.input_box();
             boxes.push((format!("whisper_input:{}", talk.partner), place(corner, size)));
             boxes.push((format!("whisper_close:{}", talk.partner), place(talk.frame.close_button(), crate::window::BUTTON_SIZE)));
+            boxes.push((format!("whisper_title:{}", talk.partner), place([0.0, 0.0], [talk.size[0] - 20.0, TITLE_HEIGHT])));
             boxes.push((format!("whisper_grip:{}", talk.partner), place([talk.size[0] - window::GRIP, talk.size[1] - window::GRIP], [window::GRIP; 2])));
             boxes.push((format!("whisper_log:{}", talk.partner), place(LOG_AT, [talk.size[0] - 2.0, talk.size[1] - LOG_UNDER])));
         }
         boxes
     }
 
-    /// Each window over the ones before it; `caret` when the caret blinks on.
+    /// Each window over the ones before it; `caret` when the caret blinks on; `friend` is a friend's title tag.
     #[allow(clippy::too_many_arguments)]
-    pub fn draw<'a>(&self, layer: &mut Layer<'a>, chrome: &'a Chrome, assets: &'a crate::chat::Assets, font: &Font, pointer: ([f32; 2], bool), caret: bool) {
+    pub fn draw<'a>(
+        &self,
+        layer: &mut Layer<'a>,
+        chrome: &'a Chrome,
+        assets: &'a crate::chat::Assets,
+        font: &Font,
+        pointer: ([f32; 2], bool),
+        caret: bool,
+        friend: &str,
+    ) {
         let measure = |text: &str| font.width(text);
         for talk in self.windows.iter().filter(|talk| talk.frame.open) {
             layer.esc(crate::escape::WindowId::Whisper);
             let at = |local: [f32; 2]| talk.frame.at(local);
             let [width, height] = talk.size;
-            talk.frame.draw_title_no_minimize(layer, chrome, &talk.partner, pointer.0);
+            talk.frame.draw_title_no_minimize(layer, chrome, &talk.title(friend), pointer.0);
             // The log on the chat's see-through dark between grey edges, over the footer: the newest rows that fit,
             // scrolled back from the newest.
             let log = [width - 2.0, height - LOG_UNDER];
@@ -908,21 +1006,82 @@ mod tests {
         let mut talks = Talks::default();
         let mut chat = crate::chat::Chat::with_tabs(crate::chat::default_tabs());
         let shown = |chat: &crate::chat::Chat| chat.tab_lines(0).iter().map(|row| row.0.clone()).collect::<Vec<_>>();
-        // No window and the box off: a chat line.
-        let offer = route(&mut talks, &mut chat, "Poring", "Poring : one".into(), false, received_record("Poring", "one"), false, crate::chat::Kind::Whisper);
+        let friend = Partner { tie: Tie::Friend, code: Some("813-380".into()) };
+        let received = |text: &str| Line {
+            talk: format!("Poring : {text}"),
+            own: false,
+            shown: received_line("Poring", text, &friend, false),
+            record: received_record("Poring", text),
+        };
+        // No window and the box off: a chat line, in its shown form; the full log keeps the record.
+        let offer = route(&mut talks, &mut chat, "Poring", received("one"), &friend, false, crate::chat::Kind::Whisper);
         assert_eq!(offer, Offer::default());
-        assert_eq!(shown(&chat), ["( From Poring ) : one"]);
+        assert_eq!(shown(&chat), ["[ Friend Poring (813-380) ] : one"]);
+        assert_eq!(chat.lines.last().map(|line| line.0.as_str()), Some("( From Poring ) : one"));
         assert!(talks.is_empty());
-        // The box on: a window opens and takes it; the chat window shows nothing.
-        let offer = route(&mut talks, &mut chat, "Poring", "Poring : two".into(), false, received_record("Poring", "two"), true, crate::chat::Kind::Whisper);
+        // The box on: a window opens and takes it, titled and coded for its partner; the chat window shows nothing.
+        let offer = route(&mut talks, &mut chat, "Poring", received("two"), &friend, true, crate::chat::Kind::Whisper);
         assert_eq!(offer, Offer { taken: true, opened: true });
         assert_eq!(talks.window_names(), ["Whisper:Poring"]);
-        assert_eq!(shown(&chat), ["( From Poring ) : one"]);
+        assert_eq!(talks.titles("Friend").collect::<Vec<_>>(), [("Poring  (Friend)  *^_^*".to_owned(), Some("813-380"))]);
+        assert_eq!(shown(&chat), ["[ Friend Poring (813-380) ] : one"]);
         // A window already open takes the line whatever the box says, and opens nothing new.
-        let offer = route(&mut talks, &mut chat, "poring", "Me : three".into(), true, "( To Poring ) : three".into(), false, crate::chat::Kind::Whisper);
+        let echo = Line { talk: "Me : three".into(), own: true, shown: echo_line("Poring", "three", &friend), record: "( To Poring ) : three".into() };
+        let offer = route(&mut talks, &mut chat, "poring", echo, &Partner::default(), false, crate::chat::Kind::Whisper);
         assert_eq!(offer, Offer { taken: true, opened: false });
         assert_eq!(talks.windows[0].lines, [("Poring : two".to_owned(), false), ("Me : three".to_owned(), true)]);
-        assert_eq!(shown(&chat), ["( From Poring ) : one"]);
+        assert_eq!(shown(&chat), ["[ Friend Poring (813-380) ] : one"]);
+        assert_eq!(chat.lines.last().map(|line| line.0.as_str()), Some("( To Poring ) : three"));
+    }
+
+    #[test]
+    fn a_partner_is_a_friend_then_a_guild_member_with_the_first_code_found() {
+        let code = |id: u32| Some(crate::trade::c_code(id));
+        assert_eq!(partner(Some(150_014), Some(150_014), None), Partner { tie: Tie::Friend, code: code(150_014) });
+        assert_eq!(partner(None, Some(150_000), Some(7)), Partner { tie: Tie::Member, code: code(150_000) });
+        assert_eq!(partner(None, None, Some(150_004)), Partner { tie: Tie::Stranger, code: code(150_004) });
+        assert_eq!(partner(None, None, Some(0)), Partner::default());
+        assert_eq!(partner(None, None, None), Partner::default());
+    }
+
+    #[test]
+    fn a_whisper_line_says_who_sent_it_and_their_code() {
+        let code = Some("813-380".to_owned());
+        let [friend, member, stranger] = [Tie::Friend, Tie::Member, Tie::Stranger].map(|tie| Partner { tie, code: code.clone() });
+        assert_eq!(received_line("Poring", "hi", &friend, true), "[ Friend Poring (813-380) ] : hi");
+        assert_eq!(received_line("Poring", "hi", &member, true), "[ Poring (813-380) ] : hi");
+        assert_eq!(received_line("Poring", "hi", &member, false), "[ Member Poring (813-380) ] : hi");
+        assert_eq!(received_line("Poring", "hi", &stranger, false), "( From Poring [813-380] ) : hi");
+        // No code known: none shown.
+        assert_eq!(received_line("Poring", "hi", &Partner::default(), false), "( From Poring ) : hi");
+        assert_eq!(received_line("Poring", "hi", &Partner { tie: Tie::Friend, code: None }, false), "[ Friend Poring ] : hi");
+        // Our echo: to a friend or guild member with the code; to anyone else as before.
+        assert_eq!(echo_line("Poring", "hi", &friend), "[ To Poring (813-380) ] : hi");
+        assert_eq!(echo_line("Poring", "hi", &member), "[ To Poring (813-380) ] : hi");
+        assert_eq!(echo_line("Poring", "hi", &stranger), "( To Poring ) : hi");
+    }
+
+    #[test]
+    fn a_talk_window_is_titled_by_its_tie_and_a_title_double_press_gives_its_code() {
+        let mut talks = Talks::default();
+        talks.ensure("Drops", &Partner { tie: Tie::Member, code: Some("8-333".into()) });
+        talks.ensure("Lunatic", &Partner::default());
+        let titles: Vec<_> = talks.titles("Friend").collect();
+        assert_eq!(titles, [("Drops  (GuildMember)  *^_^*".to_owned(), Some("8-333")), ("Lunatic".to_owned(), None)]);
+        // Each press on the title of the one with a code: the first grabs it, the second soon after gives the code.
+        let title = |talks: &Talks, index: usize| {
+            let [x, y] = talks.windows[index].frame.position;
+            [x + 40.0, y + 5.0]
+        };
+        let drops = title(&talks, 0);
+        assert_eq!(talks.press(0, TalkHit::Title(TitleHit::Title), drops), None);
+        talks.drop_drag();
+        assert_eq!(talks.press(1, TalkHit::Title(TitleHit::Title), drops), Some("8-333".to_owned()));
+        talks.drop_drag();
+        // No code: nothing to copy.
+        let lunatic = title(&talks, 0);
+        talks.press(0, TalkHit::Title(TitleHit::Title), lunatic);
+        assert_eq!(talks.press(1, TalkHit::Title(TitleHit::Title), lunatic), None);
     }
 
     #[test]
@@ -966,7 +1125,7 @@ mod tests {
     #[test]
     fn the_talk_input_edits_like_the_chat_line() {
         let mut talks = Talks::default();
-        talks.open_typing("Poring");
+        talks.open_typing("Poring", &Partner::default());
         talks.type_text("abc");
         talks.go(Move::Left, false);
         talks.go(Move::Left, false);
@@ -1024,9 +1183,9 @@ mod tests {
     fn one_window_per_partner_and_the_stranger_box() {
         let mut talks = Talks::default();
         assert!(OpenSettings::default().opens(false));
-        talks.ensure("Poring");
+        talks.ensure("Poring", &Partner::default());
         talks.push_line("Poring", "Poring : hi".into(), false);
-        talks.ensure("poring");
+        talks.ensure("poring", &Partner::default());
         assert_eq!(talks.window_names(), ["Whisper:Poring"]);
         assert_eq!(talks.windows[0].lines.len(), 1);
         let input = {
@@ -1103,14 +1262,14 @@ mod tests {
         assert_eq!(talk_size([900.0, 900.0]), [504.0, 376.0]);
         // A grip held and moved; the next window opens at that size.
         let mut talks = Talks::default();
-        talks.ensure("Poring");
+        talks.ensure("Poring", &Partner::default());
         let corner = [TALK_PLACE[0] + 270.0, TALK_PLACE[1] + 110.0];
         assert_eq!(talks.hit(corner).map(|(_, hit)| hit), Some(TalkHit::Resize));
         talks.press(0, TalkHit::Resize, corner);
         assert!(talks.resize_to([corner[0] + 40.0, corner[1] + 70.0]));
         assert!(talks.stop_resize());
         assert_eq!(talks.place, [0.0, 347.0, 312.0, 184.0]);
-        talks.ensure("Drops");
+        talks.ensure("Drops", &Partner::default());
         assert_eq!(talks.logs().last().map(|(.., place)| place), Some([17.0, 364.0, 312.0, 184.0]));
     }
 }

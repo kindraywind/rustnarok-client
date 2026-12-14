@@ -261,6 +261,11 @@ impl Frame {
         }
     }
 
+    /// Whether a press now on the title bar comes soon after the last one there (`start_drag` keeps its time).
+    pub fn title_pressed_twice(&self) -> bool {
+        self.last_title_press.is_some_and(|at| crate::control::now().saturating_duration_since(at) < TITLE_DOUBLE_CLICK)
+    }
+
     /// A press on the title bar grabs the window; a second one soon after collapses or opens one that does that.
     pub fn start_drag(&mut self, cursor: [f32; 2]) {
         let now = crate::control::now();

@@ -682,7 +682,7 @@ mod tests {
 
     #[test]
     fn titles_the_menu_with_the_c_code() {
-        assert_eq!(Menu::title("Game Options", 150004), "Game Options (33338133-30)");
+        assert_eq!(Menu::title("Game Options", 150004), "Game Options (813-330)");
     }
 
     #[test]

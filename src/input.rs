@@ -3248,12 +3248,16 @@ impl App {
                 }
             }
         }
-        // A 1:1 window's title bar grabs it and its corner grip sizes it.
+        // A 1:1 window's title bar grabs it and its corner grip sizes it; a double click on the title copies the
+        // partner's C-Code.
         if let Scene::Game(game) = &mut self.scene
             && top == Some(Esc(W::Whisper))
             && let Some((index, hit)) = game.talks.hit(cursor)
         {
-            game.talks.press(index, hit, cursor);
+            if let Some(code) = game.talks.press(index, hit, cursor) {
+                set_clipboard(&code);
+                game.chat_line(whisper::CODE_COPIED.to_owned(), whisper::CODE_COPIED_COLOR);
+            }
             return;
         }
         // The big minimap is above the other windows, under the world map.

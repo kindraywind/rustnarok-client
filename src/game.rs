@@ -1606,7 +1606,8 @@ impl Game {
         if name.trim().is_empty() {
             return;
         }
-        self.talks.open_typing(name);
+        let partner = self.whisper_partner(name, 0);
+        self.talks.open_typing(name, &partner);
         self.chat.note_recent(name);
         self.sync_esc();
     }
@@ -2794,11 +2795,28 @@ impl Game {
         self.friends.iter().any(|friend| friend.name.eq_ignore_ascii_case(name))
     }
 
+    /// Who `name` is to the player (a friend, else a guild member) and their character's C-Code, from the friend, guild
+    /// or party list, else their unit in sight (`account`, or by name when it's 0).
+    // ponytail: rathena gives a whisper's sender as their account, not their character, so the code comes from what
+    // the client already knows of them; someone out of sight and in none of the lists has none.
+    pub(crate) fn whisper_partner(&self, name: &str, account: u32) -> whisper::Partner {
+        let named = |other: &str| other.eq_ignore_ascii_case(name);
+        let friend = self.friends.iter().find(|friend| named(&friend.name)).map(|friend| friend.character);
+        let member = self.guild.as_ref().and_then(|guild| guild.members.iter().find(|member| named(&member.name))).map(|member| member.character);
+        let seen = self
+            .party
+            .as_ref()
+            .and_then(|party| party.members.iter().find(|member| named(&member.info.name)))
+            .map(|member| member.info.character)
+            .or_else(|| self.units.iter().find(|&(&id, actor)| id == account || named(&actor.name)).map(|(_, actor)| actor.character));
+        whisper::partner(friend, member, seen)
+    }
+
     /// A whisper line, in or out, offered to `name`'s 1:1 window (`whisper::route`). A window made for it joins the
     /// name to the whisper list when the strangers box is on.
-    fn route_whisper(&mut self, name: &str, line: String, own: bool, record: String, kind: chat::Kind) -> whisper::Offer {
+    fn route_whisper(&mut self, name: &str, line: whisper::Line, partner: &whisper::Partner, kind: chat::Kind) -> whisper::Offer {
         let opens = self.whisper_open.opens(self.is_friend(name));
-        let offer = whisper::route(&mut self.talks, &mut self.chat, name, line, own, record, opens, kind);
+        let offer = whisper::route(&mut self.talks, &mut self.chat, name, line, partner, opens, kind);
         if offer.opened {
             if self.whisper_open.strangers && !name.eq_ignore_ascii_case(&self.me.name) {
                 self.chat.note_recent(name);
@@ -2810,8 +2828,16 @@ impl Game {
 
     /// An incoming whisper: its 1:1 window takes it when one is open or the setup opens one; else a chat line, which
     /// shows the chat. One away reply either way. Returns whether a window opened.
-    pub(crate) fn receive_whisper(&mut self, from: String, text: String, admin: bool, messages: &[String]) -> bool {
-        let offer = self.route_whisper(&from, format!("{from} : {text}"), false, whisper::received_record(&from, &text), whisper::received_kind(admin));
+    /// The chat line says who sent it (`whisper::received_line`); `sender` is their account, or 0.
+    pub(crate) fn receive_whisper(&mut self, from: String, text: String, admin: bool, sender: u32, messages: &[String]) -> bool {
+        let partner = self.whisper_partner(&from, sender);
+        let line = whisper::Line {
+            talk: format!("{from} : {text}"),
+            own: false,
+            shown: whisper::received_line(&from, &text, &partner, admin),
+            record: whisper::received_record(&from, &text),
+        };
+        let offer = self.route_whisper(&from, line, &partner, whisper::received_kind(admin));
         if !offer.taken {
             self.chat.whispered_by(&from);
         }
@@ -2830,8 +2856,9 @@ impl Game {
             return false;
         }
         let whisper::Sent { to, text } = self.whispered.clone();
-        let own = format!("{} : {text}", self.me.name);
-        self.route_whisper(&to, own, true, line, chat::Kind::Whisper).opened
+        let partner = self.whisper_partner(&to, 0);
+        let line = whisper::Line { talk: format!("{} : {text}", self.me.name), own: true, shown: whisper::echo_line(&to, &text, &partner), record: line };
+        self.route_whisper(&to, line, &partner, chat::Kind::Whisper).opened
     }
 
     /// Whispers `text` to `to`; the server's result echoes it (`whispered`).

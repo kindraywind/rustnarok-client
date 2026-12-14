@@ -2579,7 +2579,7 @@ fn encodes_whisper_settings_and_who() {
 }
 
 #[test]
-fn decodes_a_whisper_and_its_admin_flag() {
+fn decodes_a_whisper_its_sender_and_admin_flag() {
     let whisper = |admin: u8| {
         let mut packet = vec![0xDE, 0x09, 0, 0, 1, 0, 0, 0];
         let mut name = b"GM".to_vec();
@@ -2591,8 +2591,8 @@ fn decodes_a_whisper_and_its_admin_flag() {
         packet[2..4].copy_from_slice(&length.to_le_bytes());
         decode_map_packet(&packet)
     };
-    let Some(MapEvent::Whisper { from, text, admin: true }) = whisper(1) else { panic!() };
-    assert_eq!((from.as_str(), text.as_str()), ("GM", "hi"));
+    let Some(MapEvent::Whisper { from, text, admin: true, sender }) = whisper(1) else { panic!() };
+    assert_eq!((from.as_str(), text.as_str(), sender), ("GM", "hi", 1));
     let Some(MapEvent::Whisper { admin: false, .. }) = whisper(0) else { panic!() };
 }
 

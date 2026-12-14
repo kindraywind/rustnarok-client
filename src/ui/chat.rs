@@ -1495,17 +1495,22 @@ impl Chat {
 
     /// A line for the tabs that show its kind, cut into pieces; `layout` wraps them.
     pub fn push_kind(&mut self, text: String, color: [u8; 3], kind: Kind) {
-        let speaker = speaker(&text, kind);
+        self.show(&text, color, kind);
+        self.lines.push((text, color, kind));
+    }
+
+    /// A line for the tabs only (see `push_kind`): the full log keeps another form of it (`record`), as a whisper's.
+    pub fn show(&mut self, text: &str, color: [u8; 3], kind: Kind) {
+        let speaker = speaker(text, kind);
         // Broadcasts and the pure red errors are in every tab.
         let forced = kind == Kind::Broadcast || (kind == Kind::General && color == ERROR_RED);
         for tab in self.tabs.iter_mut().filter(|tab| forced || tab.kinds.contains(&kind.category())) {
-            tab.fresh.extend(pieces(&text).into_iter().map(|piece| (piece, color, kind, speaker.clone())));
+            tab.fresh.extend(pieces(text).into_iter().map(|piece| (piece, color, kind, speaker.clone())));
         }
         // Torn-off windows take the whole line by the same rule.
         for window in self.torn.iter_mut().filter(|window| forced || window.tab.kinds.contains(&kind.category())) {
-            window.tab.fresh.push((text.clone(), color, kind, speaker.clone()));
+            window.tab.fresh.push((text.to_owned(), color, kind, speaker.clone()));
         }
-        self.lines.push((text, color, kind));
     }
 
     /// Wraps the new lines of every tab (at 576 px) and torn-off window (see `Tab::layout`).
