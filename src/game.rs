@@ -2619,6 +2619,17 @@ impl Game {
         }
     }
 
+    /// A party member online on our map, seen standing or moving: their minimap dot (and their guild dot, if they
+    /// have one) goes to the cell at once, not only on the server's once-a-second update.
+    pub(crate) fn follow_dot(&mut self, account: u32, cell: [u16; 2]) {
+        let cell = cell.map(i32::from);
+        let Some(member) = self.party.as_mut().and_then(|party| party.member(account)).filter(|member| party::is_here(member, &self.map)) else { return };
+        member.cell = Some(cell);
+        if let Some(place) = self.guild_places.get_mut(&account) {
+            *place = cell;
+        }
+    }
+
     /// Asks for a guild's emblem unless that version is here or asked for already.
     pub(crate) fn want_emblem(&mut self, guild: u32, version: u32) {
         if guild == 0 || version == 0 {

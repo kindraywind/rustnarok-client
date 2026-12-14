@@ -2573,6 +2573,8 @@ fn game_state(app: &App, game: &Game) -> Value {
         // NPCs' quest marks ([x, y, colour]) and the store search mark.
         "quests": game.quest_marks.iter().map(|(_, cell, _, color)| json!([cell[0], cell[1], color])).collect::<Vec<_>>(),
         "store": game.store_mark,
+        // How many guild members' dots there are (party members' are drawn as party dots).
+        "guild_dots": game.guild_places.len(),
     });
     // The big minimap and the memos recorded on this map.
     state["world_map"] = json!(game.world_map.as_ref().map(|world_map| json!({"route": world_map.route_shown()})));
