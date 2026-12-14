@@ -1975,6 +1975,8 @@ impl App {
         game.chat.measure_tabs(messages, &|text| font.width(text));
         game.chat.mode_icon = game.chat_mode.icon();
         game.chat_links = game.chat.draw(&mut chat_window, &assets.chat, font, messages, open, caret, &name_of);
+        let mut chat_lists = Layer::of(Top::Chat);
+        game.chat.draw_lists(&mut chat_lists, &assets.chat, messages);
         // Torn-off chat windows over it, each on its own layer to fade while held.
         let caret_blink = (game.entered.elapsed().as_millis() / CARET_BLINK.as_millis()).is_multiple_of(2);
         let mut torn_layers = Vec::new();
@@ -2157,7 +2159,7 @@ impl App {
             let icon = icons.get(&popup.icon).and_then(Option::as_ref);
             popup.draw(&mut pickup_layer, &assets.chrome, &assets.pickup, icon, font);
         }
-        let mut layers = vec![base, announce_layer, pickup_layer, chat_window];
+        let mut layers = vec![base, announce_layer, pickup_layer, chat_window, chat_lists];
         layers.extend(torn_layers);
         layers.push(chat_layer);
         let mut preview = Some(preview);

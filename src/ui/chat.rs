@@ -48,7 +48,7 @@ const LIST_BUTTON: [f32; 2] = [97.0, 3.0];
 /// The whisper-name list that drops from the list button. It grows upward: the bar sits on the screen's bottom.
 // ponytail: this button's job is the session's recent whisper names. The list opens upward so it stays on screen.
 const LIST_BUTTON_SIZE: [f32; 2] = [8.0, 18.0];
-/// The whisper-name list: 112 wide, 16 px rows, five at most (the names, then a blank one).
+/// The whisper-name list: 112 wide, 16 px rows, five shown at most (the names, then a blank one); the wheel scrolls it.
 const LIST_ROW: f32 = 16.0;
 const LIST_WIDTH: f32 = 112.0;
 const LIST_ROWS: usize = 5;
@@ -977,6 +977,8 @@ pub struct Chat {
     /// The whisper-name list, in the order names came, and whether it is dropped down.
     pub recent: Vec<String>,
     list_open: bool,
+    /// The list's first row shown (kept within it when drawn).
+    list_top: usize,
     /// The send-to list, while dropped down; the message box's text colour (the group picked shows in it).
     groups_open: bool,
     ink: [u8; 3],
@@ -1067,6 +1069,7 @@ impl Chat {
             history: History::default(),
             recent: Vec::new(),
             list_open: false,
+            list_top: 0,
             groups_open: false,
             ink: [0, 0, 0],
             size: DEFAULT_STEP,
@@ -1216,6 +1219,11 @@ impl Chat {
 
     /// The wheel over the chat window or a torn-off one scrolls its log by `rows`; whether it was over one.
     pub fn wheel(&mut self, cursor: [f32; 2], rows: i32) -> bool {
+        // Over the dropped whisper list: a row a notch.
+        if self.list_row(cursor).is_some() {
+            self.list_top = self.shown_top().saturating_add_signed(rows.signum() as isize).min(self.list_len().saturating_sub(LIST_ROWS));
+            return true;
+        }
         if let Some(index) = self.torn_at(cursor) {
             let window = &mut self.torn[index];
             let log = window.log_box();
@@ -1649,11 +1657,21 @@ impl Chat {
         [origin[0], origin[1], LIST_BUTTON_SIZE[0], LIST_BUTTON_SIZE[1]]
     }
 
-    /// The list's rows: the names then a blank one, the last five when there are more.
-    // ponytail: the client's list scrolls past five; here it shows the newest.
+    /// The list's length: the names then a blank one.
+    fn list_len(&self) -> usize {
+        self.recent.len() + 1
+    }
+
+    /// The first row shown: where the list is scrolled to, five from the end at most.
+    fn shown_top(&self) -> usize {
+        self.list_top.min(self.list_len().saturating_sub(LIST_ROWS))
+    }
+
+    /// The rows shown: five of the names and the blank one, from `shown_top`; min((n + 1)·16, 80) px tall.
     fn list_entries(&self) -> Vec<&str> {
         let entries: Vec<&str> = self.recent.iter().map(String::as_str).chain([""]).collect();
-        entries[entries.len().saturating_sub(LIST_ROWS)..].to_vec()
+        let top = self.shown_top();
+        entries[top..(top + LIST_ROWS).min(entries.len())].to_vec()
     }
 
     /// A row of the dropped list: its bottom one pixel over the input bar's top, at x 1.
@@ -1701,6 +1719,8 @@ impl Chat {
                 return Some(Said::Line(NO_WHISPER_LIST));
             }
             self.list_open = !self.list_open;
+            // It opens on the newest names, at the end.
+            self.list_top = usize::MAX;
             return None;
         }
         self.list_open = false;
@@ -2253,7 +2273,16 @@ impl Chat {
             let x = focused_x + font.width(&format!("{}{preedit}", &focused[..at]));
             layer.sprites.push((&assets.darker, [x + 1.0, text_top + 1.0], [1.0, font.line_height() - 2.0]));
         }
-        // ponytail: the lists' look (white rows, the picked one blue) is ours.
+        link_boxes
+    }
+
+    /// The dropped whisper-name and send-to lists, on their own layer over the window (a layer draws its texts after
+    /// its sprites, so on the window's they'd sit under the log's lines).
+    // ponytail: the lists' look (white rows, the picked one blue) is ours.
+    pub fn draw_lists<'a>(&self, layer: &mut Layer<'a>, assets: &'a Assets, messages: &[String]) {
+        if self.hidden {
+            return;
+        }
         if self.list_open {
             for (row, name) in self.list_entries().into_iter().enumerate() {
                 let [x, y, w, h] = self.row_box(row);
@@ -2269,7 +2298,6 @@ impl Chat {
                 layer.texts.push((messages.get(group.message()).cloned().unwrap_or_default(), [x + 3.0, y + 2.0], [0, 0, 0]));
             }
         }
-        link_boxes
     }
 
     /// Torn-off window `index`, and the boxes of the links in its log; its rename box over its name while renamed.
@@ -2902,7 +2930,22 @@ mod tests {
         chat.click(middle(&chat, "recent:"));
         assert_eq!(chat.whisper, "");
         (0..6).for_each(|index| chat.note_recent(&format!("N{index}")));
+        chat.click(middle(&chat, "whisper_list"));
         assert_eq!(chat.list_entries(), ["N2", "N3", "N4", "N5", ""]);
+        // The wheel over it scrolls a row a notch, up to the first name, down to the blank row.
+        let over = middle(&chat, "recent:N3");
+        assert!(chat.wheel(over, -3));
+        assert_eq!(chat.list_entries(), ["N1", "N2", "N3", "N4", "N5"]);
+        (0..20).for_each(|_| _ = chat.wheel(over, -3));
+        assert_eq!(chat.list_entries(), ["Drops", "Poring", "N0", "N1", "N2"]);
+        (0..20).for_each(|_| _ = chat.wheel(over, 3));
+        assert_eq!(chat.list_entries(), ["N2", "N3", "N4", "N5", ""]);
+        // Reopened, it shows the newest again.
+        chat.wheel(over, -3);
+        chat.click(middle(&chat, "whisper_list"));
+        chat.click(middle(&chat, "whisper_list"));
+        assert_eq!(chat.list_entries(), ["N2", "N3", "N4", "N5", ""]);
+        chat.click(middle(&chat, "whisper_list"));
         // A whisper brings back a hidden window and a log down to the bar.
         chat.hidden = true;
         chat.size = 0;
