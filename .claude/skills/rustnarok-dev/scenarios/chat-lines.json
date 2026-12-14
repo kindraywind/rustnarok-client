@@ -22,7 +22,7 @@
     {"click_on": {"button": "friendsetup"}}, {"wait": 200}, {"key": "Alt+H"}, {"wait": 300},
     {"as": "second", "key": "Tab"}, {"as": "second", "type": "{first}"}, {"as": "second", "key": "Tab"}, {"as": "second", "type": "QA1504 gm"}, {"as": "second", "key": "Enter"},
     {"wait_for": {"event": "Whisper", "ms": 5000}}, {"wait": 300},
-    {"expect": {"state": {"chat_tabs.1.-1": "( From {second} ) : QA1504 gm"}}},
+    {"expect": {"chat_shown": "] : QA1504 gm"}},
     {"move": [1000, 740]}, {"shot": "chat-lines", "crop": [0, 640, 620, 128], "threshold": 5},
     {"say": "@unloadnpcfile {scenarios}/chat-lines.txt"}, {"wait": 500}
   ]

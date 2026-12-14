@@ -58,7 +58,8 @@
       "expect": {
         "windows_open": [
           "Party"
-        ]
+        ],
+        "chat": "Party Setup - How to share EXP"
       }
     },
     {
@@ -95,11 +96,6 @@
         "windows_open": [
           "Party"
         ]
-      }
-    },
-    {
-      "expect": {
-        "chat": "Party Setup - How to share EXP"
       }
     },
     {
