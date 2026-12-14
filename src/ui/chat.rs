@@ -2552,8 +2552,7 @@ pub enum Command {
     DressRoom,
     /// /blacksmith, /alchemist, /taekwon, /pk: a ranking's top ten (0 to 3).
     Ranking(u16),
-    /// /away: the away-message box.
-    // ponytail: /away is the command that opens it; the client's own command isn't identified.
+    /// /am, /automsg: the away message on (its box opens) or off.
     Away,
     /// /cashshop: the cash shop; /battleground: the battleground queue, open or closed. The game opens them from
     /// elsewhere than the menu.
@@ -2689,7 +2688,7 @@ pub fn command(text: &str) -> Option<Command> {
         "/taekwon" => Command::Ranking(2),
         // Only the bare /pk: /pk on and /pk off are another command.
         "/pk" if name.is_empty() => Command::Ranking(3),
-        "/away" => Command::Away,
+        "/am" | "/automsg" | "/자동응답" => Command::Away,
         "/cashshop" => Command::CashShop,
         "/battleground" => Command::BattleQueue,
         "/q" | "/ㅂ" => Command::LeaveRoom,
@@ -3677,7 +3676,8 @@ mod tests {
         // A navigation command with too few words is no command (`navigation::typed` reads the whole ones first).
         assert!(["/navigation", "/navi", "/navigation2", "/navi2"].iter().all(|text| command(text).is_none()));
         assert_eq!([command("/cashshop"), command("/battleground")], [Some(Command::CashShop), Some(Command::BattleQueue)]);
-        assert_eq!(command("/away"), Some(Command::Away));
+        assert!(["/am", "/automsg", "/자동응답"].iter().all(|text| command(text) == Some(Command::Away)));
+        assert_eq!(command("/away"), None);
         assert_eq!(command("/ex"), Some(Command::BlockList));
         assert_eq!(command("/ex Poring"), Some(Command::Whispers { name: "Poring".into(), allow: false }));
         assert_eq!(command("/in \"Big Poring\""), Some(Command::Whispers { name: "\"Big Poring\"".into(), allow: true }));

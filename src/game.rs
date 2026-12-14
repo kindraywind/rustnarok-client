@@ -859,7 +859,7 @@ impl Game {
             esc(Navigation, self.navi_window.as_ref().is_some_and(|window| window.hit(cursor).is_some())),
             self.booking.as_ref().is_some_and(|window| window.hit(cursor).is_some()).then_some(Top::PartyBooking),
             esc(Ranking, self.ranking.as_ref().is_some_and(|board| board.hit(cursor).is_some())),
-            esc(AwayMessage, self.away_prompt.as_ref().is_some_and(|prompt| prompt.hit(cursor).is_some())),
+            esc(AwayMessage, self.away_prompt.as_ref().is_some_and(|prompt| prompt.hit(cursor, [0.0; 2]).is_some())),
             esc(FriendSetup, self.friend_setup.as_ref().is_some_and(|setup| setup.hit(cursor).is_some())),
             esc(Whisper, self.talks.hit(cursor).is_some()),
             self.escape.as_ref().is_some_and(|menu| menu.hit(cursor, self.can_resurrect()).is_some()).then_some(Top::GameMenu),
@@ -2770,16 +2770,13 @@ impl Game {
 
     /// An incoming whisper: its 1:1 window takes it when one is open or the setup opens one; else a chat line, which
     /// shows the chat. One away reply either way. Returns whether a window opened.
-    pub(crate) fn receive_whisper(&mut self, from: String, text: String, admin: bool) -> bool {
+    pub(crate) fn receive_whisper(&mut self, from: String, text: String, admin: bool, messages: &[String]) -> bool {
         let offer = self.route_whisper(&from, format!("{from} : {text}"), whisper::received_record(&from, &text), whisper::received_kind(admin));
         if !offer.taken {
             self.chat.whispered_by(&from);
         }
-        if let Some(reply) = self.away.reply(&from) {
+        if let Some(reply) = self.away.reply(&text, messages.get(whisper::AUTOMATED).map_or("", String::as_str)) {
             self.whisper(&from, &reply);
-            self.chat.note_recent(&from);
-            // ponytail: a plain line; the client's wording for an automatic answer isn't identified.
-            self.chat_line_kind(format!("Away: answered {from}."), WHISPER_COLOR, chat::Kind::Whisper);
         }
         offer.opened
     }
@@ -2852,32 +2849,32 @@ impl Game {
         }
     }
 
-    /// OK on the away box sets the message (empty clears it). Cancel leaves the old one.
-    pub(crate) fn finish_away(&mut self, text: &str) {
+    /// `/am`: the away message on, its box open with the message; or off, with a line.
+    pub(crate) fn toggle_away(&mut self, messages: &[String]) {
+        self.away.on = !self.away.on;
+        if self.away.on {
+            self.away_prompt = Some(whisper::AwayPrompt::new(self.away.message.clone()));
+        } else {
+            self.away_prompt = None;
+            self.chat_line(messages.get(whisper::AWAY_OFF).cloned().unwrap_or_default(), OPTION_LINE);
+        }
+        self.sync_esc();
+    }
+
+    /// OK on the away box: the message is what it holds.
+    pub(crate) fn finish_away(&mut self, text: &str, messages: &[String]) {
         self.away_prompt = None;
-        self.away.set(text);
-        // ponytail: the client's line for setting an away message isn't identified.
-        let line = match self.away.text() {
-            Some(message) => format!("Away message: {message}"),
-            None => "Away message off.".to_owned(),
-        };
-        self.chat_line(line, CHAT_ITEM);
+        self.away.message = text.to_owned();
+        self.chat_line(messages.get(whisper::AWAY_SET).cloned().unwrap_or_default(), OPTION_LINE);
         self.sync_esc();
     }
 
     /// A click on a whisper window, the friend setup, the block list or the away box.
-    pub(crate) fn whisper_click(&mut self, cursor: [f32; 2]) -> bool {
-        if let Some(hit) = self.away_prompt.as_ref().and_then(|prompt| prompt.hit(cursor)) {
-            match hit {
-                whisper::AwayHit::Ok => {
-                    let text = self.away_prompt.take().map(|prompt| prompt.typed).unwrap_or_default();
-                    self.finish_away(&text);
-                }
-                whisper::AwayHit::Cancel => {
-                    self.away_prompt = None;
-                    self.sync_esc();
-                }
-                whisper::AwayHit::Box => {}
+    pub(crate) fn whisper_click(&mut self, cursor: [f32; 2], ok: [f32; 2], messages: &[String]) -> bool {
+        if let Some(hit) = self.away_prompt.as_ref().and_then(|prompt| prompt.hit(cursor, ok)) {
+            if hit == whisper::AwayHit::Ok {
+                let text = self.away_prompt.take().map(|prompt| prompt.typed).unwrap_or_default();
+                self.finish_away(&text, messages);
             }
             return true;
         }
@@ -3124,9 +3121,7 @@ impl Game {
                 Ok(())
             }
             chat::Command::Away => {
-                let typed = self.away.text().unwrap_or("").to_owned();
-                self.away_prompt = Some(whisper::AwayPrompt::new(typed));
-                self.sync_esc();
+                self.toggle_away(messages);
                 Ok(())
             }
             // /inall empties the client's list too.
@@ -4549,7 +4544,11 @@ impl Game {
                 }
             }
             FriendSetup => self.friend_setup = None,
-            AwayMessage => self.away_prompt = None,
+            // Esc on the away box turns the away message off.
+            AwayMessage => {
+                self.away_prompt = None;
+                self.away.on = false;
+            }
         }
         escape::remove(&mut self.esc_order, id);
         if id == escape::WindowId::Whisper && !self.talks.is_empty() {

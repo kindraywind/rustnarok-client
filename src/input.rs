@@ -292,7 +292,7 @@ impl App {
                 }
             }
             Scene::Game(game) if matches!(top, Some(Esc(W::AwayMessage | W::Whisper | W::FriendSetup))) => {
-                game.whisper_click(cursor);
+                game.whisper_click(cursor, self.assets.as_ref().map_or([0.0; 2], |assets| assets.ok[0].size), &self.messages);
             }
             // Game Settings: the sound and the effect switches change at once, the screen mode on Apply (the sliders go on
             // press).
@@ -4680,7 +4680,7 @@ impl App {
             Scene::Game(game) if game.away_prompt.is_some() => match key {
                 Key::Named(NamedKey::Enter) => {
                     let text = game.away_prompt.take().map(|prompt| prompt.typed).unwrap_or_default();
-                    game.finish_away(&text);
+                    game.finish_away(&text, &self.messages);
                 }
                 Key::Named(NamedKey::Backspace) => {
                     if let Some(prompt) = &mut game.away_prompt {

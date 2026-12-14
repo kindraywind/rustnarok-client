@@ -1672,7 +1672,12 @@ fn game_state(app: &App, game: &Game) -> Value {
         )
         .chain(game.talks.button_boxes().into_iter().map(|(name, area)| json!({"kind": "button", "name": name, "box": area})))
         .chain(game.friend_setup.iter().flat_map(|setup| setup.button_boxes()).map(|(name, area)| json!({"kind": "button", "name": name, "box": area})))
-        .chain(game.away_prompt.iter().flat_map(|prompt| prompt.button_boxes()).map(|(name, area)| json!({"kind": "button", "name": name, "box": area})))
+        .chain(
+            game.away_prompt
+                .iter()
+                .flat_map(|prompt| prompt.button_boxes(app.assets.as_ref().map_or([0.0; 2], |assets| assets.ok[0].size)))
+                .map(|(name, area)| json!({"kind": "button", "name": name, "box": area})),
+        )
         .chain(game.chat.list_boxes().into_iter().map(|(name, area)| json!({"kind": "button", "name": name, "box": area})))
         .chain(leader_question.into_iter().map(|(name, area)| json!({"kind": "button", "name": name, "box": area})))
         .chain(party_question.into_iter().map(|(name, area)| json!({"kind": "button", "name": name, "box": area})))

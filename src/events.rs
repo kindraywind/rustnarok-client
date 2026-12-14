@@ -605,7 +605,7 @@ impl App {
                     talks: whisper::Talks::default(),
                     whisper_open: whisper::OpenSettings::load(),
                     friend_setup: None,
-                    away: whisper::Away::default(),
+                    away: whisper::Away::new(&self.messages),
                     away_prompt: None,
                     mercenary_skills: Vec::new(),
                     mercenary_window: mercenary::Window::default(),
@@ -3135,7 +3135,7 @@ impl App {
             // Whispers go to their 1:1 window first (one opens when that sender's box is on), else to the chat in yellow.
             // A window opened for one makes a sound.
             MapEvent::Whisper { from, text, admin } => {
-                if game.receive_whisper(from, text, admin) {
+                if game.receive_whisper(from, text, admin, &self.messages) {
                     new_talk_sound(&mut self.audio, &self.grf, game.whisper_open.alarm);
                 }
             }
