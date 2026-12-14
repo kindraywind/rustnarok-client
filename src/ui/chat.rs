@@ -2506,7 +2506,7 @@ fn all_on(kinds: &HashSet<Kind>) -> bool {
 /// The chat commands the client answers itself (the sound, party and emotion ones are elsewhere).
 #[derive(Debug, PartialEq)]
 pub enum Command {
-    /// /h, /help: the help lines.
+    /// /h, /help, /ㅗ: the help lines.
     Help,
     /// /w, /who, /player: how many are online.
     Who,
@@ -2538,8 +2538,10 @@ pub enum Command {
     /// /aura: the max-level aura in full or simplified; /aura2: none at all.
     Aura,
     AuraOff,
-    /// /emo, /emotion: the emotion list, open or closed.
+    /// /emo: the emotion list, open or closed.
     EmotionList,
+    /// /emotion, /이모션: the emotion commands, a line each.
+    EmotionHelp,
     /// /memo: where the player stands becomes a Warp Portal destination.
     Memo,
     /// /achievement: the achievement window, open or closed.
@@ -2668,11 +2670,57 @@ pub fn rest<'a>(text: &'a str, command: &str) -> Option<&'a str> {
     (!rest.is_empty()).then_some(rest)
 }
 
+/// What /emotion prints, a line each: msg 605, then the commands in msgs 548 and 555–573, 772–783.
+pub fn emotion_help() -> impl Iterator<Item = usize> {
+    [605, 548].into_iter().chain(555..=573).chain(772..=783)
+}
+
+/// An option command's lines (msg ids) for turning on and off, by the command's name.
+pub fn option_lines(name: &str) -> Option<[usize; 2]> {
+    Some(match name {
+        "notrade" => [805, 806],
+        "shopping" => [1108, 1109],
+        "noshift" => [701, 702],
+        "loginout" => [1044, 1045],
+        "notalkmsg" => [734, 733],
+        "notalkmsg2" => [909, 908],
+        "snap" => [271, 272],
+        "skillsnap" => [273, 274],
+        "itemsnap" => [276, 277],
+        "fog" => [4218, 4219],
+        "mable" => [3451, 3452],
+        "emblem" => [4220, 4221],
+        "effect" => [23, 24],
+        "quake" => [2805, 2806],
+        "camera" => [319, 320],
+        "zoom" => [3511, 3512],
+        "noctrl" => [717, 718],
+        "skillfail" => [730, 731],
+        "aura2" => [2994, 2995],
+        "mineffect" => [687, 688],
+        _ => return None,
+    })
+}
+
+/// An option command's line for `on`: its message, or "name: On" / "name: Off" where the data has none.
+pub fn option_text(messages: &[String], name: &str, on: bool) -> String {
+    option_lines(name)
+        .and_then(|lines| messages.get(lines[usize::from(!on)]))
+        .filter(|line| !line.is_empty())
+        .cloned()
+        .unwrap_or_else(|| format!("{name}: {}", if on { "On" } else { "Off" }))
+}
+
+/// /where's line: "Display name(mapname) : x, y", the map's own name when it has no display name.
+pub fn where_line(display: &str, map: &str, [x, y]: [i32; 2]) -> String {
+    format!("{}({map}) : {x}, {y}", if display.is_empty() { map } else { display })
+}
+
 /// The command typed, if `text` is one; a name is the rest of the line, quotes taken off.
 pub fn command(text: &str) -> Option<Command> {
     let (command, name) = text.split_once(' ').map_or((text, ""), |(command, rest)| (command, rest.trim().trim_matches('"')));
     Some(match command {
-        "/h" | "/help" => Command::Help,
+        "/h" | "/help" | "/ㅗ" => Command::Help,
         "/w" | "/who" | "/player" => Command::Who,
         "/where" => Command::Where,
         "/ex" | "/차단" if name.is_empty() => Command::BlockList,
@@ -2689,7 +2737,8 @@ pub fn command(text: &str) -> Option<Command> {
         "/mable" => Command::Mable,
         "/aura" => Command::Aura,
         "/aura2" => Command::AuraOff,
-        "/emo" | "/emotion" => Command::EmotionList,
+        "/emo" => Command::EmotionList,
+        "/emotion" | "/이모션" => Command::EmotionHelp,
         "/achievement" => Command::Achievements,
         "/memo" => Command::Memo,
         "/noshift" => Command::NoShift,
@@ -3674,6 +3723,23 @@ mod tests {
     }
 
     #[test]
+    fn option_and_help_lines() {
+        let mut messages = vec![String::new(); 4300];
+        messages[805] = "Automatically decline deal requests.".into();
+        messages[806] = "Allow deal requests.".into();
+        assert_eq!(option_text(&messages, "notrade", true), "Automatically decline deal requests.");
+        assert_eq!(option_text(&messages, "notrade", false), "Allow deal requests.");
+        // No line in the data (or no such option): the plain one.
+        assert_eq!(option_text(&messages, "fog", true), "fog: On");
+        assert_eq!(option_text(&messages, "nothing", false), "nothing: Off");
+        assert_eq!(option_lines("aura2"), Some([2994, 2995]));
+        let help: Vec<usize> = emotion_help().collect();
+        assert_eq!((help.len(), help[..3].to_vec(), help.last()), (33, vec![605, 548, 555], Some(&783)));
+        assert_eq!(where_line("Prontera", "prontera", [156, 180]), "Prontera(prontera) : 156, 180");
+        assert_eq!(where_line("", "prt_fild08", [1, 2]), "prt_fild08(prt_fild08) : 1, 2");
+    }
+
+    #[test]
     fn reads_the_clients_commands() {
         for text in ["/h", "/help"] {
             assert_eq!(command(text), Some(Command::Help));
@@ -3737,7 +3803,8 @@ mod tests {
         assert_eq!(command("/mable"), Some(Command::Mable));
         assert_eq!(command("/emo"), Some(Command::EmotionList));
         assert_eq!(command("/achievement"), Some(Command::Achievements));
-        assert_eq!(command("/emotion"), Some(Command::EmotionList));
+        assert_eq!([command("/emotion"), command("/이모션")], [Some(Command::EmotionHelp), Some(Command::EmotionHelp)]);
+        assert_eq!(command("/ㅗ"), Some(Command::Help));
         for text in ["/in", "/whom", "hello /who", "/sit", "/ho"] {
             assert_eq!(command(text), None, "{text}");
         }

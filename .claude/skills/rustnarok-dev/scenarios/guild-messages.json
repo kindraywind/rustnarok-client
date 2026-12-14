@@ -169,7 +169,7 @@
     },
     {
       "expect": {
-        "chat": "loginout: Off"
+        "chat": "[/li OFF]"
       }
     },
     {
@@ -232,7 +232,7 @@
     },
     {
       "expect": {
-        "chat": "loginout: On"
+        "chat": "[/li ON]"
       }
     },
     {

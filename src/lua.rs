@@ -1245,6 +1245,21 @@ pub fn agit_names(grf: &Grf) -> io::Result<HashMap<u8, String>> {
     Ok((1..=u8::MAX).filter_map(|id| Some((id, decode(&name.call::<mlua::LuaString>(id).ok()?)))).filter(|(_, name)| !name.is_empty()).collect())
 }
 
+const HELP_MESSAGES: &str = "data\\luafiles514\\lua files\\datainfo\\helpmsgstr.lub";
+
+/// The lines /help prints, in order (`HelpMsgStr`).
+pub fn help_lines(grf: &Grf) -> io::Result<Vec<String>> {
+    help_table(grf.read(HELP_MESSAGES)?)
+}
+
+/// `HelpMsgStr` from its file's bytes.
+pub fn help_table(source: Vec<u8>) -> io::Result<Vec<String>> {
+    let lua = new_lua()?;
+    exec_bytes(&lua, HELP_MESSAGES, source)?;
+    let table: mlua::Table = lua.globals().get("HelpMsgStr").map_err(lua_error)?;
+    Ok(table.sequence_values::<mlua::LuaString>().filter_map(Result::ok).map(|text| decode(&text)).collect())
+}
+
 pub fn titles(grf: &Grf) -> io::Result<HashMap<u32, String>> {
     names(&run(grf, &[TITLE_TABLE])?.globals().get::<mlua::Table>("title_tbl").map_err(lua_error)?)
 }
@@ -2690,6 +2705,12 @@ fn hotkey_table(lua: &Lua, name: &str, table: u8, user: bool) -> io::Result<Vec<
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn reads_the_help_lines_in_order() {
+        let lines = super::help_table(b"HelpMsgStr = { \"/tip : tips\", \"/h or /help: commands\" }".to_vec()).unwrap();
+        assert_eq!(lines, ["/tip : tips", "/h or /help: commands"]);
+    }
+
     use crate::grf::Grf;
 
     #[test]

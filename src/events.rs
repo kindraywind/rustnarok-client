@@ -297,6 +297,8 @@ impl App {
                     server_move: None,
                     leaving_server: false,
                     world,
+                    map_title: self.map_names.get(&map_key(&map)).cloned().unwrap_or_default(),
+                    help: self.help_lines.clone(),
                     map,
                     me,
                     account_id: account.account_id,
@@ -791,6 +793,7 @@ impl App {
                 game.world = world;
                 let (ambient, diffuse) = game.world.light_rgb();
                 game.scene.reload(ambient, diffuse);
+                game.map_title = self.map_names.get(&map_key(&map)).cloned().unwrap_or_default();
                 game.map = map;
                 // The sky starts again on every load, a same-map teleport too.
                 game.sky = sky::for_map(&self.grf, &game.map, &game.world, position);

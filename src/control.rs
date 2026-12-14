@@ -2123,6 +2123,9 @@ fn game_state(app: &App, game: &Game) -> Value {
         "chat_send_to": format!("{:?}", game.chat.send_to),
         // The last chat line's kind (its colour says so on screen): "party", "public", "guild"...
         "chat_last_kind": game.chat.lines.last().map(|(_, _, kind)| kind.name()),
+        "chat_last_color": game.chat.lines.last().map(|(_, color, _)| color),
+        // Alt+F10 hid the chat window.
+        "chat_hidden": game.chat.hidden,
         // The last CHAT_RECENT lines, each with its kind, so a party line isn't lost among loot and battle lines.
         "chat_recent": recent_chat(&game.chat.lines),
         "chat_locked": game.chat.locked,
@@ -2631,6 +2634,8 @@ const FIELD_GRADES: &[(&str, Grade)] = {
         ("chat_scroll", Fair),
         ("chat_send_to", Fair),
         ("chat_last_kind", Fair),
+        ("chat_last_color", Fair),
+        ("chat_hidden", Fair),
         ("chat_recent", Fair),
         ("chat_tab", Fair),
         ("chat_tabs", Fair),
