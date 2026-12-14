@@ -2271,6 +2271,8 @@ pub struct Actor {
     pub job: u16,
     /// A player's guild (0: none).
     pub guild: u32,
+    /// A player's character ID (0 for other units and players not yet seen in an entry).
+    pub character: u32,
     /// The level the server shows (monsters' and players'; 0 for NPCs and pets).
     pub level: u16,
     /// A player's looks, to rebuild its sprites when they change.
@@ -2712,6 +2714,7 @@ impl Actor {
             kind: 0,
             job: 0,
             guild: 0,
+            character: 0,
             level: 0,
             look: None,
             hidden: false,

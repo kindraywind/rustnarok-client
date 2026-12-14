@@ -950,9 +950,15 @@ impl MapSession {
         self.stream.write_all(&packet)
     }
 
+    /// Invites the player (account ID) into our guild, as the player menu does; ours are the player's account and
+    /// character.
+    pub fn invite_account_to_guild(&mut self, account: u32, me: u32, character: u32) -> io::Result<()> {
+        self.stream.write_all(&encode_guild_request(CZ_REQ_JOIN_GUILD, account, me, character))
+    }
+
     /// Asks the guild of the player (account ID) for an alliance; ours are the player's account and character.
     pub fn ask_alliance(&mut self, account: u32, me: u32, character: u32) -> io::Result<()> {
-        self.stream.write_all(&encode_ally_request(account, me, character))
+        self.stream.write_all(&encode_guild_request(CZ_REQ_ALLY_GUILD, account, me, character))
     }
 
     /// Answers an alliance request, to the player who asked (account ID).
