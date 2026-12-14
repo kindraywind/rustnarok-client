@@ -349,13 +349,6 @@ const USER_COUNT: usize = 178;
 /// "Item Appraisal has completed successfully.", and "... has failed.".
 const APPRAISED: usize = 491;
 const APPRAISAL_FAILED: usize = 492;
-/// /ex alone: no one blocked. After a name, how blocking it went (193 + the result) or allowing it (196 + the result).
-const BLOCKED_NONE: usize = 192;
-const BLOCK_RESULTS: usize = 193;
-const ALLOW_RESULTS: usize = 196;
-/// /exall done or failed (58, 59), /inall (60, 61).
-const BLOCK_ALL_RESULTS: usize = 58;
-const ALLOW_ALL_RESULTS: usize = 60;
 /// /effect: effects on, effects off.
 const EFFECTS_ON: usize = 23;
 /// /aura: "Simplified Aura [OFF]" / "[ON]"; /aura2: "Aura effect is ON" / "OFF"; /aura while /aura2 has it off.
@@ -414,10 +407,11 @@ const WEDDING_EFFECT: u32 = 347;
 const PET_EGGS: usize = 599;
 /// Our pet's menu: Check Pet Status, Feed Pet, Performance, Unequip Accessory, Return to Egg; all five always.
 const PET_CHOICES: [(usize, u8); 5] = [(596, net::PET_INFO), (592, net::PET_FEED), (593, net::PET_PERFORM), (595, net::PET_UNEQUIP), (594, net::PET_RETURN)];
-/// A player's menu: "Open 1:1 Chat", "Send a mail", "Block Chat (Toggle)", "Kick %s".
+/// A player's menu: "Open 1:1 Chat", "Send a mail", "Block Chat (Toggle)" or "Unblock Chat (Toggle)", "Kick %s".
 const WHISPER_CHOICE: usize = 360;
 const MAIL_CHOICE: usize = 2808;
 const BLOCK_CHOICE: usize = 3820;
+const UNBLOCK_CHOICE: usize = 3819;
 const KICK_CHOICE: usize = 458;
 /// Our homunculus's menu: "View Status", "Feed", "Stand By".
 const HOMUNCULUS_CHOICES: [(usize, Choice); 3] = [(1112, Choice::HomunculusStatus), (1113, Choice::HomunculusFeed), (1114, Choice::HomunculusStandBy)];
@@ -1400,7 +1394,8 @@ struct Game {
     /// The last whisper sent: to whom, and what.
     whispered: whisper::Sent,
     /// Names whose whispers we asked to block or allow, not yet answered (the answer doesn't name them).
-    whisper_asked: VecDeque<String>,
+    /// The name the last /ex or /in was for: its result prints after it.
+    whisper_named: String,
     /// A list of carried items to pick from, and what the pick is for.
     pick: Option<(pick_list::PickList, Picking)>,
     forge: Option<forge::Forge>,
@@ -1671,7 +1666,6 @@ struct Game {
     talks: whisper::Talks,
     whisper_open: whisper::OpenSettings,
     friend_setup: Option<whisper::FriendSetup>,
-    block_list: Option<whisper::BlockList>,
     away: whisper::Away,
     away_prompt: Option<whisper::AwayPrompt>,
     mercenary_skills: Vec<net::Skill>,
@@ -2516,6 +2510,8 @@ struct PlayerTies {
     guild_relation: bool,
     friend: bool,
     adoptable: bool,
+    /// Their name is in the client's block list.
+    blocked: bool,
     /// Their row in the chat room we own.
     in_our_room: Option<usize>,
 }
@@ -2544,7 +2540,7 @@ fn player_choices(id: u32, ties: PlayerTies) -> Vec<(usize, Choice)> {
     if ties.adoptable {
         choices.push((ADOPT_CHOICE, Choice::Adopt(id)));
     }
-    choices.push((BLOCK_CHOICE, Choice::Block(id)));
+    choices.push((if ties.blocked { UNBLOCK_CHOICE } else { BLOCK_CHOICE }, Choice::Block(id)));
     if let Some(row) = ties.in_our_room {
         choices.push((KICK_CHOICE, Choice::RoomKick(row)));
     }
@@ -7850,12 +7846,22 @@ mod tests {
         // A stranger: a deal, 1:1 chat, friends, mail, equipment, block.
         assert_eq!(labels(PlayerTies::default()), [391, 360, 358, 2808, 1360, 3820]);
         // Our party's leader, a guild master facing another guild's member, a friend, adoption, our chat room.
-        let all =
-            PlayerTies { trading: false, party_invite: true, guild_invite: true, guild_relation: true, friend: true, adoptable: true, in_our_room: Some(2) };
+        let all = PlayerTies {
+            trading: false,
+            party_invite: true,
+            guild_invite: true,
+            guild_relation: true,
+            friend: true,
+            adoptable: true,
+            blocked: false,
+            in_our_room: Some(2),
+        };
         assert_eq!(labels(all), [391, 392, 382, 399, 403, 360, 2808, 1360, 887, 3820, 458]);
         assert!(player_choices(7, all).contains(&(458, Choice::RoomKick(2))));
         // While trading there's no deal to ask for.
         assert_eq!(labels(PlayerTies { trading: true, friend: true, ..PlayerTies::default() }), [360, 2808, 1360, 3820]);
+        // A name in the client's block list: Unblock instead of Block.
+        assert_eq!(labels(PlayerTies { blocked: true, ..PlayerTies::default() }).last(), Some(&3819));
         // The pet's status comes first, all five always; the homunculus has three entries.
         assert_eq!(PET_CHOICES.map(|(label, _)| label), [596, 592, 593, 595, 594]);
         assert_eq!(HOMUNCULUS_CHOICES.map(|(label, _)| label), [1112, 1113, 1114]);

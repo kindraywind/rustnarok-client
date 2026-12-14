@@ -2648,10 +2648,13 @@ pub fn command(text: &str) -> Option<Command> {
         "/h" | "/help" => Command::Help,
         "/w" | "/who" | "/player" => Command::Who,
         "/where" => Command::Where,
-        "/ex" if name.is_empty() => Command::BlockList,
-        "/ex" | "/in" if !name.is_empty() => Command::Whispers { name: name.to_owned(), allow: command == "/in" },
-        "/exall" => Command::AllWhispers { allow: false },
-        "/inall" => Command::AllWhispers { allow: true },
+        "/ex" | "/차단" if name.is_empty() => Command::BlockList,
+        // The name is the rest of the line as typed, quotes and spaces kept.
+        "/ex" | "/in" | "/차단" | "/해제" if !name.is_empty() => {
+            Command::Whispers { name: rest(text, command).unwrap_or_default().to_owned(), allow: matches!(command, "/in" | "/해제") }
+        }
+        "/exall" | "/차단전부" => Command::AllWhispers { allow: false },
+        "/inall" | "/해제전부" => Command::AllWhispers { allow: true },
         "/effect" => Command::Effect,
         "/quake" => Command::Quake,
         "/mineffect" => Command::MinEffect,
@@ -3677,9 +3680,13 @@ mod tests {
         assert_eq!(command("/away"), Some(Command::Away));
         assert_eq!(command("/ex"), Some(Command::BlockList));
         assert_eq!(command("/ex Poring"), Some(Command::Whispers { name: "Poring".into(), allow: false }));
-        assert_eq!(command("/in \"Big Poring\" "), Some(Command::Whispers { name: "Big Poring".into(), allow: true }));
+        assert_eq!(command("/in \"Big Poring\""), Some(Command::Whispers { name: "\"Big Poring\"".into(), allow: true }));
+        assert_eq!(command("/ex Big Poring"), Some(Command::Whispers { name: "Big Poring".into(), allow: false }));
+        assert_eq!(command("/차단"), Some(Command::BlockList));
+        assert_eq!(command("/해제 Poring"), Some(Command::Whispers { name: "Poring".into(), allow: true }));
         assert_eq!(command("/exall"), Some(Command::AllWhispers { allow: false }));
         assert_eq!(command("/inall"), Some(Command::AllWhispers { allow: true }));
+        assert_eq!([command("/차단전부"), command("/해제전부")], [Some(Command::AllWhispers { allow: false }), Some(Command::AllWhispers { allow: true })]);
         assert_eq!(command("/effect"), Some(Command::Effect));
         assert_eq!(command("/quake"), Some(Command::Quake));
         assert_eq!(command("/mineffect"), Some(Command::MinEffect));

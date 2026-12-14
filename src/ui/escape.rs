@@ -137,8 +137,6 @@ pub enum WindowId {
     Whisper,
     /// The two checkboxes that open 1:1 windows.
     FriendSetup,
-    /// /ex: the names whose whispers are blocked.
-    BlockList,
     /// The away-message box.
     AwayMessage,
     /// The memorial dungeon window.
@@ -198,7 +196,6 @@ impl WindowId {
         Self::PartyInviteName,
         Self::Whisper,
         Self::FriendSetup,
-        Self::BlockList,
         Self::AwayMessage,
         Self::DressRoom,
         Self::Ranking,
@@ -364,7 +361,6 @@ impl WindowId {
             Self::QueueAsked => "QueueAsked",
             Self::Whisper => "Whisper",
             Self::FriendSetup => "FriendSetup",
-            Self::BlockList => "BlockList",
             Self::AwayMessage => "AwayMessage",
             Self::Memorial => "Memorial",
             Self::MemorialAsked => "MemorialAsked",

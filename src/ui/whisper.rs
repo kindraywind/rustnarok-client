@@ -726,107 +726,35 @@ impl FriendSetup {
     }
 }
 
-// ponytail: 220px wide at (16, 180), one 20px row per name, "Allow" as text. The client's row art would replace it.
-const BLOCK_W: f32 = 220.0;
-const BLOCK_ROW: f32 = 20.0;
-const ALLOW: [f32; 2] = [48.0, 16.0];
-const BLOCK_POS: [f32; 2] = [16.0, 180.0];
+/// The lines `/ex` and its answers print: the block list (cyan) and the results of `/ex name`, `/in name`, `/exall` and
+/// `/inall` (yellow).
+pub const NO_BLOCK_LIST: usize = 3395;
+pub const BLOCK_LIST_TITLE: usize = 3396;
 
-#[derive(Debug, PartialEq)]
-pub enum BlockHit {
-    Title(TitleHit),
-    Allow(String),
-    Window,
+/// The name `/ex` or `/in` takes: the rest of the line as typed, at most 24 bytes as sent; a longer one is ignored.
+pub fn block_name(name: &str) -> Option<&str> {
+    (!name.is_empty() && crate::chat::capped(name, crate::chat::NAME_MOST).len() == name.len()).then_some(name)
 }
 
-pub struct BlockList {
-    pub frame: Frame,
-    names: Vec<String>,
-    empty: String,
+/// The answer to `/ex` alone, in the chat: "There is no block list.", or "-Block list-" and a line a name.
+pub fn block_list_lines(names: &[String], messages: &[String]) -> Vec<String> {
+    let message = |id: usize| messages.get(id).cloned().unwrap_or_default();
+    if names.is_empty() {
+        return vec![message(NO_BLOCK_LIST)];
+    }
+    std::iter::once(message(BLOCK_LIST_TITLE)).chain(names.iter().cloned()).collect()
 }
 
-impl BlockList {
-    pub fn new(names: Vec<String>, empty: String) -> Self {
-        let mut frame = Frame::new(BLOCK_POS, BLOCK_W);
-        frame.open = true;
-        Self { frame, names, empty }
-    }
+/// The line after the name for the result of `/ex name` (none when it worked; 194 failed, 195 the list is full) or
+/// `/in name` (196 accepted, 197 failed, 198 full).
+pub fn setting_message(allow: bool, result: u8) -> Option<usize> {
+    let result = usize::from(result.min(2));
+    if allow { Some(196 + result) } else { (result != 0).then_some(193 + result) }
+}
 
-    pub fn names(&self) -> &[String] {
-        &self.names
-    }
-
-    pub fn remove(&mut self, name: &str) {
-        self.names.retain(|known| !known.eq_ignore_ascii_case(name));
-    }
-
-    pub fn height(&self) -> f32 {
-        TITLE_HEIGHT + 8.0 + self.names.len().max(1) as f32 * BLOCK_ROW
-    }
-
-    fn allow_at(row: usize) -> [f32; 2] {
-        [BLOCK_W - ALLOW[0] - 6.0, TITLE_HEIGHT + 4.0 + row as f32 * BLOCK_ROW + 2.0]
-    }
-
-    pub fn hit(&self, cursor: [f32; 2]) -> Option<BlockHit> {
-        let local = self.frame.local(cursor, self.height())?;
-        if let Some(hit) = self.frame.title_hit(local) {
-            return Some(BlockHit::Title(hit));
-        }
-        if self.frame.minimized {
-            return Some(BlockHit::Window);
-        }
-        for (row, name) in self.names.iter().enumerate() {
-            if contains(Self::allow_at(row), ALLOW, local) {
-                return Some(BlockHit::Allow(name.clone()));
-            }
-        }
-        Some(BlockHit::Window)
-    }
-
-    pub fn button_boxes(&self) -> Vec<(String, [f32; 4])> {
-        if !self.frame.open || self.frame.minimized {
-            return Vec::new();
-        }
-        self.names
-            .iter()
-            .enumerate()
-            .map(|(row, name)| {
-                let [x, y] = self.frame.at(Self::allow_at(row));
-                (format!("allow:{name}"), [x, y, ALLOW[0], ALLOW[1]])
-            })
-            .collect()
-    }
-
-    pub fn draw<'a>(&self, layer: &mut Layer<'a>, chrome: &'a Chrome, cursor: [f32; 2]) {
-        if !self.frame.open {
-            return;
-        }
-        // ponytail: "Block List" until the client's title for /ex is known.
-        self.frame.draw_title(layer, chrome, "Block List", cursor);
-        if self.frame.minimized {
-            return;
-        }
-        let height = self.height();
-        let at = |local: [f32; 2]| self.frame.at(local);
-        layer.sprites.push((&chrome.white, at([0.0, TITLE_HEIGHT]), [BLOCK_W, height - TITLE_HEIGHT]));
-        for x in [0.0, BLOCK_W - 1.0] {
-            layer.sprites.push((&chrome.border, at([x, TITLE_HEIGHT]), [1.0, height - TITLE_HEIGHT]));
-        }
-        layer.sprites.push((&chrome.border, at([0.0, height - 1.0]), [BLOCK_W, 1.0]));
-        if self.names.is_empty() {
-            layer.texts.push((self.empty.clone(), at([8.0, TITLE_HEIGHT + 6.0]), [0, 0, 0]));
-            return;
-        }
-        for (row, name) in self.names.iter().enumerate() {
-            let top = TITLE_HEIGHT + 4.0 + row as f32 * BLOCK_ROW;
-            layer.texts.push((name.clone(), at([8.0, top + 2.0]), [0, 0, 0]));
-            let button = Self::allow_at(row);
-            layer.sprites.push((&chrome.border, at(button), ALLOW));
-            // ponytail: the word Allow; the client's button for it isn't identified.
-            layer.texts.push(("Allow".to_owned(), at([button[0] + 6.0, button[1] + 1.0]), [0, 0, 0]));
-        }
-    }
+/// The line for the result of `/exall` (3427 done, 3428 failed) or `/inall` (3429, 3430).
+pub fn setting_all_message(allow: bool, result: u8) -> usize {
+    3427 + 2 * usize::from(allow) + usize::from(result != 0)
 }
 
 // ponytail: a plain box in the middle of the screen, not the message dialog's art. /away opens it.
@@ -1070,13 +998,17 @@ mod tests {
     }
 
     #[test]
-    fn block_list_allow_is_the_row_button() {
-        let list = BlockList::new(vec!["Poring".into(), "Drops".into()], "none".into());
-        let [x, y, w, h] = list.button_boxes().into_iter().find(|(name, _)| name == "allow:Poring").unwrap().1;
-        assert_eq!(list.hit([x + w / 2.0, y + h / 2.0]), Some(BlockHit::Allow("Poring".into())));
-        let mut list = list;
-        list.remove("poring");
-        assert_eq!(list.names(), ["Drops"]);
+    fn block_commands_take_the_name_as_typed_and_print_the_games_lines() {
+        assert_eq!(block_name("\"Big Poring\""), Some("\"Big Poring\""));
+        assert_eq!(block_name(&"a".repeat(24)), Some("a".repeat(24).as_str()));
+        assert_eq!(block_name(&"a".repeat(25)), None);
+        assert_eq!(block_name(""), None);
+        let messages: Vec<String> = (0..3400).map(|id| format!("m{id}")).collect();
+        assert_eq!(block_list_lines(&[], &messages), ["m3395"]);
+        assert_eq!(block_list_lines(&["Poring".into(), "Drops".into()], &messages), ["m3396", "Poring", "Drops"]);
+        assert_eq!([0, 1, 2, 7].map(|result| setting_message(false, result)), [None, Some(194), Some(195), Some(195)]);
+        assert_eq!([0, 1, 2].map(|result| setting_message(true, result)), [Some(196), Some(197), Some(198)]);
+        assert_eq!([(false, 0), (false, 1), (true, 0), (true, 1)].map(|(allow, result)| setting_all_message(allow, result)), [3427, 3428, 3429, 3430]);
     }
 
     #[test]

@@ -860,7 +860,6 @@ impl Game {
             self.booking.as_ref().is_some_and(|window| window.hit(cursor).is_some()).then_some(Top::PartyBooking),
             esc(Ranking, self.ranking.as_ref().is_some_and(|board| board.hit(cursor).is_some())),
             esc(AwayMessage, self.away_prompt.as_ref().is_some_and(|prompt| prompt.hit(cursor).is_some())),
-            esc(BlockList, self.block_list.as_ref().is_some_and(|list| list.hit(cursor).is_some())),
             esc(FriendSetup, self.friend_setup.as_ref().is_some_and(|setup| setup.hit(cursor).is_some())),
             esc(Whisper, self.talks.hit(cursor).is_some()),
             self.escape.as_ref().is_some_and(|menu| menu.hit(cursor, self.can_resurrect()).is_some()).then_some(Top::GameMenu),
@@ -2737,6 +2736,19 @@ impl Game {
         None
     }
 
+    /// `/ex name` or `/in name`, also the player menu's Block / Unblock Chat: the client's list changes at once and the
+    /// server is asked; its answer prints after the name kept here. A name over 24 bytes is ignored.
+    pub(crate) fn set_whisper(&mut self, name: &str, allow: bool) {
+        let Some(name) = whisper::block_name(name) else { return };
+        if allow {
+            self.blocked.remove(name);
+        } else {
+            self.blocked.insert(name.to_owned());
+        }
+        let _ = self.session.set_whisper(name, allow);
+        self.whisper_named = name.to_owned();
+    }
+
     /// Whether `name` is in the friend list.
     fn is_friend(&self, name: &str) -> bool {
         self.friends.iter().any(|friend| friend.name.eq_ignore_ascii_case(name))
@@ -2877,35 +2889,6 @@ impl Game {
                 }
                 whisper::TalkClick::Closed => self.sync_esc(),
                 whisper::TalkClick::None => {}
-            }
-            return true;
-        }
-        if let Some(hit) = self.block_list.as_ref().and_then(|list| list.hit(cursor)) {
-            match hit {
-                whisper::BlockHit::Allow(name) => {
-                    if self.session.set_whisper(&name, true).is_ok() {
-                        self.whisper_asked.push_back(name);
-                    }
-                }
-                whisper::BlockHit::Title(TitleHit::Close) => {
-                    self.block_list = None;
-                    self.sync_esc();
-                }
-                whisper::BlockHit::Title(TitleHit::Title) => {
-                    if let Some(list) = &mut self.block_list {
-                        list.frame.start_drag(cursor);
-                    }
-                }
-                whisper::BlockHit::Title(title) => {
-                    if let Some(list) = &mut self.block_list {
-                        list.frame.click_title(title);
-                        if !list.frame.open {
-                            self.block_list = None;
-                            self.sync_esc();
-                        }
-                    }
-                }
-                whisper::BlockHit::Window => {}
             }
             return true;
         }
@@ -3122,11 +3105,8 @@ impl Game {
                 Ok(())
             }
             chat::Command::Whispers { name, allow } => {
-                let sent = self.session.set_whisper(&name, allow);
-                if sent.is_ok() {
-                    self.whisper_asked.push_back(name);
-                }
-                sent
+                self.set_whisper(&name, allow);
+                Ok(())
             }
             chat::Command::BlockList => self.session.whisper_list(),
             // /q leaves the room we're in (its window closes when the server says so); outside one it does nothing.
@@ -3149,7 +3129,13 @@ impl Game {
                 self.sync_esc();
                 Ok(())
             }
-            chat::Command::AllWhispers { allow } => self.session.set_whisper_all(allow),
+            // /inall empties the client's list too.
+            chat::Command::AllWhispers { allow } => {
+                if allow {
+                    self.blocked.clear();
+                }
+                self.session.set_whisper_all(allow)
+            }
             chat::Command::Effect => {
                 graphics.effects_on = !graphics.effects_on;
                 self.chat_line(message(if graphics.effects_on { EFFECTS_ON } else { EFFECTS_OFF }), CHAT_ITEM);
@@ -3375,7 +3361,6 @@ impl Game {
         self.party_dialog = None;
         self.talks = whisper::Talks::default();
         self.friend_setup = None;
-        self.block_list = None;
         self.escape = None;
         self.room_make = None;
         self.viewing = None;
@@ -3979,10 +3964,6 @@ impl Game {
         if let Some(setup) = &mut self.friend_setup {
             frames.push(own(&mut setup.frame, whisper::FriendSetup::height()));
         }
-        if let Some(list) = &mut self.block_list {
-            let height = list.height();
-            frames.push(own(&mut list.frame, height));
-        }
         if let Some(room) = &mut self.room {
             let height = room.height();
             frames.push(own(&mut room.frame, height));
@@ -4117,7 +4098,6 @@ impl Game {
             PartyInviteName => docked == Some(party::DialogKind::Invite),
             Whisper => !self.talks.is_empty(),
             FriendSetup => self.friend_setup.is_some(),
-            BlockList => self.block_list.is_some(),
             AwayMessage => self.away_prompt.is_some(),
             DressRoom => self.dressroom.is_some(),
             Ranking => self.ranking.is_some(),
@@ -4569,7 +4549,6 @@ impl Game {
                 }
             }
             FriendSetup => self.friend_setup = None,
-            BlockList => self.block_list = None,
             AwayMessage => self.away_prompt = None,
         }
         escape::remove(&mut self.esc_order, id);
@@ -5457,7 +5436,7 @@ mod tests {
         ("trade", 1, 0),
         ("vend", 4, 0),
         // The 1:1 chat windows move by `Talks::drag_to`.
-        ("whisper", 2, 1),
+        ("whisper", 1, 1),
     ];
 
     /// The windows a press reaches without an entry of their own in `top_at`, and why.

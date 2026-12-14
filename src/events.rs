@@ -443,7 +443,7 @@ impl App {
                     item_place: iteminfo::DEFAULT_PLACE,
                     pick_places: [pick_list::icon_position(screen()); 2],
                     whispered: whisper::Sent::default(),
-                    whisper_asked: VecDeque::new(),
+                    whisper_named: String::new(),
                     pick: None,
                     forge: None,
                     merge: None,
@@ -605,7 +605,6 @@ impl App {
                     talks: whisper::Talks::default(),
                     whisper_open: whisper::OpenSettings::load(),
                     friend_setup: None,
-                    block_list: None,
                     away: whisper::Away::default(),
                     away_prompt: None,
                     mercenary_skills: Vec::new(),
@@ -3493,30 +3492,20 @@ impl App {
             MapEvent::UserCount(count) => {
                 game.chat_line(rustnarok_client::messages::fill(self.messages.get(USER_COUNT).map_or("", String::as_str), &[&count]), CHAT_ITEM);
             }
+            // The result of /ex name or /in name, after the name: yellow, none when blocking worked.
             MapEvent::WhisperSetting { allow, result } => {
-                let name = game.whisper_asked.pop_front().unwrap_or_default();
-                if result == 0 {
-                    if allow {
-                        game.blocked.remove(&name);
-                        if let Some(list) = &mut game.block_list {
-                            list.remove(&name);
-                        }
-                    } else {
-                        game.blocked.insert(name.clone());
-                    }
+                if let Some(id) = whisper::setting_message(allow, result) {
+                    game.chat_line(format!("{}{}", game.whisper_named, self.messages.get(id).cloned().unwrap_or_default()), CHAT_BROADCAST);
                 }
-                let id = if allow { ALLOW_RESULTS } else { BLOCK_RESULTS } + usize::from(result.min(2));
-                game.chat_line(format!("{name}{}", self.messages.get(id).cloned().unwrap_or_default()), if result == 0 { CHAT_ITEM } else { CHAT_ERROR });
             }
+            // /ex alone: the server's list in the chat, cyan.
             MapEvent::WhisperList(names) => {
-                game.blocked = names.iter().cloned().collect();
-                let empty = self.messages.get(BLOCKED_NONE).cloned().unwrap_or_default();
-                game.block_list = Some(whisper::BlockList::new(names, empty));
-                game.sync_esc();
+                for line in whisper::block_list_lines(&names, &self.messages) {
+                    game.chat_line(line, CHAT_ITEM);
+                }
             }
             MapEvent::WhisperAll { allow, result } => {
-                let id = if allow { ALLOW_ALL_RESULTS } else { BLOCK_ALL_RESULTS } + usize::from(result != 0);
-                game.chat_line(self.messages.get(id).cloned().unwrap_or_default(), if result == 0 { CHAT_ITEM } else { CHAT_ERROR });
+                game.chat_line(self.messages.get(whisper::setting_all_message(allow, result)).cloned().unwrap_or_default(), CHAT_BROADCAST);
             }
             // An NPC's picture: from illust (or cardbmp when it isn't there), a window over the ones open before it.
             // Type 255 closes it; the picture already showing stays where it is.

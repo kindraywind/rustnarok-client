@@ -291,7 +291,7 @@ impl App {
                     None => {}
                 }
             }
-            Scene::Game(game) if matches!(top, Some(Esc(W::AwayMessage | W::Whisper | W::BlockList | W::FriendSetup))) => {
+            Scene::Game(game) if matches!(top, Some(Esc(W::AwayMessage | W::Whisper | W::FriendSetup))) => {
                 game.whisper_click(cursor);
             }
             // Game Settings: the sound and the effect switches change at once, the screen mode on Apply (the sliders go on
@@ -501,12 +501,11 @@ impl App {
                         let _ = game.session.start_mail(&name);
                     }
                 }
-                // As /ex: their whispers blocked.
+                // As /ex, or /in when the client's list holds them.
                 Some(Choice::Block(id)) => {
-                    if let Some(name) = game.units.get(&id).map(|actor| actor.name.clone())
-                        && game.session.set_whisper(&name, false).is_ok()
-                    {
-                        game.whisper_asked.push_back(name);
+                    if let Some(name) = game.units.get(&id).map(|actor| actor.name.clone()) {
+                        let blocked = game.blocked.contains(&name);
+                        game.set_whisper(&name, blocked);
                     }
                 }
                 Some(Choice::HomunculusStatus) => {
@@ -2480,6 +2479,7 @@ impl App {
                             guild_relation: guild.is_some_and(|guild| their_guild != 0 && their_guild != guild.id),
                             friend: game.friends.iter().any(|friend| friend.account == id),
                             adoptable: married && game.party.as_ref().is_some_and(in_party),
+                            blocked: game.units.get(&id).is_some_and(|actor| game.blocked.contains(&actor.name)),
                             in_our_room: game.room.as_ref().and_then(|room| {
                                 let row = room.members.iter().position(|(member, _)| *member == name)?;
                                 room.member_choices(row, &game.me.name).map(|_| row)
