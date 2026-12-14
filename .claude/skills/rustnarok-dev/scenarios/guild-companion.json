@@ -4,7 +4,7 @@
   "slot": 0,
   "steps": [
     {
-      "say": "@warp prontera 156 120"
+      "say": "@warp prontera 100 300"
     },
     {
       "settle": 1500
@@ -136,7 +136,7 @@
     },
     {
       "expect": {
-        "chat": "Guild has been Created.",
+        "chat": "Guild has been created.",
         "windows_closed": [
           "GuildCompanion",
           "GuildCreate"
