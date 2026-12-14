@@ -2723,6 +2723,12 @@ pub enum Command {
     CashShop,
     /// /eqopen: whether others may see our equipment, flipped (as the equipment window's box).
     ShowEquipment,
+    /// /miss: MISS over an attack that misses; /stateinfo: a status icon's description under the pointer; /minimap:
+    /// the minimap's buttons; /monsterhp: monsters' HP bars. Each shown or hidden.
+    Miss,
+    StateInfo,
+    MinimapButtons,
+    MonsterHp,
     /// /str+ N and the other stats: put N status points into `stat` (13 STR to 18 LUK).
     RaiseStat {
         stat: u16,
@@ -2846,6 +2852,10 @@ pub fn option_lines(name: &str) -> Option<[usize; 2]> {
         "skillfail" => [730, 731],
         "aura2" => [2994, 2995],
         "mineffect" => [687, 688],
+        "miss" => [317, 318],
+        "stateinfo" => [1702, 1703],
+        "minimap" => [2862, 2863],
+        "monsterhp" => [2180, 2181],
         _ => return None,
     })
 }
@@ -2916,6 +2926,10 @@ pub fn command(text: &str) -> Option<Command> {
         "/am" | "/automsg" | "/자동응답" => Command::Away,
         "/cashshop" => Command::CashShop,
         "/eqopen" | "/장비공개" | "/wkdqlrhdro" => Command::ShowEquipment,
+        "/miss" => Command::Miss,
+        "/stateinfo" | "/상태정보" => Command::StateInfo,
+        "/minimap" => Command::MinimapButtons,
+        "/monsterhp" | "/ㅡㅐㅜㄴㅅㄷ고ㅔ" => Command::MonsterHp,
         // A number must follow (only its leading digits count, the low byte is sent); alone it isn't the command.
         "/str+" | "/agi+" | "/vit+" | "/int+" | "/dex+" | "/luk+" if !name.is_empty() => {
             let stat = ["/str+", "/agi+", "/vit+", "/int+", "/dex+", "/luk+"].iter().position(|each| *each == command).unwrap_or(0) as u16 + 13;
@@ -4016,6 +4030,7 @@ mod tests {
         assert_eq!(option_text(&messages, "fog", true), "fog: On");
         assert_eq!(option_text(&messages, "nothing", false), "nothing: Off");
         assert_eq!(option_lines("aura2"), Some([2994, 2995]));
+        assert_eq!(["miss", "stateinfo", "minimap", "monsterhp"].map(option_lines), [[317, 318], [1702, 1703], [2862, 2863], [2180, 2181]].map(Some));
         let help: Vec<usize> = emotion_help().collect();
         assert_eq!((help.len(), help[..3].to_vec(), help.last()), (33, vec![605, 548, 555], Some(&783)));
         assert_eq!(where_line("Prontera", "prontera", [156, 180]), "Prontera(prontera) : 156, 180");
@@ -4092,6 +4107,10 @@ mod tests {
         assert_eq!(command("/int+ 300"), Some(Command::RaiseStat { stat: 16, amount: 44 }), "the low byte");
         assert_eq!(command("/vit+ x"), Some(Command::RaiseStat { stat: 15, amount: 0 }));
         assert_eq!(command("/pow+ 5"), Some(Command::RaiseTrait { stat: 219, amount: 5 }));
+        assert_eq!(
+            ["/miss", "/stateinfo", "/상태정보", "/minimap", "/monsterhp", "/ㅡㅐㅜㄴㅅㄷ고ㅔ"].map(command),
+            [Command::Miss, Command::StateInfo, Command::StateInfo, Command::MinimapButtons, Command::MonsterHp, Command::MonsterHp].map(Some)
+        );
         assert_eq!(command("/crt+ 2 more"), Some(Command::RaiseTrait { stat: 224, amount: 2 }));
         assert_eq!(command("/con+ 70000"), Some(Command::RaiseTrait { stat: 223, amount: 4464 }), "the low 16 bits");
         assert_eq!(["/sta+ 1", "/wis+ 1", "/spl+ 1"].map(command), [220, 221, 222].map(|stat| Some(Command::RaiseTrait { stat, amount: 1 })));

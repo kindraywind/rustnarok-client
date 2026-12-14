@@ -1609,6 +1609,12 @@ impl App {
             let actor = game.units.get(id)?;
             let hp = actor.bar_hp(hp, now)?;
             let monster = actor.kind == MONSTER;
+            // /monsterhp off: no monster's bar.
+            // ponytail: by the unit's kind. The game hides every bar the HP-info packets gave (a stranger's too), but
+            // unit_hp doesn't keep where a bar came from; keep it per source if strangers' bars ever come from there.
+            if monster && !game.monster_bars {
+                return None;
+            }
             let [border, background, fill, low] = if monster { assets.monster_bars.each_ref() } else { [border, background, green, red] };
             let filled: overhead::Fill = if monster { overhead::bar_fill } else { overhead::party_fill };
             let owner = if monster { overhead::BarOwner::Monster(*id) } else { overhead::BarOwner::Character(*id) };
@@ -1628,7 +1634,7 @@ impl App {
         }
         // The Extras' monster HP: a hurt monster's (the server tells no other's) in numbers on a line under its bar, or
         // under its name while that shows (hovered).
-        if self.graphics.monster_hp {
+        if self.graphics.monster_hp && game.monster_bars {
             for (id, &(hp, max)) in &game.unit_hp {
                 let monster = game.units.get(id).is_some_and(|actor| actor.kind == MONSTER && actor.remove_at.is_none());
                 let Some(&feet) = feet_of.get(id).filter(|_| monster) else { continue };
@@ -2063,9 +2069,11 @@ impl App {
             boss,
         };
         if game.minimap_shown() {
-            minimap::draw(&mut chat_layer, &assets.minimap, overview, size, game.minimap_zoom, &markers, minimap::Pointer { at: pointer.0, down: pointer.1 });
+            let pointed = minimap::Pointer { at: pointer.0, down: pointer.1 };
+            minimap::draw(&mut chat_layer, &assets.minimap, overview, size, game.minimap_zoom, &markers, pointed, game.minimap_buttons);
         }
-        if !game.minimap_window.covers(pointer.0)
+        if game.minimap_buttons
+            && !game.minimap_window.covers(pointer.0)
             && game.window_at(pointer.0).is_none()
             && let Some((name, corner)) = minimap::button_corner_at(pointer.0)
         {
@@ -2086,7 +2094,9 @@ impl App {
         for (order, (kind, icon, start, end)) in shown.enumerate() {
             let corner = status_tip::icon_corner(order, screen());
             // Pointed at: what it is and the time it has left, in a box at its left, rebuilt each frame.
-            if status_tip::on_icon(corner, pointer.0)
+            // /stateinfo off: no description.
+            if game.state_info
+                && status_tip::on_icon(corner, pointer.0)
                 && let Some(info) = state_infos.get(&kind)
             {
                 let left = end.filter(|_| info.time_limit).map(|end| end.saturating_duration_since(now).as_secs());

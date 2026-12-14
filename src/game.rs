@@ -3118,6 +3118,19 @@ impl Game {
             chat::Command::ShowEquipment => self.session.show_equipment(!self.equipment.shown),
             chat::Command::RaiseStat { stat, amount } => self.session.raise_stat(stat, amount),
             chat::Command::RaiseTrait { stat, amount } => self.session.raise_trait(stat, amount),
+            chat::Command::Miss | chat::Command::StateInfo | chat::Command::MinimapButtons | chat::Command::MonsterHp => {
+                let (name, on) = match command {
+                    chat::Command::Miss => ("miss", &mut self.show_miss),
+                    chat::Command::StateInfo => ("stateinfo", &mut self.state_info),
+                    chat::Command::MinimapButtons => ("minimap", &mut self.minimap_buttons),
+                    _ => ("monsterhp", &mut self.monster_bars),
+                };
+                *on = !*on;
+                let on = *on;
+                save_switch(name, on);
+                self.option_said(messages, name, on);
+                Ok(())
+            }
             chat::Command::CashShop => {
                 let _ = self.session.open_cashshop(0);
                 Ok(())
@@ -5381,9 +5394,7 @@ impl Game {
                 let attacker = if act.source == me { Some(&self.player) } else { self.units.get(&act.source) };
                 let red = attacker.is_none_or(|actor| !(actor::is_monster_job(actor.job) || actor::is_npc_job(actor.job)));
                 let over = (act.source != me).then_some(act.source);
-                // A skill's multi-hit misses each of its hits.
-                let misses = if from == HitFrom::Skill && matches!(act.kind, 8 | 9 | 13) { u32::from(act.hits.max(1)) } else { 1 };
-                for miss in 0..misses {
+                for miss in 0..miss_count(self.show_miss, from, act.kind, act.hits) {
                     self.damages.push(Damage {
                         target: over,
                         amount,
@@ -5475,6 +5486,15 @@ fn lands_nowhere(from: HitFrom, known: bool) -> bool {
 // ponytail: any other negative damage counts as none; the game draws it as a positive number in the heal style.
 fn misses(kind: u8, damage: i32) -> bool {
     kind != 11 && damage <= 0
+}
+
+/// How many MISSes a miss shows: one, a skill's multi-hit one per hit, none while /miss is off.
+fn miss_count(shown: bool, from: HitFrom, kind: u8, hits: u16) -> u32 {
+    match (shown, from, kind) {
+        (false, ..) => 0,
+        (true, HitFrom::Skill, 8 | 9 | 13) => u32::from(hits.max(1)),
+        _ => 1,
+    }
 }
 
 /// Whether a hit doesn't flinch its target: misses aside, an endured hit or a lucky dodge. A skill's endured multi-hit
@@ -5734,6 +5754,8 @@ mod tests {
         // A critical of 0 is a MISS like any hit of 0; a lucky dodge isn't, and a critical that hits isn't.
         assert!(misses(10, 0) && misses(13, 0) && misses(0, 0) && misses(8, -1));
         assert!(!misses(11, 0) && !misses(10, 1627) && !misses(0, 977));
+        assert_eq!([miss_count(true, HitFrom::Attack, 0, 1), miss_count(true, HitFrom::Skill, 8, 3), miss_count(true, HitFrom::Attack, 8, 3)], [1, 3, 1]);
+        assert_eq!([miss_count(false, HitFrom::Attack, 0, 1), miss_count(false, HitFrom::Skill, 8, 3)], [0, 0]);
         // A swing at a target we don't know shows nothing (a made-up target's crit of 0 was a MISS); a known one does,
         // and a skill's hit isn't held back.
         assert!(lands_nowhere(HitFrom::Attack, false) && !lands_nowhere(HitFrom::Attack, true));

@@ -391,7 +391,17 @@ pub struct Markers<'a> {
 /// Draws the minimap: the overview's window (already cropped, `overview`; none when the map has no picture), then the
 /// markers through it, then the bottom row. Indoors or hidden it isn't drawn at all (`shown`). A button uses its hover
 /// image under `pointer` and its pressed image while the button is held there.
-pub fn draw<'a>(layer: &mut Layer<'a>, assets: &'a Assets, overview: Option<&'a Texture>, size: [u32; 2], zoom: f32, markers: &Markers<'a>, pointer: Pointer) {
+/// The minimap with its bottom row's buttons, unless /minimap hid them (`buttons` false); the coordinates stay.
+pub fn draw<'a>(
+    layer: &mut Layer<'a>,
+    assets: &'a Assets,
+    overview: Option<&'a Texture>,
+    size: [u32; 2],
+    zoom: f32,
+    markers: &Markers<'a>,
+    pointer: Pointer,
+    buttons: bool,
+) {
     let player = share(markers.cell, size);
     let window = window(player, zoom);
     if let Some(overview) = overview {
@@ -454,7 +464,7 @@ pub fn draw<'a>(layer: &mut Layer<'a>, assets: &'a Assets, overview: Option<&'a 
     }
     // The bottom row: the buttons and the coordinates, black under white.
     let over = button_at(pointer.at);
-    for ((name, from_right), frames) in BUTTONS.iter().zip(&assets.buttons) {
+    for ((name, from_right), frames) in BUTTONS.iter().zip(&assets.buttons).filter(|_| buttons) {
         let hovered = over == Some(*name);
         let button = &frames[button_frame(hovered, hovered && pointer.down)];
         layer.sprites.push((button, [screen()[0] - from_right, ROW], [BUTTON, BUTTON]));
