@@ -2381,6 +2381,8 @@ fn game_state(app: &App, game: &Game) -> Value {
     state["item_window_box"] = json!(game.item_window.as_ref().map(|window| window.area()));
     // The equipment window's View Costume box.
     state["costumes_shown"] = game.equipment.costumes_shown.into();
+    // The equipment window's Show Equipment box (/eqopen): others may see what we wear.
+    state["equipment_shown"] = game.equipment.shown.into();
     // A card's own window and its picture: where they are and how big, and which card.
     state["card_window_box"] = json!(game.card_window.as_ref().map(|window| window.area()));
     state["card_view"] = json!(game.card_view.as_ref().map(|view| json!({"card": view.card, "box": view.area()})));
@@ -2646,6 +2648,7 @@ const FIELD_GRADES: &[(&str, Grade)] = {
         ("chat_whisper", Fair),
         ("cooldowns", Assist),
         ("costumes_shown", Fair),
+        ("equipment_shown", Fair),
         ("cursor", Fair),
         ("cutin", Fair),
         ("cutin_window", Fair),

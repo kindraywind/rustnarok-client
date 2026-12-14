@@ -1784,7 +1784,7 @@ impl App {
                             if (status::TRAIT_POW..status::TRAIT_POW + 6).contains(&stat) {
                                 let _ = game.session.raise_trait(stat);
                             } else {
-                                let _ = game.session.raise_stat(stat);
+                                let _ = game.session.raise_stat(stat, 1);
                             }
                         }
                     }

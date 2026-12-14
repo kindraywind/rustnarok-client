@@ -1,0 +1,24 @@
+{
+  "about": "Stat and equipment commands (issue #1503): /vit+ 2 puts two status points into VIT in one request (0x00bb with the amount 2); /vit+ with no number isn't the command (Invalid Command). /eqopen flips the equipment window's Show Equipment box (0x02d8, answered by 0x02d9), and again flips it back (the character starts with it off). VIT and the points are put back with @vit and @stpoint (VIT 1 to 3 costs 2 + 2 points).",
+  "account": "",
+  "slot": 0,
+  "steps": [
+    {"say": "@warp payon 170 140"}, {"settle": 1500},
+    {"expect": {"state": {"player.stats.vit.value": 1}}},
+    {"type": "/vit+ 2"}, {"key": "Enter"},
+    {"wait_for": {"packet": "0x00bc", "ms": 5000}}, {"wait": 500},
+    {"expect": {"state": {"player.stats.vit.value": 3}}},
+    {"type": "/vit+"}, {"key": "Enter"}, {"wait": 300},
+    {"expect": {"chat": "Invalid Command", "state": {"player.stats.vit.value": 3}}},
+    {"say": "@vit -2"}, {"wait": 500},
+    {"say": "@stpoint 4"}, {"wait": 500},
+    {"expect": {"state": {"player.stats.vit.value": 1}}},
+    {"expect": {"state": {"equipment_shown": false}}},
+    {"type": "/eqopen"}, {"key": "Enter"},
+    {"wait_for": {"packet": "0x02d9", "ms": 5000}}, {"wait": 300},
+    {"expect": {"state": {"equipment_shown": true}}},
+    {"type": "/eqopen"}, {"key": "Enter"},
+    {"wait_for": {"packet": "0x02d9", "ms": 5000}}, {"wait": 300},
+    {"expect": {"state": {"equipment_shown": false}}}
+  ]
+}
