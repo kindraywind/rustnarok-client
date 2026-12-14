@@ -181,7 +181,8 @@ pub struct Assets {
 
 /// The footer's own pieces, by the data: the game's (each category's tile on and off, the search box, its button in
 /// three looks, the sort box's background and arrow), or the older footer's (Find, Sort and Back in three looks, the
-/// checkbox on and off, the text box's grey).
+/// checkbox on and off, the text box's grey). One is loaded, once: no point boxing the bigger.
+#[allow(clippy::large_enum_variant)]
 enum Look {
     Game { boxes: Vec<[Option<Texture>; 2]>, search_box: Texture, search: [Texture; 3], sort: [Texture; 2] },
     Plain { find: [Texture; 3], sort: [Texture; 3], back: [Texture; 3], check: [Texture; 2], fill: Texture },
