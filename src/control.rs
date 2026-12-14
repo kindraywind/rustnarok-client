@@ -2117,13 +2117,13 @@ fn game_state(app: &App, game: &Game) -> Value {
         "show_emblems": game.show_emblems,
         // The name in the chat's whisper box.
         "whisper_name": game.chat.whisper,
-        "chat_tabs": (0..game.chat.tabs.len()).map(|tab| game.chat.tab_lines(tab).iter().rev().take(5).rev().map(|(text, ..)| text.clone()).collect::<Vec<_>>()).collect::<Vec<_>>(),
+        "chat_tabs": (0..game.chat.tabs.len()).map(|tab| game.chat.tab_lines(tab).iter().rev().take(5).rev().map(|(text, ..)| crate::links::split(text).0).collect::<Vec<_>>()).collect::<Vec<_>>(),
         "chat_tab_names": game.chat.tabs.iter().map(|tab| tab.label.text(&app.messages)).collect::<Vec<_>>(),
         // The tabs torn off into windows: each one's name, place and last lines; the name being typed for a tab.
         "chat_torn": game.chat.torn.iter().map(|window| json!({
             "name": window.tab.label.text(&app.messages),
             "box": window.rect(),
-            "lines": window.tab_lines().iter().rev().take(5).rev().map(|(text, ..)| text.clone()).collect::<Vec<_>>(),
+            "lines": window.tab_lines().iter().rev().take(5).rev().map(|(text, ..)| crate::links::split(text).0).collect::<Vec<_>>(),
         })).collect::<Vec<_>>(),
         "chat_send_to": format!("{:?}", game.chat.send_to),
         // The last chat line's kind (its colour says so on screen): "party", "public", "guild"...
@@ -2141,11 +2141,11 @@ fn game_state(app: &App, game: &Game) -> Value {
         "macro_lines": game.macro_lines,
         // The emotion showing over the player's head: its sprite action.
         "emotion_shown": game.emotions.get(&None).map(|(action, _)| action),
-        // The shown tab's log: how many rows it keeps, its first and last, how far it is scrolled back; the whisper
-        // name box and its list.
+        // The shown tab's log: how many rows it keeps, its first and last (a link's words as shown), how far it is
+        // scrolled back; the whisper name box and its list.
         "chat_log_rows": game.chat.tab_lines(game.chat.tab).len(),
-        "chat_log_first": game.chat.tab_lines(game.chat.tab).first().map(|(text, ..)| text.clone()),
-        "chat_log_last": game.chat.tab_lines(game.chat.tab).iter().rev().take(2).rev().map(|(text, ..)| text.clone()).collect::<Vec<_>>(),
+        "chat_log_first": game.chat.tab_lines(game.chat.tab).first().map(|(text, ..)| crate::links::split(text).0),
+        "chat_log_last": game.chat.tab_lines(game.chat.tab).iter().rev().take(2).rev().map(|(text, ..)| crate::links::split(text).0).collect::<Vec<_>>(),
         "chat_scroll": game.chat.scroll(),
         "chat_whisper": game.chat.whisper,
         "chat_names": game.chat.recent,

@@ -346,7 +346,7 @@ impl Tab {
 
     /// Wraps the new pieces to fit `log`; a log holds 240 lines at most (then the newest 120 stay). At the bottom it
     /// follows the new lines; scrolled back, it stays on what it shows.
-    fn layout(&mut self, log: LogBox, measure: &dyn Fn(&str) -> f32) {
+    fn layout(&mut self, log: LogBox, measure: &dyn Fn(&str) -> f32, name_of: &dyn Fn(&ItemLink) -> String) {
         if self.width != log.wrap_width() {
             self.width = log.wrap_width();
             self.rows.clear();
@@ -360,7 +360,8 @@ impl Tab {
                 self.pieces.drain(..MOST_LINES / 2);
             }
             self.pieces.push((piece.clone(), color, kind, speaker.clone()));
-            let wrapped = if links::has_links(&piece) { vec![piece] } else { wrap(&piece, log.wrap_width(), measure) };
+            let wrapped =
+                if links::has_links(&piece) { wrap_linked(&piece, log.wrap_width(), measure, name_of) } else { wrap(&piece, log.wrap_width(), measure) };
             if self.scroll > 0 {
                 self.scroll += wrapped.len();
             }
@@ -597,6 +598,38 @@ pub fn wrap(text: &str, width: f32, measure: &dyn Fn(&str) -> f32) -> Vec<String
     }
     lines.push(rest.to_owned());
     lines
+}
+
+/// A piece with links wrapped at `width` like any other (by its words as shown, `name_of` naming an `<ITEML>`): each
+/// row keeps its links, a link cut across two rows a link on both. A piece that fits stays as it came.
+fn wrap_linked(text: &str, width: f32, measure: &dyn Fn(&str) -> f32, name_of: &dyn Fn(&ItemLink) -> String) -> Vec<String> {
+    let (shown, runs) = links::split(&links::mark(text, name_of));
+    if measure(&shown) <= width {
+        return vec![text.to_owned()];
+    }
+    let mut start = 0;
+    let mut rows = Vec::new();
+    for (index, line) in wrap(&shown, width, measure).into_iter().enumerate() {
+        // `wrap` drops the spaces at each break.
+        if index > 0 {
+            start = shown.len() - shown[start..].trim_start_matches(' ').len();
+        }
+        let end = start + line.len();
+        let mut row = String::new();
+        let mut at = start;
+        for (range, target) in &runs {
+            let (from, to) = (range.start.max(start), range.end.min(end));
+            if from < to {
+                row.push_str(&shown[at..from]);
+                row.push_str(&links::marked(&shown[from..to], target));
+                at = to;
+            }
+        }
+        row.push_str(&shown[at..end]);
+        rows.push(row);
+        start = end;
+    }
+    rows
 }
 
 /// The tabs' kinds when nothing is saved: the game's tab 1 shows its first 14 options (categories 0 to 13); its tab 2
@@ -1569,15 +1602,16 @@ impl Chat {
         }
     }
 
-    /// Wraps the new lines of every tab (at 576 px) and torn-off window (see `Tab::layout`).
-    pub fn layout(&mut self, measure: &dyn Fn(&str) -> f32) {
+    /// Wraps the new lines of every tab (at 576 px) and torn-off window (see `Tab::layout`); `name_of` names an item a
+    /// link carries without words.
+    pub fn layout(&mut self, measure: &dyn Fn(&str) -> f32, name_of: &dyn Fn(&ItemLink) -> String) {
         let log = self.log_box();
         for tab in &mut self.tabs {
-            tab.layout(log, measure);
+            tab.layout(log, measure, name_of);
         }
         for window in &mut self.torn {
             let log = window.log_box();
-            window.tab.layout(log, measure);
+            window.tab.layout(log, measure, name_of);
         }
     }
 
@@ -1608,7 +1642,8 @@ impl Chat {
                 continue;
             }
             let path = free_log_path(folder, name);
-            let lines: Vec<&str> = tab.rows.iter().chain(&tab.fresh).map(|(text, ..)| text.as_str()).collect();
+            // A wrapped link's words as shown.
+            let lines: Vec<String> = tab.rows.iter().chain(&tab.fresh).map(|(text, ..)| links::split(text).0).collect();
             if std::fs::write(&path, lines.join("\n")).is_ok() {
                 written.push(path);
             }
@@ -2901,6 +2936,10 @@ mod tests {
         text.chars().count() as f32 * 6.0
     }
 
+    fn no_name(_: &ItemLink) -> String {
+        String::new()
+    }
+
     fn labels() -> Vec<String> {
         let mut messages = vec![String::new(); 1300];
         messages[1291] = "Public".into();
@@ -3139,17 +3178,17 @@ mod tests {
         for line in 0..240 {
             chat.push(format!("line {line}"), PUBLIC);
         }
-        chat.layout(&measure);
+        chat.layout(&measure, &no_name);
         assert_eq!(chat.tab_lines(0).len(), MOST_LINES);
         for line in 240..300 {
             chat.push(format!("line {line}"), PUBLIC);
         }
-        chat.layout(&measure);
+        chat.layout(&measure, &no_name);
         let tab = chat.tab_lines(0);
         assert_eq!((tab.len(), tab[0].0.as_str()), (180, "line 120"));
         // A 120-byte line takes two rows (cut at 94 bytes).
         chat.push("z ".repeat(60), PUBLIC);
-        chat.layout(&measure);
+        chat.layout(&measure, &no_name);
         assert_eq!(chat.tab_lines(0).len(), 182);
         assert_eq!(chat.tab_lines(0).last().unwrap().0, "z ".repeat(13));
     }
@@ -3159,7 +3198,7 @@ mod tests {
         let mut chat = fresh();
         chat.push("Bob : hi".into(), PUBLIC);
         chat.push_kind("( From Ann ) : psst".into(), [0xFF, 0xFF, 0x00], Kind::Whisper);
-        chat.layout(&|text: &str| text.len() as f32);
+        chat.layout(&|text: &str| text.len() as f32, &no_name);
         assert_eq!(chat.tabs[0].shown_range(chat.log_box()), (0, 2));
         // The first row sits at the top of the log, the second under it.
         let rows: Vec<[f32; 2]> = (0..3)
@@ -3195,7 +3234,7 @@ mod tests {
         let mut chat = fresh();
         chat.push_kind("The castle is taken".into(), [255, 255, 0], Kind::Woe);
         chat.push_kind("Server notice".into(), [255, 255, 0], Kind::Broadcast);
-        chat.layout(&|text: &str| text.len() as f32);
+        chat.layout(&|text: &str| text.len() as f32, &no_name);
         let texts = |tab: usize| chat.tab_lines(tab).iter().map(|row| row.0.clone()).collect::<Vec<_>>();
         assert_eq!((texts(0), texts(1)), (vec!["Server notice".to_owned()], vec!["Server notice".to_owned()]));
     }
@@ -3313,12 +3352,12 @@ mod tests {
         for line in 0..20 {
             chat.push(format!("line {line}"), PUBLIC);
         }
-        chat.layout(&measure);
+        chat.layout(&measure, &no_name);
         chat.scroll_by(-4);
         assert_eq!((chat.tabs[0].scroll, chat.tabs[1].scroll), (4, 0));
         // A new public line keeps Public where it was scrolled; Battle doesn't show it.
         chat.push("line 20".into(), PUBLIC);
-        chat.layout(&measure);
+        chat.layout(&measure, &no_name);
         assert_eq!((chat.tabs[0].scroll, chat.tabs[1].scroll), (5, 0));
         // Three wheel notches: nine rows; PageUp the shown rows less one; Ctrl+PageDown the bottom.
         chat.scroll_by(-9);
@@ -3332,7 +3371,7 @@ mod tests {
         // At the bottom it follows new lines.
         chat.page(true, true);
         chat.push("line 21".into(), PUBLIC);
-        chat.layout(&measure);
+        chat.layout(&measure, &no_name);
         assert_eq!(chat.tabs[0].scroll, 0);
         chat.tab = 1;
         chat.scroll_by(-4);
@@ -3624,19 +3663,68 @@ mod tests {
         chat.tabs[2].kinds.insert(Kind::Public);
         // 299 characters, 1794 px: four rows at 576 px.
         chat.push(vec!["word"; 60].join(" "), PUBLIC);
-        chat.layout(&six_px);
+        chat.layout(&six_px, &no_name);
         chat.measure_tabs(&labels(), &six_px);
         assert_eq!(chat.tab_lines(2).len(), 4);
         // Torn off: wrapped again for its 292-px log, every row inside it.
         chat.click(middle_of(&chat, "chat_stick"));
-        chat.layout(&six_px);
+        chat.layout(&six_px, &no_name);
         let width = chat.torn[0].log_box().size[0] - 16.0;
         let rows = chat.torn[0].tab_lines();
         assert!(rows.len() > 4 && rows.iter().all(|row| six_px(&row.0) <= width), "{rows:?}");
         // Put back: the main log's width again.
         chat.click(torn_box(&chat, "torn_0_attach"));
-        chat.layout(&six_px);
+        chat.layout(&six_px, &no_name);
         assert_eq!(chat.tab_lines(2).len(), 4);
+    }
+
+    #[test]
+    fn wraps_link_rows_keeping_their_links() {
+        let name_of = |link: &ItemLink| if link.id == 1201 { "Long Knife".to_owned() } else { String::new() };
+        // Each row as drawn: its pieces' words and link.
+        let drawn = |text: &str, width: f32| -> Vec<Vec<(String, Option<Target>)>> {
+            wrap_linked(text, width, &six_px, &name_of).iter().map(|row| links::pieces(&links::mark(row, &name_of))).collect()
+        };
+        let piece = |words: &str, target: Option<&Target>| (words.to_owned(), target.cloned());
+        // A link cut by the break is a link on both rows, at 12 characters a row.
+        let potion = Target::Item(ItemLink { id: 501, ..ItemLink::default() });
+        assert_eq!(
+            drawn("buy <ITEMLINK>[Red Potion]<INFO>501</INFO></ITEMLINK> now", 72.0),
+            [vec![piece("buy ", None), piece("[Red", Some(&potion))], vec![piece("Potion]", Some(&potion)), piece(" now", None)]]
+        );
+        // An <ITEML> is measured by its item's name; a shared place by its words, its tag kept through drawing.
+        let knife = Target::Item(ItemLink { id: 1201, ..ItemLink::default() });
+        assert_eq!(
+            drawn("look <ITEML>0000000jn</ITEML> here", 60.0),
+            [vec![piece("look ", None), piece("Long", Some(&knife))], vec![piece("Knife", Some(&knife)), piece(" here", None)]]
+        );
+        let place = Target::Place { map: "prontera".into(), cell: Some([150, 61]) };
+        assert_eq!(
+            drawn("meet at <NAVIL>prontera2q0Z</NAVIL> now", 72.0),
+            [vec![piece("meet at", None)], vec![piece("<prontera", Some(&place))], vec![piece("150,61>", Some(&place)), piece(" now", None)]]
+        );
+        // One that fits stays as it came.
+        let short = "<ITEMLINK>Apple<INFO>512</INFO></ITEMLINK>";
+        assert_eq!(wrap_linked(short, 576.0, &six_px, &name_of), [short]);
+
+        // In a torn-off window: wrapped to its log, the link on every row; put back, one row again.
+        let mut chat = fresh();
+        chat.add_tab().unwrap();
+        chat.tabs[2].kinds.insert(Kind::Public);
+        chat.push(format!("{} <ITEMLINK>[Red Potion]<INFO>501</INFO></ITEMLINK>", vec!["w"; 33].join(" ")), PUBLIC);
+        chat.layout(&six_px, &no_name);
+        chat.measure_tabs(&labels(), &six_px);
+        assert_eq!(chat.tab_lines(2).len(), 1);
+        chat.click(middle_of(&chat, "chat_stick"));
+        chat.layout(&six_px, &no_name);
+        let width = chat.torn[0].log_box().size[0] - 16.0;
+        let rows: Vec<String> = chat.torn[0].tab_lines().iter().map(|row| links::split(&row.0).0).collect();
+        assert!(rows.len() > 1 && rows.iter().all(|row| six_px(row) <= width), "{rows:?}");
+        let last = links::pieces(&links::mark(&chat.torn[0].tab_lines().last().unwrap().0, &no_name));
+        assert!(last.iter().any(|(_, target)| target.as_ref() == Some(&potion)), "{last:?}");
+        chat.click(torn_box(&chat, "torn_0_attach"));
+        chat.layout(&six_px, &no_name);
+        assert_eq!(chat.tab_lines(2).len(), 1);
     }
 
     #[test]
@@ -3670,7 +3758,7 @@ mod tests {
         chat.add_tab().unwrap();
         chat.tabs[2].kinds.insert(Kind::Public);
         chat.push("Poring : before".into(), PUBLIC);
-        chat.layout(&six_px);
+        chat.layout(&six_px, &no_name);
         chat.measure_tabs(&labels(), &six_px);
         // The tear-off button: the tab shown goes into a 300×95 window at (100, 100) with its name, kinds and lines;
         // the tab before it shows.
@@ -3680,7 +3768,7 @@ mod tests {
         assert_eq!((chat.torn[0].tab.label.clone(), chat.torn[0].tab_lines().len()), (Label::Text("NewTab_3".into()), 1));
         // New lines reach it by its kinds; the next one opens 10 right and 20 down.
         chat.push("Poring : after".into(), PUBLIC);
-        chat.layout(&six_px);
+        chat.layout(&six_px, &no_name);
         chat.measure_tabs(&labels(), &six_px);
         assert_eq!(chat.torn[0].tab_lines().last().map(|row| row.0.as_str()), Some("Poring : after"));
         assert_eq!(chat.torn[0].log_box(), LogBox { corner: [105.0, 120.0], size: [292.0, 60.0] });
@@ -3819,14 +3907,14 @@ mod tests {
         for line in 0..3 {
             chat.push(format!("line {line}"), PUBLIC);
         }
-        chat.layout(&|text: &str| text.len() as f32);
+        chat.layout(&|text: &str| text.len() as f32, &no_name);
         assert!(chat.button_boxes().iter().all(|(name, _)| !name.starts_with("chat_scroll") && *name != "chat_thumb"));
         let bar = [chat.log_box().scrollbar()[0] + 5.0, top(&chat) + 30.0];
         assert_eq!(chat.hit(bar), Some(Hit::Log));
         for line in 3..20 {
             chat.push(format!("line {line}"), PUBLIC);
         }
-        chat.layout(&|text: &str| text.len() as f32);
+        chat.layout(&|text: &str| text.len() as f32, &no_name);
         chat.click(middle_of(&chat, "chat_scroll_up"));
         assert_eq!(chat.tabs[0].scroll, 1);
         chat.click(middle_of(&chat, "chat_scroll_down"));
@@ -4015,7 +4103,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&folder);
         let mut chat = fresh();
         chat.push("hello there".into(), PUBLIC);
-        chat.layout(&six_px);
+        chat.layout(&six_px, &no_name);
         let names = |paths: Vec<PathBuf>| paths.iter().map(|path| path.file_name().unwrap().to_string_lossy().into_owned()).collect::<Vec<_>>();
         assert_eq!(names(chat.save_logs(&folder, &labels())), ["Chat_Public.txt", "Chat_Battle.txt"]);
         assert_eq!(std::fs::read_to_string(folder.join("Chat_Public.txt")).unwrap(), "hello there");
