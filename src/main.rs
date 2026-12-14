@@ -3025,8 +3025,6 @@ enum WaitEnd {
     Keep,
     /// "Failed to Connect to Server." and the login window, as Cancel does.
     GiveUp,
-    /// "Failed to Connect to Server.", then the client closes.
-    Quit,
 }
 
 impl Wait {
@@ -3039,14 +3037,15 @@ impl Wait {
         }
     }
 
-    /// The limits: 15 s for the login's answer and the map server, 80 s for the char server, and 15 s to pick a server
-    /// before the client closes.
+    /// The limits: 15 s for the login's answer, the map server and to pick a server, 80 s for the char server.
+    // The game closes itself 15 s into the server list; ours goes back to the login window instead (the user's call,
+    // 2026-12-15: a slow pick must never shut the client).
     fn end(self, elapsed: Duration) -> WaitEnd {
         let ms = elapsed.as_millis();
         match self {
             Wait::Login | Wait::Map if ms >= 15_000 => WaitEnd::GiveUp,
             Wait::CharServer if ms >= 80_000 => WaitEnd::GiveUp,
-            Wait::ServerList if ms >= 15_000 => WaitEnd::Quit,
+            Wait::ServerList if ms >= 15_000 => WaitEnd::GiveUp,
             _ => WaitEnd::Keep,
         }
     }
@@ -5567,7 +5566,6 @@ impl ApplicationHandler<NetEvent> for App {
         match end {
             WaitEnd::Keep => {}
             WaitEnd::GiveUp => self.give_up(),
-            WaitEnd::Quit => self.message(self.message_text(CONNECT_FAILED), Scene::Quit),
         }
         let tick = self.client_tick();
         match &mut self.scene {
@@ -7666,7 +7664,7 @@ mod tests {
         assert_eq!([end(Wait::Login, 14_999), end(Wait::Login, 15_000)], [WaitEnd::Keep, WaitEnd::GiveUp]);
         assert_eq!([end(Wait::CharServer, 79_999), end(Wait::CharServer, 80_000)], [WaitEnd::Keep, WaitEnd::GiveUp]);
         assert_eq!([end(Wait::Map, 14_999), end(Wait::Map, 15_000)], [WaitEnd::Keep, WaitEnd::GiveUp]);
-        assert_eq!([end(Wait::ServerList, 14_999), end(Wait::ServerList, 15_000)], [WaitEnd::Keep, WaitEnd::Quit]);
+        assert_eq!([end(Wait::ServerList, 14_999), end(Wait::ServerList, 15_000)], [WaitEnd::Keep, WaitEnd::GiveUp]);
         // Game Start before the map server, making and deleting, and the quiet requests wait as long as it takes.
         assert!([Wait::Start, Wait::Making, Wait::Quiet].iter().all(|&wait| end(wait, 600_000) == WaitEnd::Keep));
         // The box reads "Please wait..." but for making and deleting; the quiet ones show none.
