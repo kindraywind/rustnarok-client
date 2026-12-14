@@ -3060,9 +3060,6 @@ impl App {
         if let Some(setup) = &game.friend_setup {
             setup.draw(shop_layer.esc(W::FriendSetup), &assets.chrome, messages, pointer.0);
         }
-        if let Some(list) = &game.block_list {
-            list.draw(shop_layer.esc(W::BlockList), &assets.chrome, pointer.0);
-        }
         if let Some(prompt) = &game.away_prompt {
             prompt.draw(shop_layer.esc(W::AwayMessage), &assets.chrome, messages, pointer);
         }

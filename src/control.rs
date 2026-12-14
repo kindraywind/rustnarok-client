@@ -1668,7 +1668,6 @@ fn game_state(app: &App, game: &Game) -> Value {
         )
         .chain(game.talks.button_boxes().into_iter().map(|(name, area)| json!({"kind": "button", "name": name, "box": area})))
         .chain(game.friend_setup.iter().flat_map(|setup| setup.button_boxes()).map(|(name, area)| json!({"kind": "button", "name": name, "box": area})))
-        .chain(game.block_list.iter().flat_map(|list| list.button_boxes()).map(|(name, area)| json!({"kind": "button", "name": name, "box": area})))
         .chain(game.away_prompt.iter().flat_map(|prompt| prompt.button_boxes()).map(|(name, area)| json!({"kind": "button", "name": name, "box": area})))
         .chain(game.chat.list_boxes().into_iter().map(|(name, area)| json!({"kind": "button", "name": name, "box": area})))
         .chain(leader_question.into_iter().map(|(name, area)| json!({"kind": "button", "name": name, "box": area})))
@@ -2127,7 +2126,7 @@ fn game_state(app: &App, game: &Game) -> Value {
         "chat_scroll": game.chat.scroll(),
         "chat_whisper": game.chat.whisper,
         "chat_names": game.chat.recent,
-        "block_names": game.block_list.as_ref().map(|list| list.names().to_vec()).unwrap_or_default(),
+        "block_names": game.blocked.iter().collect::<std::collections::BTreeSet<_>>(),
         "whisper_open": json!({"friends": game.whisper_open.friends, "strangers": game.whisper_open.strangers, "alarm": game.whisper_open.alarm}),
         // Each 1:1 window, front last: its partner, last lines and whether its input has the caret.
         "talks": game

@@ -1,5 +1,5 @@
 {
-  "about": "Friend Setup's three boxes are on out of the box, so a whisper opens a 1:1 window on both sides: the second's for the line received, the first's for its own line once the server says it arrived. A window takes the line and the chat window shows none (the control socket's chat still lists it). A reply typed in the window reaches the other player's window. A refused whisper prints why in the chat and leaves the window alone. An away message answers once, and /ex lists a blocked name with a button that allows it again (issues #316, #1522).",
+  "about": "Friend Setup's three boxes are on out of the box, so a whisper opens a 1:1 window on both sides: the second's for the line received, the first's for its own line once the server says it arrived. A window takes the line and the chat window shows none (the control socket's chat still lists it). A reply typed in the window reaches the other player's window. A refused whisper prints why in the chat and leaves the window alone. An away message answers once. /ex Poring blocks at once with no line, /ex alone lists the server's block list in the chat, and /in Poring allows it again (issues #316, #1522, #1525).",
   "account": "",
   "slot": 0,
   "second": {"account": "2", "slot": 0, "env": {"RUSTNAROK_CLIENT_PARTY": "friends"}},
@@ -45,11 +45,14 @@
     {"expect": {"windows_closed": ["Whisper:{second}"]}},
     {"type": "/ex Poring"}, {"key": "Enter"},
     {"wait_for": {"event": "WhisperSetting", "ms": 5000}},
+    {"expect": {"state": {"block_names": ["Poring"]}}},
+    {"expect": {"no_chat": "Poring: Whispering Blocked."}},
     {"type": "/ex"}, {"key": "Enter"},
-    {"wait_for": {"event": "WhisperList", "ms": 5000}},
-    {"expect": {"windows_open": ["BlockList"], "state": {"block_names.0": "Poring"}}},
-    {"click_on": {"button": "allow:Poring"}},
-    {"wait_for": {"event": "WhisperSetting", "ms": 5000}},
-    {"expect": {"state": {"block_names": []}}}
+    {"wait_for": {"event": "WhisperList", "ms": 5000}}, {"wait": 200},
+    {"expect": {"chat": "-Block list-"}},
+    {"type": "/in Poring"}, {"key": "Enter"},
+    {"wait_for": {"event": "WhisperSetting", "ms": 5000}}, {"wait": 200},
+    {"expect": {"state": {"block_names": []}}},
+    {"expect": {"chat": "Poring: Whispering accepted."}}
   ]
 }
