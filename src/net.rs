@@ -284,6 +284,15 @@ pub fn encode_guild_notice(guild: u32, subject: &str, text: &str) -> Vec<u8> {
     packet
 }
 
+/// CZ_REQ_ADD_NEW_EMBLEM: the guild's emblem the web server took, by the version it gave.
+pub fn encode_new_emblem(guild: u32, version: u32) -> [u8; 10] {
+    let mut packet = [0; 10];
+    packet[..2].copy_from_slice(&CZ_REQ_ADD_NEW_EMBLEM.to_le_bytes());
+    packet[2..6].copy_from_slice(&guild.to_le_bytes());
+    packet[6..].copy_from_slice(&version.to_le_bytes());
+    packet
+}
+
 /// CZ_REQ_CHANGE_MEMBERPOS with every move (account, character, position): 4 + 12 bytes a member.
 pub fn encode_member_moves(moves: &[(u32, u32, u32)]) -> Vec<u8> {
     let mut packet = CZ_REQ_CHANGE_MEMBERPOS.to_le_bytes().to_vec();
@@ -1608,6 +1617,7 @@ const ZC_POSITION_INFO: u16 = 0x0160;
 const ZC_GUILD_SKILLINFO: u16 = 0x0162;
 const ZC_BAN_LIST: u16 = 0x0B7C;
 const CZ_REQ_GUILD_EMBLEM_IMG: u16 = 0x0151;
+const CZ_REQ_ADD_NEW_EMBLEM: u16 = 0x0B46;
 const ZC_GUILD_EMBLEM_IMG: u16 = 0x0152;
 const ZC_CHANGE_GUILD: u16 = 0x0B47;
 const ZC_NOTIFY_CLAN_CONNECTINFO: u16 = 0x0988;

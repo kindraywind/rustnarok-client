@@ -1991,6 +1991,9 @@ fn game_state(app: &App, game: &Game) -> Value {
                 "id": guild.id,
                 "name": guild.name,
                 "master": guild.master,
+                // The emblem's version, and whether its image is here to draw.
+                "emblem": guild.emblem,
+                "emblem_loaded": game.emblems.get(&guild.id).is_some_and(|(version, image)| *version == guild.emblem && image.is_some()),
                 "allies": names(false),
                 "antagonists": names(true),
                 "positions": positions,

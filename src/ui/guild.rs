@@ -59,6 +59,10 @@ const EMBLEM_LABEL_MESSAGE: usize = 336;
 const EMBLEM_BOX: [f32; 4] = [299.0, 64.0, 26.0, 26.0];
 const EMBLEM_BOX_COLOR: [u8; 4] = [0x70, 0x9F, 0xED, 0xFF];
 const EMBLEM: [f32; 2] = [300.0, 65.0];
+/// The master's emblem button on the info page, and where the list of emblems to pick drops.
+const EMBLEM_EDIT_AT: [f32; 2] = [350.0, 69.0];
+const EMBLEM_EDIT_SIZE: [f32; 2] = [42.0, 20.0];
+const EMBLEM_LIST_AT: [f32; 2] = [WIDTH - 162.0, 87.0];
 /// The master's Disband button on the info page.
 const DISBAND_AT: [f32; 2] = [321.0, 292.0];
 const DISBAND_SIZE: [f32; 2] = [64.0, 20.0];
@@ -197,6 +201,7 @@ pub struct Assets {
     field: Texture,
     send: [Texture; 3],
     disband: [Texture; 3],
+    emblem_edit: [Texture; 3],
 }
 
 impl Assets {
@@ -232,6 +237,7 @@ impl Assets {
             field: gpu.solid(FIELD_FILL),
             send: ["btn_send", "btn_send_a", "btn_send_b"].map(image),
             disband: ["btn_disband", "btn_disband_a", "btn_disband_b"].map(image),
+            emblem_edit: ["btn_edit", "btn_edit_a", "btn_edit_b"].map(image),
         }
     }
 }
@@ -279,8 +285,9 @@ pub enum Hit {
     /// An ally or an antagonist on the info page (a click selects it, the master's right click ends it): its guild ID,
     /// and whether it's an antagonist.
     Relation(u32, bool),
-    /// The master's Disband on the info page.
+    /// The master's Disband and emblem button on the info page.
     Disband,
+    EmblemEdit,
     /// On the positions page, the master's: a permission box (position, bit), a title, a tax.
     Permission(u32, u32),
     PositionTitle(u32),
@@ -637,6 +644,15 @@ pub struct GuildWindow {
     pub menu: i32,
     /// The skills and members pages were asked for on the session's first guild id (once a session).
     pub first_asked: bool,
+    /// The emblem files the master's list offers, by name.
+    pub emblem_files: Vec<String>,
+}
+
+impl GuildWindow {
+    /// Where the list of emblems to pick drops, on screen.
+    pub fn emblem_list_at(&self) -> [f32; 2] {
+        self.frame.at(EMBLEM_LIST_AT)
+    }
 }
 
 impl Default for GuildWindow {
@@ -660,6 +676,7 @@ impl Default for GuildWindow {
             notice_draft: (String::new(), String::new()),
             menu: MENU_UNKNOWN,
             first_asked: false,
+            emblem_files: Vec::new(),
         }
     }
 }
@@ -849,6 +866,72 @@ pub fn download_emblem(address: &str, auth: &crate::booking::Auth, guild: u32) -
 
 fn emblem_fields(auth: &crate::booking::Auth, guild: u32) -> [(&'static str, String); 4] {
     [("AID", auth.account.to_string()), ("AuthToken", auth.token.clone()), ("WorldName", auth.world.clone()), ("GDID", guild.to_string())]
+}
+
+/// The folder in the client's own whose emblems the master may upload.
+pub const EMBLEM_FOLDER: &str = "emblem";
+/// "The selected emblem isn't available, try placing it in 'emblem' folder then try again."
+pub const NO_EMBLEMS: usize = 3037;
+/// "Please try again later." (an upload is on its way, or the web server is busy).
+pub const UPLOAD_BUSY: usize = 3586;
+/// "This file cannot be registered." (not a 24 x 24 image, or too big).
+pub const CANT_REGISTER: usize = 3587;
+/// The most an emblem file may weigh: rathena's web server takes no more.
+const EMBLEM_FILE_MOST: usize = 50_000;
+
+/// The emblems in `folder` to offer, by name, sorted.
+// ponytail: BMP only. GIFs could go up too, but this client draws BMP emblems only (`decode_emblem_file`), so its own
+// player would see nothing; list them once the image crate's gif feature is in.
+pub fn emblem_files(folder: &std::path::Path) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(folder)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_file()))
+        .filter_map(|entry| entry.file_name().into_string().ok())
+        .filter(|name| name.rsplit_once('.').is_some_and(|(_, extension)| extension.eq_ignore_ascii_case("bmp")))
+        .collect();
+    names.sort();
+    names
+}
+
+/// Whether a picked file may go up: a BMP of exactly 24 x 24 (by its header) and no heavier than the web server takes;
+/// else the box to show.
+pub fn emblem_refusal(file: &[u8]) -> Option<usize> {
+    let number = |at: usize| file.get(at..at + 4).map(|bytes| i32::from_le_bytes(bytes.try_into().unwrap()));
+    let square = file.starts_with(b"BM") && number(18) == Some(24) && number(22).map(i32::abs) == Some(24);
+    (!square || file.len() > EMBLEM_FILE_MOST).then_some(CANT_REGISTER)
+}
+
+/// What the web server's answer to an upload says: the emblem's new version to tell the map server, or a box to show.
+#[derive(Debug, PartialEq)]
+pub enum Uploaded {
+    Version(u32),
+    Busy,
+    Nothing,
+}
+
+/// The upload's answer: `{"Type": 1, "version": N}` is done; types 2 to 4 ask to try again later; anything else, a
+/// refusal included, shows nothing.
+pub fn uploaded(body: &[u8]) -> Uploaded {
+    let value: serde_json::Value = serde_json::from_slice(body).unwrap_or_default();
+    match value["Type"].as_i64() {
+        Some(1) => value["version"].as_u64().map_or(Uploaded::Nothing, |version| Uploaded::Version(version as u32)),
+        Some(2..=4) => Uploaded::Busy,
+        _ => Uploaded::Nothing,
+    }
+}
+
+/// The upload's form: the master's account and token, the world, the guild, the file and its type.
+fn upload_fields(auth: &crate::booking::Auth, guild: u32, file: Vec<u8>) -> [(&'static str, Vec<u8>); 6] {
+    let [account, token, world, guild] = emblem_fields(auth, guild).map(|(name, value)| (name, value.into_bytes()));
+    [account, token, world, guild, ("Img", file), ("ImgType", b"BMP".to_vec())]
+}
+
+/// Uploads the guild's new emblem to rathena's web server (`/emblem/upload`), the master only. A refusal (rathena
+/// answers 400) reads as `Nothing`. It waits on the network: call it off the frame.
+pub fn upload_emblem(address: &str, auth: &crate::booking::Auth, guild: u32, file: Vec<u8>) -> Uploaded {
+    crate::booking::post(address, "/emblem/upload", &upload_fields(auth, guild, file)).map_or(Uploaded::Nothing, |body| uploaded(&body))
 }
 
 /// A cell of the grid (column, row 0 the header): (5 + Σ(w + 1), 46 + 19·row, w, 18), kept inside the grid.
@@ -1076,6 +1159,9 @@ impl GuildWindow {
         if self.tab == 0 && guild.master && contains(DISBAND_AT, DISBAND_SIZE, local) {
             return Some(Hit::Disband);
         }
+        if self.tab == 0 && guild.master && contains(EMBLEM_EDIT_AT, EMBLEM_EDIT_SIZE, local) {
+            return Some(Hit::EmblemEdit);
+        }
         if self.tab == 0 {
             for (column, relations) in columns(&guild.relations).into_iter().enumerate() {
                 for (row, relation) in relations.into_iter().enumerate() {
@@ -1214,7 +1300,9 @@ impl GuildWindow {
                 ("notice_send".to_owned(), place(NOTICE_SEND, MOVES_OK.1)),
             ],
             // The info page: the master's `guild_disband`.
-            0 if guild.master => vec![("guild_disband".to_owned(), place(DISBAND_AT, DISBAND_SIZE))],
+            0 if guild.master => {
+                vec![("guild_disband".to_owned(), place(DISBAND_AT, DISBAND_SIZE)), ("guild_emblem_edit".to_owned(), place(EMBLEM_EDIT_AT, EMBLEM_EDIT_SIZE))]
+            }
             // The skills page: `skill:<id>` rows, `skill_up:<id>` buttons, `skill_use` and `skill_close`.
             SKILLS => {
                 let mut boxes = Vec::new();
@@ -1352,6 +1440,8 @@ impl GuildWindow {
                 if guild.master {
                     let look = if hit == Some(Hit::Disband) { 1 + usize::from(pointer.1) } else { 0 };
                     layer.sprites.push((&assets.disband[look], at(DISBAND_AT), DISBAND_SIZE));
+                    let look = if hit == Some(Hit::EmblemEdit) { 1 + usize::from(pointer.1) } else { 0 };
+                    layer.sprites.push((&assets.emblem_edit[look], at(EMBLEM_EDIT_AT), EMBLEM_EDIT_SIZE));
                 }
                 let info = guild.info.clone().unwrap_or_default();
                 let values =
@@ -1618,6 +1708,59 @@ impl GuildWindow {
 
 #[cfg(test)]
 mod tests {
+    /// A BMP's header with this width and height, and `pixels` bytes after it.
+    fn bmp(width: i32, height: i32, pixels: usize) -> Vec<u8> {
+        let mut file = vec![0; 54 + pixels];
+        file[..2].copy_from_slice(b"BM");
+        file[2..6].copy_from_slice(&(54 + pixels as u32).to_le_bytes());
+        file[18..22].copy_from_slice(&width.to_le_bytes());
+        file[22..26].copy_from_slice(&height.to_le_bytes());
+        file
+    }
+
+    #[test]
+    fn lists_and_checks_emblems_to_upload() {
+        use super::*;
+        let folder = std::env::temp_dir().join(format!("rustnarok-emblems-{}", std::process::id()));
+        assert!(emblem_files(&folder).is_empty(), "no folder: none");
+        std::fs::create_dir_all(folder.join("old.bmp")).unwrap();
+        for name in ["b.bmp", "A.BMP", "c.gif", "notes.txt"] {
+            std::fs::write(folder.join(name), b"").unwrap();
+        }
+        assert_eq!(emblem_files(&folder), ["A.BMP", "b.bmp"]);
+        std::fs::remove_dir_all(&folder).unwrap();
+        // Exactly 24 x 24 (top-down too), a BMP, and no more than 50,000 bytes.
+        assert_eq!(emblem_refusal(&bmp(24, 24, 1728)), None);
+        assert_eq!(emblem_refusal(&bmp(24, -24, 1728)), None);
+        for refused in [bmp(32, 32, 3072), bmp(24, 23, 1728), bmp(24, 24, 50_000), b"GIF89a".to_vec(), b"BM".to_vec()] {
+            assert_eq!(emblem_refusal(&refused), Some(CANT_REGISTER));
+        }
+        let mut gif_named_bmp = bmp(24, 24, 1728);
+        gif_named_bmp[..2].copy_from_slice(b"GI");
+        assert_eq!(emblem_refusal(&gif_named_bmp), Some(CANT_REGISTER));
+    }
+
+    #[test]
+    fn uploads_an_emblem_and_reads_the_answer() {
+        use super::*;
+        let auth = crate::booking::Auth { account: 2000001, token: "0123456789abcdef".into(), world: "rAthena".into() };
+        let fields = upload_fields(&auth, 7, vec![b'B', b'M', 0, 0xFF]);
+        let names = fields.each_ref().map(|(name, _)| *name);
+        assert_eq!(names, ["AID", "AuthToken", "WorldName", "GDID", "Img", "ImgType"]);
+        assert_eq!(
+            (&fields[0].1[..], &fields[3].1[..], &fields[4].1[..], &fields[5].1[..]),
+            (&b"2000001"[..], &b"7"[..], &[b'B', b'M', 0, 0xFF][..], &b"BMP"[..])
+        );
+        // The file goes into the form as it is, bytes no text could hold included.
+        let body = crate::booking::form(&fields, "x");
+        assert!(body.windows(8).any(|window| window == b"\r\nBM\0\xFF\r\n"));
+        assert_eq!(uploaded(br#"{"Type":1,"version":3}"#), Uploaded::Version(3));
+        assert_eq!([2, 3, 4].map(|kind| uploaded(format!(r#"{{"Type":{kind}}}"#).as_bytes())), [Uploaded::Busy, Uploaded::Busy, Uploaded::Busy]);
+        for nothing in [&br#"{"Type":0}"#[..], b"Error", br#"{"Type":1}"#] {
+            assert_eq!(uploaded(nothing), Uploaded::Nothing);
+        }
+    }
+
     #[test]
     fn tab_pages_ask_the_info_first_while_the_master_is_unknown() {
         assert_eq!(super::tab_pages(0, false), [0, 4, 0, 1]);

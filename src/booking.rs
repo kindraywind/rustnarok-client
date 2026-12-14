@@ -92,11 +92,11 @@ impl Request {
 }
 
 /// A multipart form with these fields, split by `boundary`.
-pub fn form(fields: &[(&str, String)], boundary: &str) -> Vec<u8> {
+pub fn form<V: AsRef<[u8]>>(fields: &[(&str, V)], boundary: &str) -> Vec<u8> {
     let mut body = Vec::new();
     for (name, value) in fields {
         body.extend(format!("--{boundary}\r\nContent-Disposition: form-data; name=\"{name}\"\r\n\r\n").as_bytes());
-        body.extend(value.as_bytes());
+        body.extend(value.as_ref());
         body.extend(b"\r\n");
     }
     body.extend(format!("--{boundary}--\r\n").as_bytes());
@@ -160,7 +160,7 @@ pub fn send(address: &str, auth: &Auth, request: &Request) -> io::Result<Reply> 
 
 /// Posts a multipart form to `path` on the web server at `address` (host:port) and gives the answer's body. It waits
 /// on the network: call it off the frame.
-pub fn post(address: &str, path: &str, fields: &[(&str, String)]) -> io::Result<Vec<u8>> {
+pub fn post<V: AsRef<[u8]>>(address: &str, path: &str, fields: &[(&str, V)]) -> io::Result<Vec<u8>> {
     let boundary = "rustnarok-booking";
     let body = form(fields, boundary);
     let mut stream = TcpStream::connect_timeout(&address.to_socket_addrs()?.next().ok_or_else(|| io::Error::other("no address"))?, Duration::from_secs(5))?;
@@ -206,7 +206,7 @@ mod tests {
         assert_eq!(search[3..], [("MinLV", "1".to_owned()), ("MaxLV", "99".to_owned()), ("Healer", "1".to_owned())]);
         assert_eq!(Request::List.fields(&auth()).len(), 3);
         assert_eq!((Request::List.path(), Request::Delete.path()), ("/party/list", "/party/del"));
-        let body = String::from_utf8(form(&[("AID", "7".into())], "b")).unwrap();
+        let body = String::from_utf8(form(&[("AID", "7")], "b")).unwrap();
         assert_eq!(body, "--b\r\nContent-Disposition: form-data; name=\"AID\"\r\n\r\n7\r\n--b--\r\n");
     }
 

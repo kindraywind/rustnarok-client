@@ -2149,6 +2149,8 @@ fn decodes_guild_position_changes() {
         (186, &[0x6E, 0x01, 3, 0, 0, 0][..], b's', 0, &b"hello"[..], 0)
     );
     assert_eq!(encode_member_moves(&[(7, 8, 19)]), [0x55, 0x01, 16, 0, 7, 0, 0, 0, 8, 0, 0, 0, 19, 0, 0, 0]);
+    // CZ_REQ_ADD_NEW_EMBLEM: the guild, the version the web server gave.
+    assert_eq!(encode_new_emblem(3, 258), [0x46, 0x0B, 3, 0, 0, 0, 2, 1, 0, 0]);
     // Two moves in one packet: 4 + 12 · 2 bytes.
     let two = encode_member_moves(&[(7, 8, 19), (9, 10, 0)]);
     assert_eq!((two.len(), &two[2..4], &two[16..28]), (28, &[28u8, 0][..], &[9u8, 0, 0, 0, 10, 0, 0, 0, 0, 0, 0, 0][..]));

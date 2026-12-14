@@ -1431,6 +1431,8 @@ struct Game {
     booking_asked: Option<(u32, u32, String, u16, u16)>,
     /// Emblems coming back from the web server: guild, version, the file or why not.
     web_emblems: (std::sync::mpsc::Sender<WebEmblem>, std::sync::mpsc::Receiver<WebEmblem>),
+    /// The master's emblem upload on its way: the web server's answer comes here.
+    emblem_upload: Option<std::sync::mpsc::Receiver<guild::Uploaded>>,
     /// The NPC shop windows' sizes (goods width, goods and deal rows): kept, and given to the next shop.
     shop_sizes: (f32, [usize; 2]),
     /// Where an NPC shop's goods, Buying and Selling windows were left: kept, and given to the next shop.
@@ -2417,6 +2419,8 @@ enum Choice {
     RoomSetup,
     /// The room maker's size, picked from its drop-down.
     RoomLimit(u16),
+    /// The guild master's new emblem, by its place in the guild window's list.
+    Emblem(usize),
     /// The member list's View Information, register the member (by row) as a friend, and save the room's talk.
     RoomInformation,
     RoomFriend(usize),

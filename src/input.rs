@@ -591,6 +591,7 @@ impl App {
                     }
                 }
                 Some(Choice::RoomSave) => game.save_room_talk(),
+                Some(Choice::Emblem(row)) => game.upload_emblem(row),
                 Some(Choice::RoomLimit(limit)) => {
                     if let Some(make) = &mut game.room_make {
                         make.limit = limit;
@@ -1622,6 +1623,19 @@ impl App {
                                 game.guild_window.notice_draft = guild.notice.clone();
                             }
                             game.ask_guild_pages();
+                        }
+                        // The emblem button: the emblem folder's files to pick from, or a box saying there are none.
+                        Some(guild::Hit::EmblemEdit) => {
+                            let files = guild::emblem_files(std::path::Path::new(guild::EMBLEM_FOLDER));
+                            if files.is_empty() {
+                                // ponytail: the game titles this box "Caution"; the box's title here is part of its image.
+                                game.question_box = Some(BoxQuestion::Notice(guild::NO_EMBLEMS));
+                            } else {
+                                // ponytail: the game's list is 160 wide with 16 px rows; the menu stands in, as for a room's size.
+                                let rows = files.iter().enumerate().map(|(row, name)| Some((name.clone(), Choice::Emblem(row)))).collect();
+                                game.menu = Some(menu::Menu::new(game.guild_window.emblem_list_at(), rows, &self.font));
+                                game.guild_window.emblem_files = files;
+                            }
                         }
                         // Disband: the warning box, and the disband window asking the guild's name.
                         Some(guild::Hit::Disband) => {

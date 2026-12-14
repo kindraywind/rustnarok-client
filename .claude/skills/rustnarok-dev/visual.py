@@ -64,6 +64,9 @@ characters' names, so a scenario runs on anyone's server;
 "{scenarios}" the scenarios folder's (`@loadnpc {scenarios}/battleground-team.txt`), both by a short link in /tmp (see `LINK`),
 "{stamp}" a token of this run, and "{fresh}" (in "env" values: {"RUSTNAROK_CLIENT_SETTINGS": "{fresh}"}) a new empty temporary
 folder each time, removed when the scenario ends. Any other `{word}` fails the scenario before it launches.
+{"bmp": {"path": "emblem/x.bmp", "size": [24, 24]}} writes a plain one-colour BMP there, under the repository (where the
+client runs), for a file the client should pick up (a guild emblem); {"remove": "emblem/x.bmp"} deletes it, and its
+folder once empty.
 {"relaunch": true} quits the client and starts it again as the same player with the same settings folder (what the client
 keeps between runs).
 Each scenario starts a fresh client; the clock is paused for every shot so frames repeat.
@@ -444,7 +447,36 @@ def step(action, shots_dir, name):
         drive.use("first")
 
 
+def repo_file(path):
+    """A path under the repository, refusing anything outside it."""
+    full = os.path.realpath(os.path.join(REPO, path))
+    if not full.startswith(os.path.realpath(REPO) + os.sep):
+        raise RuntimeError(f"{path} is outside the repository")
+    return full
+
+
+def write_bmp(path, width, height, color=(40, 120, 200)):
+    """A 24-bit BMP of one colour (blue, green, red per pixel; rows from the bottom, padded to 4 bytes)."""
+    row = bytes(reversed(color)) * width + bytes(-width * 3 % 4)
+    pixels = row * height
+    header = b"BM" + (54 + len(pixels)).to_bytes(4, "little") + bytes(4) + (54).to_bytes(4, "little")
+    info = (40).to_bytes(4, "little") + width.to_bytes(4, "little") + height.to_bytes(4, "little") + (1).to_bytes(2, "little")
+    info += (24).to_bytes(2, "little") + bytes(4) + len(pixels).to_bytes(4, "little") + bytes(16)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "wb") as file:
+        file.write(header + info + pixels)
+
+
 def step_on_client(action, shots_dir, name):
+    if "bmp" in action:
+        return write_bmp(repo_file(action["bmp"]["path"]), *action["bmp"]["size"])
+    if "remove" in action:
+        path = repo_file(action["remove"])
+        if os.path.exists(path):
+            os.remove(path)
+        if os.path.isdir(os.path.dirname(path)) and not os.listdir(os.path.dirname(path)):
+            os.rmdir(os.path.dirname(path))
+        return None
     if "relaunch" in action:
         # The client quits and starts again as the same player, with the scenario's settings folder: what it kept shows.
         binary, scenario = LAUNCHED
