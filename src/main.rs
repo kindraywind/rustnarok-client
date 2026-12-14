@@ -338,34 +338,20 @@ const WHISPER_FAILED: usize = 148;
 const LOGOUT_WAIT: usize = 502;
 /// /help: its heading, then the help lines.
 const HELP_TITLE: usize = 22;
-/// /notalkmsg and /notalkmsg2: the lines for on (chat hidden) and off.
-const NO_TALK_LINES: [usize; 2] = [734, 733];
-const NO_GUILD_TALK_LINES: [usize; 2] = [909, 908];
 /// The game's notice colour for option lines.
 const OPTION_LINE: [u8; 3] = [255, 255, 100];
+/// The colour of the help lines (/help, /emotion).
+const HELP_LINE: [u8; 3] = [100, 255, 255];
 const HELP_LINES: std::ops::RangeInclusive<usize> = 33..=46;
 /// /who: how many are online (%d).
 const USER_COUNT: usize = 178;
 /// "Item Appraisal has completed successfully.", and "... has failed.".
 const APPRAISED: usize = 491;
 const APPRAISAL_FAILED: usize = 492;
-/// /effect: effects on, effects off.
-const EFFECTS_ON: usize = 23;
-/// /aura: "Simplified Aura [OFF]" / "[ON]"; /aura2: "Aura effect is ON" / "OFF"; /aura while /aura2 has it off.
+/// /aura: "Simplified Aura [OFF]" / "[ON]"; /aura while /aura2 has it off.
 const SIMPLIFIED_AURA_OFF: usize = 711;
 const SIMPLIFIED_AURA_ON: usize = 712;
-const AURA_EFFECT_ON: usize = 2994;
-const AURA_EFFECT_OFF: usize = 2995;
 const AURA_OFF_FIRST: usize = 2996;
-const EFFECTS_OFF: usize = 24;
-/// /quake: "Screen shake ON" / "Screen shake OFF".
-// ponytail: /quake's chat lines use the message table's 2805 and 2806.
-const QUAKE_ON: usize = 2805;
-const QUAKE_OFF: usize = 2806;
-/// /mineffect: lighter effects on, off.
-// ponytail: another build's /mineffect lines (687, 688), their order taken as /effect's.
-const MIN_EFFECT_ON: usize = 687;
-const MIN_EFFECT_OFF: usize = 688;
 /// "Invalid Command", in yellow.
 const INVALID_COMMAND: usize = 95;
 /// "It cannot be used because it contains an Item Tag.": a macro line with a link tag.
@@ -1115,10 +1101,8 @@ const UNITS_PER_ZOOM: f32 = 2.5;
 /// How near and far the camera goes, outdoors and indoors; a wheel step, and how often the wheel counts.
 const DISTANCE_RANGE: [f32; 2] = [230.0, 400.0];
 const DISTANCE_RANGE_INDOOR: [f32; 2] = [230.0, 300.0];
-/// With /zoom on, outdoors the camera goes out to this; its lines: on, off.
+/// With /zoom on, outdoors the camera goes out to this.
 const ZOOM_OUT_DISTANCE: f32 = 480.0;
-const ZOOM_OUT_ON: usize = 3511;
-const ZOOM_OUT_OFF: usize = 3512;
 /// With the Extras' far zoom on, the camera goes out to this indoors and out (not on maps with their own table).
 const FAR_ZOOM_DISTANCE: f32 = 800.0;
 const WHEEL_STEP: f32 = 24.3;
@@ -1132,9 +1116,6 @@ const PITCH_RESET: f32 = 50.0;
 const YAW_INDOOR: f32 = 45.0;
 const YAW_RANGE_INDOOR: [f32; 2] = [25.0, 65.0];
 const CAMERA_DOUBLE_CLICK: Duration = Duration::from_millis(500);
-/// /camera's lines: on, off.
-const CAMERA_ON: usize = 319;
-const CAMERA_OFF: usize = 320;
 
 /// How far the camera tilts: outdoors 50 to 65 degrees (25 to 65 with Ctrl), indoors fixed at 60 (35 to 55 with
 /// Ctrl).
@@ -1180,6 +1161,10 @@ struct Game {
     leaving_server: bool,
     world: World,
     map: String,
+    /// The map's display name, for /where (empty when the data has none).
+    map_title: String,
+    /// The lines /help prints, from the data.
+    help: Vec<String>,
     me: Character,
     account_id: u32,
     player: Actor,
@@ -3735,12 +3720,6 @@ const OVERWEIGHT: usize = 307;
 const RIDING_NO_ATTACK: usize = 1885;
 /// EFST_ALL_RIDING: a mount that can't attack (rathena's All_Riding has NoAttack).
 const ALL_RIDING: u16 = 613;
-/// /noctrl's lines: on, off.
-const NO_CTRL_ON: usize = 717;
-const NO_CTRL_OFF: usize = 718;
-/// /skillfail's lines: on, off.
-const SKILL_FAIL_ON: usize = 730;
-const SKILL_FAIL_OFF: usize = 731;
 
 /// What the player is doing, as far as a pending attack goes (`Game::player_motion`).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -4767,6 +4746,8 @@ struct App {
     pc_job_names: HashMap<u16, String>,
     /// Castle names by id, for the guild window's list.
     agit_names: HashMap<u8, String>,
+    /// What /help prints.
+    help_lines: Vec<String>,
     /// Maps' display names, and the world maps with their box colors.
     map_names: HashMap<String, String>,
     worlds: (Vec<rustnarok_client::lua::World>, [[u8; 4]; 2]),
@@ -5956,6 +5937,7 @@ fn main() {
         HashMap::new()
     });
     let map_names = rustnarok_client::map::map_names(&grf).unwrap_or_default();
+    let help_lines = lua::help_lines(&grf).unwrap_or_default();
     let skill_descriptions = lua::skill_descriptions(&grf).unwrap_or_else(|error| {
         eprintln!("no skill descriptions: {error}");
         HashMap::new()
@@ -6029,6 +6011,7 @@ fn main() {
         look_tables,
         pc_job_names,
         agit_names,
+        help_lines,
         map_names,
         worlds,
         quest_texts,

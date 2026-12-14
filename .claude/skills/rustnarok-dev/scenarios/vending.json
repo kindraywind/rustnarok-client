@@ -45,7 +45,7 @@
     {"as": "second", "shot": "my-shop", "crop": [200, 120, 420, 140], "threshold": 5},
     {"wait": 1000},
     {"type": "/sh"}, {"key": "Enter"}, {"wait": 300},
-    {"expect": {"chat": "shopping: Off"}},
+    {"expect": {"chat": "[/sh OFF]"}},
     {"click_on": {"button": "shop_sign"}}, {"wait": 700},
     {"expect": {"windows_closed": ["Shop"]}},
     {"click_on": {"button": "shop_sign"}, "count": 2},

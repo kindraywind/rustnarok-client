@@ -1,0 +1,28 @@
+{
+  "about": "Option and help lines (issue #1502). Each shows a hidden chat window first. /where prints 'Display name(mapname) : x, y' in (255, 255, 100). /emotion prints the emotion commands (msg 605, then 548, 555-573, 772-783) and /help the data's help list, both in (100, 255, 255); /emo still opens the emotion list. /nt prints the option's on and off lines (805 / 806) in (255, 255, 100). /fog has no line in this data, so its plain 'fog: On/Off' is printed, in the same colour.",
+  "account": "",
+  "slot": 0,
+  "steps": [
+    {"say": "@warp payon 170 140"}, {"settle": 1500},
+    {"move": [1000, 300]},
+    {"key": "Alt+F10"}, {"wait": 300},
+    {"expect": {"state": {"chat_hidden": true}}},
+    {"type": "/where"}, {"key": "Enter"}, {"wait": 300},
+    {"expect": {"chat": "(payon) : 170, 140", "state": {"chat_hidden": false, "chat_last_color": [255, 255, 100]}}},
+    {"type": "/emotion"}, {"key": "Enter"}, {"wait": 300},
+    {"expect": {"state": {"chat_last_color": [100, 255, 255]}, "windows_closed": ["EmotionList"]}},
+    {"shot": "emotion-lines", "crop": [0, 560, 620, 208], "threshold": 5},
+    {"key": "Alt+F10"}, {"wait": 300},
+    {"type": "/nt"}, {"key": "Enter"}, {"wait": 300},
+    {"expect": {"chat": "[/nt ON]", "state": {"chat_hidden": false, "chat_last_color": [255, 255, 100]}}},
+    {"type": "/nt"}, {"key": "Enter"}, {"wait": 300},
+    {"expect": {"chat": "[/nt OFF]", "state": {"chat_last_color": [255, 255, 100]}}},
+    {"type": "/fog"}, {"key": "Enter"}, {"wait": 300},
+    {"expect": {"chat": "fog: O", "state": {"chat_last_color": [255, 255, 100]}}},
+    {"type": "/fog"}, {"key": "Enter"}, {"wait": 300},
+    {"shot": "option-lines", "crop": [0, 560, 620, 208], "threshold": 5},
+    {"type": "/help"}, {"key": "Enter"}, {"wait": 300},
+    {"expect": {"state": {"chat_last_color": [100, 255, 255]}}},
+    {"shot": "help-lines", "crop": [0, 560, 620, 208], "threshold": 5}
+  ]
+}

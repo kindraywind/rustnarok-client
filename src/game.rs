@@ -2919,13 +2919,29 @@ impl Game {
         false
     }
 
+    /// An option command's line: the chat window shown, the option's on or off line in the option colour.
+    fn option_said(&mut self, messages: &[String], name: &str, on: bool) {
+        self.chat.hidden = false;
+        self.chat_line(chat::option_text(messages, name, on), OPTION_LINE);
+    }
+
     /// Answers a chat command the client handles itself; replies from the server come back as map events.
     pub(crate) fn client_command(&mut self, command: chat::Command, messages: &[String], graphics: &mut options::GraphicsSettings) {
         let message = |id: usize| messages.get(id).cloned().unwrap_or_default();
         let _ = match command {
+            // /help: the data's help lines (the message table's short list when it has none), the window shown.
             chat::Command::Help => {
-                for id in std::iter::once(HELP_TITLE).chain(HELP_LINES) {
-                    self.chat_line(message(id), CHAT_ITEM);
+                self.chat.hidden = false;
+                let lines = if self.help.is_empty() { std::iter::once(HELP_TITLE).chain(HELP_LINES).map(message).collect() } else { self.help.clone() };
+                for line in lines {
+                    self.chat_line(line, HELP_LINE);
+                }
+                Ok(())
+            }
+            chat::Command::EmotionHelp => {
+                self.chat.hidden = false;
+                for id in chat::emotion_help() {
+                    self.chat_line(message(id), HELP_LINE);
                 }
                 Ok(())
             }
@@ -2978,14 +2994,12 @@ impl Game {
                 }
                 Ok(())
             }
-            // ponytail: the client's lines for /camera speak of zooming; they're used for on and off.
             chat::Command::Camera => {
                 self.camera_snap = !self.camera_snap;
                 if let Some(path) = settings_path("camerasnap") {
                     let _ = path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(path, if self.camera_snap { "1" } else { "0" }));
                 }
-                let line = messages.get(if self.camera_snap { CAMERA_ON } else { CAMERA_OFF }).cloned().unwrap_or_default();
-                self.chat_line(line, CHAT_ITEM);
+                self.option_said(messages, "camera", self.camera_snap);
                 Ok(())
             }
             chat::Command::Zoom => {
@@ -2996,8 +3010,7 @@ impl Game {
                 self.camera_goal.zoom_out = on;
                 let distance = self.camera_goal.distance();
                 self.camera_goal.set_distance(distance);
-                let line = messages.get(if on { ZOOM_OUT_ON } else { ZOOM_OUT_OFF }).cloned().unwrap_or_default();
-                self.chat_line(line, CHAT_ITEM);
+                self.option_said(messages, "zoom", on);
                 Ok(())
             }
             chat::Command::NoCtrl => {
@@ -3005,8 +3018,7 @@ impl Game {
                 if let Some(path) = settings_path("noctrl") {
                     let _ = path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(path, if self.no_ctrl { "1" } else { "0" }));
                 }
-                let line = messages.get(if self.no_ctrl { NO_CTRL_ON } else { NO_CTRL_OFF }).cloned().unwrap_or_default();
-                self.chat_line(line, CHAT_ITEM);
+                self.option_said(messages, "noctrl", self.no_ctrl);
                 Ok(())
             }
             chat::Command::SkillFail => {
@@ -3014,54 +3026,47 @@ impl Game {
                 if let Some(path) = settings_path("skillfail") {
                     let _ = path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(path, if self.skill_fail { "1" } else { "0" }));
                 }
-                let line = messages.get(if self.skill_fail { SKILL_FAIL_ON } else { SKILL_FAIL_OFF }).cloned().unwrap_or_default();
-                self.chat_line(line, CHAT_ITEM);
+                self.option_said(messages, "skillfail", self.skill_fail);
                 Ok(())
             }
-            // ponytail: no line of the client's own for /notrade is known; a plain one, as /noshift prints.
             chat::Command::NoTrade => {
                 self.no_trade = !self.no_trade;
-                self.chat_line(format!("notrade: {}", if self.no_trade { "On" } else { "Off" }), CHAT_ITEM);
+                self.option_said(messages, "notrade", self.no_trade);
                 Ok(())
             }
-            // ponytail: this data has no line (or help line) of the client's own for /emblem; a plain one.
             chat::Command::Emblem => {
                 self.show_emblems = !self.show_emblems;
                 if let Some(path) = settings_path("emblem") {
                     let _ =
                         path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(path, if self.show_emblems { "1" } else { "0" }));
                 }
-                self.chat_line(format!("emblem: {}", if self.show_emblems { "On" } else { "Off" }), CHAT_ITEM);
+                self.option_said(messages, "emblem", self.show_emblems);
                 Ok(())
             }
-            // ponytail: no line of the client's own for /shopping is in this data; a plain one, as /noshift prints.
             chat::Command::Shopping => {
                 self.shopping = !self.shopping;
-                self.chat_line(format!("shopping: {}", if self.shopping { "On" } else { "Off" }), CHAT_ITEM);
+                self.option_said(messages, "shopping", self.shopping);
                 Ok(())
             }
-            // ponytail: the client's own line for /noshift isn't in this data; a plain one.
             chat::Command::NoShift => {
                 self.no_shift = !self.no_shift;
                 if let Some(path) = settings_path("noshift") {
                     let _ = path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(path, if self.no_shift { "1" } else { "0" }));
                 }
-                self.chat_line(format!("noshift: {}", if self.no_shift { "On" } else { "Off" }), CHAT_ITEM);
+                self.option_said(messages, "noshift", self.no_shift);
                 Ok(())
             }
-            // /notalkmsg, /notalkmsg2: shown in the game's option lines, the chat window shown first.
             chat::Command::NoTalk | chat::Command::NoGuildTalk => {
-                let (name, on, lines) = match command {
-                    chat::Command::NoTalk => ("notalkmsg", &mut self.no_talk, NO_TALK_LINES),
-                    _ => ("notalkmsg2", &mut self.no_guild_talk, NO_GUILD_TALK_LINES),
+                let (name, on) = match command {
+                    chat::Command::NoTalk => ("notalkmsg", &mut self.no_talk),
+                    _ => ("notalkmsg2", &mut self.no_guild_talk),
                 };
                 *on = !*on;
                 let on = *on;
                 if let Some(path) = settings_path(name) {
                     let _ = path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(path, if on { "1" } else { "0" }));
                 }
-                self.chat.hidden = false;
-                self.chat_line(message(lines[usize::from(!on)]), OPTION_LINE);
+                self.option_said(messages, name, on);
                 Ok(())
             }
             // /savechat: "<file> is Saved." in green for each tab written.
@@ -3071,7 +3076,6 @@ impl Game {
                 }
                 Ok(())
             }
-            // ponytail: plain on/off lines, as /noshift prints.
             chat::Command::LoginOut => {
                 let (name, on) = ("loginout", &mut self.login_notices);
                 *on = !*on;
@@ -3079,7 +3083,7 @@ impl Game {
                 if let Some(path) = settings_path(name) {
                     let _ = path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(path, if on { "1" } else { "0" }));
                 }
-                self.chat_line(format!("{name}: {}", if on { "On" } else { "Off" }), CHAT_ITEM);
+                self.option_said(messages, name, on);
                 Ok(())
             }
             chat::Command::Snap | chat::Command::ItemSnap | chat::Command::SkillSnap => {
@@ -3093,13 +3097,13 @@ impl Game {
                 if let Some(path) = settings_path(name) {
                     let _ = path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(path, if on { "1" } else { "0" }));
                 }
-                self.chat_line(format!("{name}: {}", if on { "On" } else { "Off" }), CHAT_ITEM);
+                self.option_said(messages, name, on);
                 Ok(())
             }
             chat::Command::Where => {
-                // ponytail: the map and the cell, plainly; match the official client's wording from a screenshot.
-                let [x, y] = self.player.cell;
-                self.chat_line(format!("{} {x} {y}", map_key(&self.map)), CHAT_ITEM);
+                self.chat.hidden = false;
+                let line = chat::where_line(&self.map_title, &map_key(&self.map), self.player.cell);
+                self.chat_line(line, OPTION_LINE);
                 Ok(())
             }
             chat::Command::Whispers { name, allow } => {
@@ -3134,30 +3138,27 @@ impl Game {
             }
             chat::Command::Effect => {
                 graphics.effects_on = !graphics.effects_on;
-                self.chat_line(message(if graphics.effects_on { EFFECTS_ON } else { EFFECTS_OFF }), CHAT_ITEM);
+                self.option_said(messages, "effect", graphics.effects_on);
                 Ok(())
             }
-            // ponytail: /quake's chat lines use the message table's 2805 ("Screen shake ON") and 2806 ("Screen shake OFF").
             chat::Command::Quake => {
                 graphics.quake = !graphics.quake;
-                self.chat_line(message(if graphics.quake { QUAKE_ON } else { QUAKE_OFF }), CHAT_ITEM);
+                self.option_said(messages, "quake", graphics.quake);
                 Ok(())
             }
             chat::Command::MinEffect => {
                 graphics.min_effect = !graphics.min_effect;
-                self.chat_line(message(if graphics.min_effect { MIN_EFFECT_ON } else { MIN_EFFECT_OFF }), CHAT_ITEM);
+                self.option_said(messages, "mineffect", graphics.min_effect);
                 Ok(())
             }
-            // ponytail: the game's /fog prints no line we know of; ours reads like /snap's.
             chat::Command::Fog => {
                 graphics.fog = !graphics.fog;
-                self.chat_line(format!("fog: {}", if graphics.fog { "On" } else { "Off" }), CHAT_ITEM);
+                self.option_said(messages, "fog", graphics.fog);
                 Ok(())
             }
-            // ponytail: /mable's chat line is unknown; ours reads like /fog's.
             chat::Command::Mable => {
                 graphics.mable = !graphics.mable;
-                self.chat_line(format!("mable: {}", if graphics.mable { "On" } else { "Off" }), CHAT_ITEM);
+                self.option_said(messages, "mable", graphics.mable);
                 Ok(())
             }
             // /aura: the max-level aura in full or simplified (its motes only); not while /aura2 has it off.
@@ -3174,7 +3175,7 @@ impl Game {
             // /aura2: no max-level aura at all.
             chat::Command::AuraOff => {
                 graphics.aura_off = !graphics.aura_off;
-                self.chat_line(message(if graphics.aura_off { AURA_EFFECT_OFF } else { AURA_EFFECT_ON }), CHAT_ITEM);
+                self.option_said(messages, "aura2", !graphics.aura_off);
                 Ok(())
             }
             chat::Command::Achievements => {
