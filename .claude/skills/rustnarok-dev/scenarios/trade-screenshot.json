@@ -1,0 +1,32 @@
+{
+  "about": "Screenshot Trade (issue #1569), at izlude: the trade window's box (off each time it opens) and its red label right of OK. Untouched, an empty deal is locked and traded with no screenshot. Ticked, Trade takes a screenshot (saved to ScreenShot/ like a Print Screen one, and left there; a chat line says so) and the trade goes out after it, completing the deal.",
+  "account": "",
+  "slot": 0,
+  "second": {"account": "2", "slot": 0, "env": {"RUSTNAROK_CLIENT_TRADE": "accept"}},
+  "steps": [
+    {"say": "@warp izlude 122 128"}, {"settle": 1500},
+    {"as": "second", "say": "@warp izlude 125 127"}, {"as": "second", "settle": 2000},
+
+    {"click_on": {"unit": "{second}"}, "button": "right"}, {"wait": 400},
+    {"click_on": {"menu_item": "Request a deal"}},
+    {"wait_for": {"packet": "0x01f5", "ms": 5000}}, {"wait": 500},
+    {"click_on": {"button": "trade_ok"}}, {"as": "second", "click_on": {"button": "trade_ok"}},
+    {"wait": 1000},
+    {"click_on": {"button": "trade_exchange"}}, {"as": "second", "click_on": {"button": "trade_exchange"}},
+    {"wait_for": {"packet": "0x00f0", "ms": 5000}}, {"wait": 500},
+    {"expect": {"chat": "The deal has successfully completed.", "no_chat": "Screenshot saved", "windows_closed": ["Trade"]}},
+
+    {"click_on": {"unit": "{second}"}, "button": "right"}, {"wait": 400},
+    {"click_on": {"menu_item": "Request a deal"}},
+    {"wait_for": {"packet": "0x01f5", "ms": 5000}}, {"wait": 500},
+    {"click_on": {"button": "trade_screenshot"}}, {"wait": 200},
+    {"click_on": {"button": "trade_ok"}}, {"as": "second", "click_on": {"button": "trade_ok"}},
+    {"wait": 1000},
+    {"move": [1000, 750]},
+    {"shot": "trade-screenshot-box", "crop": [292, 480, 560, 80], "threshold": 5},
+    {"as": "second", "click_on": {"button": "trade_exchange"}}, {"click_on": {"button": "trade_exchange"}},
+    {"wait_for": {"sent": "0x00ef", "ms": 3000}},
+    {"wait_for": {"packet": "0x00f0", "ms": 5000}}, {"wait": 500},
+    {"expect": {"chat": "Screenshot saved", "windows_closed": ["Trade"]}}
+  ]
+}

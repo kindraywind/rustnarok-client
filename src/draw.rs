@@ -3557,6 +3557,12 @@ impl App {
             if shot.save(&path).is_ok() {
                 self.shot_saved = path.file_name().map(|name| name.to_string_lossy().into_owned());
             }
+            // A deal's Trade waited for its screenshot.
+            // ponytail: the game hands the shot "[Trade_<partner>]" (1832); where that shows isn't known, so the shot is a plain one.
+            if let Some(trade) = game.trade.as_mut().filter(|trade| trade.shot_wait) {
+                trade.shot_wait = false;
+                let _ = game.session.finish_trade();
+            }
         }
         let shot_delay = std::env::var("RUSTNAROK_CLIENT_SHOT_DELAY").ok().and_then(|seconds| seconds.parse().ok()).unwrap_or(2.0);
         match &self.screenshot {
