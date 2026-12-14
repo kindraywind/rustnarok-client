@@ -959,6 +959,7 @@ impl App {
             MapEvent::Unit(unit) => {
                 // Back in sight while fading out, or a monster that respawned under its corpse's ID: a unit of its own
                 // again, the old copy fading where it was.
+                game.follow_dot(unit.id, unit.position);
                 game.leave_behind(unit.id);
                 let known = game.units.contains_key(&unit.id);
                 // A warp portal shows its rings while it's there (EF_WARPZONE2); one back while fading out lost them.
@@ -1019,6 +1020,7 @@ impl App {
                 }
             }
             MapEvent::UnitWalk { unit, to, start_time, sub } => {
+                game.follow_dot(unit.id, to);
                 game.leave_behind(unit.id);
                 let known = game.units.contains_key(&unit.id);
                 let actor = game.units.entry(unit.id).or_insert_with(|| new_actor(&unit));
@@ -1067,6 +1069,7 @@ impl App {
             }
             // A unit we already see walks, on the same shown clock as a move entry; one we don't know waits for its entry.
             MapEvent::UnitMove { id, from, to, start_time, sub } => {
+                game.follow_dot(id, to);
                 if let Some(actor) = game.units.get_mut(&id) {
                     let now = control::now();
                     self.server_clock.heard(start_time, Instant::now());
@@ -2625,6 +2628,10 @@ impl App {
             MapEvent::GuildMemberOnline { account, character, online } => {
                 let member =
                     game.guild.as_mut().and_then(|guild| guild.members.iter_mut().find(|member| member.account == account && member.character == character));
+                // Gone offline: their dot goes.
+                if !online {
+                    game.guild_places.remove(&account);
+                }
                 // A member logging in or out: a guild line in cyan while /loginout is on, when their name is known.
                 if let Some(member) = member {
                     member.online = online;
@@ -2689,10 +2696,12 @@ impl App {
                 let us = character == game.me.id;
                 let name =
                     game.guild.as_ref().and_then(|guild| guild.members.iter().find(|member| member.character == character)).map(|member| member.name.clone());
+                // Out of the guild: every guild dot goes.
                 if us {
                     game.guild = None;
                     game.guild_window.frame.open = false;
                     game.guild_window.menu = guild::MENU_UNKNOWN;
+                    game.guild_places.clear();
                 } else if let Some(guild) = &mut game.guild {
                     guild.members.retain(|member| member.character != character);
                 }
@@ -2787,13 +2796,14 @@ impl App {
                     game.member_windows.restore(&saved, party, &party::Grid::new(screen()));
                 }
             }
-            MapEvent::PartyMember { party: name, member, cell, .. } => {
+            // The packet's x, y aren't used: the dot comes from 0x0107 and the member's moves; offline or elsewhere, it goes.
+            MapEvent::PartyMember { party: name, member, .. } => {
                 let party = game.party.get_or_insert_with(party::Party::default);
                 party.name = name;
                 let account = member.account;
                 party.upsert(member);
-                if let Some(member) = party.member(account) {
-                    member.cell = Some(cell.map(i32::from));
+                if let Some(member) = party.member(account).filter(|member| !party::is_here(member, &game.map)) {
+                    member.cell = None;
                 }
             }
             MapEvent::PartyLeft { account, result, .. } => {

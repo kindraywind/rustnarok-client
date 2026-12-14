@@ -942,8 +942,12 @@ pub fn title(messages: &[String], friends: Option<usize>, party: Option<&str>) -
 /// Where a member's dot is on the minimap: another member's, online on this map (`here`, `.gat` or not), at a cell the
 /// server gave (0x0107).
 pub fn on_minimap(member: &Member, me: u32, here: &str) -> Option<[i32; 2]> {
-    let info = &member.info;
-    (info.account != me && info.online && info.map.trim_end_matches(".gat") == here.trim_end_matches(".gat")).then_some(member.cell).flatten()
+    (member.info.account != me && is_here(member, here)).then_some(member.cell).flatten()
+}
+
+/// Whether a member is online on this map: only then is their dot kept and moved with them.
+pub fn is_here(member: &Member, here: &str) -> bool {
+    member.info.online && member.info.map.trim_end_matches(".gat") == here.trim_end_matches(".gat")
 }
 
 /// Whether a member's row shows the HP bar: ours always; another's only online and on screen.
@@ -1913,6 +1917,8 @@ mod tests {
         // Ours, another map's, an offline one's and one with no cell yet have none.
         assert_eq!(dots, [None, Some([1, 2]), None, None, None]);
         assert_eq!(on_minimap(&party.members[1], 1, "prontera.gat"), Some([1, 2]));
+        // Who keeps a dot and has it follow their moves: online here; not elsewhere, not offline.
+        assert_eq!(party.members.iter().map(|member| is_here(member, "prontera")).collect::<Vec<_>>(), [false, true, false, false, true]);
     }
 
     #[test]
