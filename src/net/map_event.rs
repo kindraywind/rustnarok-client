@@ -1333,6 +1333,8 @@ pub enum MapEvent {
     /// The partner put in an item, or zeny.
     TradeItem(InventoryItem),
     TradeZeny(u32),
+    /// The partner's add came with an amount below 0: the client calls the deal off.
+    TradeAmountNegative,
     /// Whether an item went in: 0 yes, 1 too heavy for them, 2 the deal was cancelled, 3 their inventory is full,
     /// 4 too many of it.
     TradeAdded {

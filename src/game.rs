@@ -892,7 +892,7 @@ impl Game {
             esc(GuildInvite, invited(self.guild_invite.is_some())),
             esc(GuildAsked, asked(self.guild_asked.is_some())),
             esc(CashShopBuy, asked(self.cashshop_buy_asked && self.cashshop.is_some())),
-            asked(self.trade_asked.is_some()).then_some(Top::TradeAsked),
+            invited(self.trade_asked.is_some()).then_some(Top::TradeAsked),
             asked(self.booking_asked.is_some()).then_some(Top::BookingAsked),
             esc(Trade, self.trade.as_ref().is_some_and(|trade| trade.hit(cursor).is_some())),
             esc(LaphineUpgrade, self.upgrade.as_ref().is_some_and(|window| window.hit(cursor).is_some())),
@@ -3836,8 +3836,29 @@ impl Game {
         let found = self.units.iter().find(|(_, actor)| actor.kind == PLAYER && actor.name == name).map(|(&id, _)| id);
         if let Some(id) = found {
             self.trade_with = name.to_owned();
+            self.end_deals();
             let _ = self.session.request_trade(id);
         }
+    }
+
+    /// Answers a deal request (3 take, 4 refuse).
+    pub(crate) fn answer_trade(&mut self, accept: bool) {
+        self.trade_asked = None;
+        self.end_deals();
+        let _ = self.session.answer_trade(accept);
+    }
+
+    /// Before a deal is asked for, answered or opened, every other deal ends: an NPC's talk closes as its Cancel and
+    /// Close do, its Buy / Sell box and shop close (the server hears), as do a vendor's or buying store's lists; the
+    /// item description and the cut-ins go, and a held drag is let go.
+    pub(crate) fn end_deals(&mut self) {
+        self.close_deal_choice();
+        self.close_shop();
+        self.end_deal_talk();
+        self.item_window = None;
+        self.cutin = None;
+        self.drag_cancelled |= self.dragging.take().is_some();
+        self.amount.take_if(|amount| amount.what.moves_items());
     }
 
     /// Dev switch `RUSTNAROK_CLIENT_STORE=put|take:<item>:<amount>`, once storage has opened.

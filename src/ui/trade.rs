@@ -41,6 +41,8 @@ pub const MOST_ITEMS: usize = 10;
 pub const MOST_ZENY: u32 = 1_000_000_000;
 /// Typed past the most: "the most is 1,000,000,000".
 pub const ZENY_TOO_MUCH: usize = 2467;
+/// "Only the numbers (0~9) are available."
+pub const DIGITS_ONLY: usize = 602;
 /// Equip, unequip or use while trading.
 pub const NO_USE: usize = 1699;
 /// An item offered already; more than ten kinds.
@@ -91,6 +93,25 @@ pub fn answer_line(result: u8) -> Option<usize> {
         4 => Some(69),
         5 => Some(1708),
         _ => None,
+    }
+}
+
+/// A zeny amount's colours by its size: the text's, and its outline's if it has one.
+pub fn zeny_colors(zeny: u64) -> ([u8; 3], Option<[u8; 3]>) {
+    const RED: Option<[u8; 3]> = Some([255, 0, 0]);
+    const BLACK: Option<[u8; 3]> = Some([0, 0, 0]);
+    const BLUE: Option<[u8; 3]> = Some([0, 0, 255]);
+    match zeny {
+        1_000_000_000.. => ([255, 0, 127], RED),
+        100_000_000.. => ([200, 200, 100], BLACK),
+        10_000_000.. => ([255, 0, 0], None),
+        1_000_000.. => ([0, 255, 0], BLACK),
+        100_000.. => ([0, 0, 255], None),
+        10_000.. => ([255, 30, 255], None),
+        1_000.. => ([255, 255, 0], RED),
+        100.. => ([0, 255, 255], BLUE),
+        10.. => ([200, 0, 200], BLUE),
+        _ => ([0, 255, 255], BLACK),
     }
 }
 
@@ -154,7 +175,8 @@ pub struct Trade {
     pub locked: [bool; 2],
     /// The item asked to go in (inventory index, amount), until the server says; one at a time.
     pub pending: Option<(u16, u32)>,
-    /// Cancel and Trade, once pressed, wait for the server.
+    /// OK, Cancel and Trade, once pressed, wait for the server.
+    pub ok_pressed: bool,
     pub cancelled: bool,
     pub exchanged: bool,
 }
@@ -173,6 +195,7 @@ impl Trade {
             typing: false,
             locked: [false; 2],
             pending: None,
+            ok_pressed: false,
             cancelled: false,
             exchanged: false,
         }
@@ -233,7 +256,10 @@ impl Trade {
                 self.cancelled = true;
                 Some(Action::Cancel)
             }
-            Hit::Ok if !self.locked[0] => Some(Action::Lock(self.typed.parse().unwrap_or(0))),
+            Hit::Ok if !self.locked[0] && !self.ok_pressed => {
+                self.ok_pressed = true;
+                Some(Action::Lock(self.typed.parse().unwrap_or(0)))
+            }
             Hit::Exchange if self.exchange_enabled() => {
                 self.exchanged = true;
                 Some(Action::Exchange)
@@ -242,12 +268,12 @@ impl Trade {
         }
     }
 
-    /// OK, Trade and Cancel on screen, by name.
+    /// OK, Trade, Cancel and our zeny field on screen, by name.
     pub fn button_boxes(&self) -> Vec<(String, [f32; 4])> {
-        [("trade_ok", OK), ("trade_exchange", EXCHANGE), ("trade_cancel", CANCEL)]
-            .map(|(name, place)| {
+        [("trade_ok", OK, BUTTON), ("trade_exchange", EXCHANGE, BUTTON), ("trade_cancel", CANCEL, BUTTON), ("trade_zeny", ZENY[0], ZENY_SIZE)]
+            .map(|(name, place, size)| {
                 let [x, y] = self.frame.at(place);
-                (name.to_owned(), [x, y, BUTTON[0], BUTTON[1]])
+                (name.to_owned(), [x, y, size[0], size[1]])
             })
             .to_vec()
     }
@@ -257,12 +283,17 @@ impl Trade {
         self.locked == [true; 2] && !self.exchanged
     }
 
-    /// Types digits into the zeny; past the most it is the most, and says so.
+    /// Types digits into the zeny. Anything else is refused whole, with the box saying digits only; past the most it is
+    /// the most, and a box says so.
     pub fn type_text(&mut self, text: &str) -> Option<usize> {
+        let text: String = text.chars().filter(|character| !character.is_control()).collect();
+        if !text.chars().all(|character| character.is_ascii_digit()) {
+            return Some(DIGITS_ONLY);
+        }
         if self.typed == "0" {
             self.typed.clear();
         }
-        self.typed.extend(text.chars().filter(char::is_ascii_digit).take(13usize.saturating_sub(self.typed.len())));
+        self.typed.extend(text.chars().take(13usize.saturating_sub(self.typed.len())));
         if self.typed.parse::<u64>().is_ok_and(|zeny| zeny > u64::from(MOST_ZENY)) {
             self.typed = MOST_ZENY.to_string();
             return Some(ZENY_TOO_MUCH);
@@ -335,10 +366,18 @@ impl Trade {
         if !self.locked[0] {
             layer.sprites.push((&assets.field, at(ZENY[0]), ZENY_SIZE));
         }
+        // Each amount in its size's colours.
         let typed = if self.typing && caret { format!("{}|", self.typed) } else { self.typed.clone() };
-        layer.texts.push((typed, at(offset(ZENY[0], [2.0, 2.0])), [0, 0, 0]));
-        layer.texts.push((group(u64::from(self.their_zeny_shown())), at(offset(ZENY[1], [2.0, 2.0])), [0, 0, 0]));
-        let ok = if self.locked[0] { &assets.ok[3] } else { &assets.ok[look(Hit::Ok)] };
+        let theirs = self.their_zeny_shown();
+        for (text, zeny, place) in [(typed, self.typed.parse().unwrap_or(0), ZENY[0]), (group(u64::from(theirs)), u64::from(theirs), ZENY[1])] {
+            let (color, outline) = zeny_colors(zeny);
+            let place = at(offset(place, [2.0, 2.0]));
+            for (step, edge) in outline.into_iter().flat_map(|edge| [[-1.0, 0.0], [1.0, 0.0], [0.0, -1.0], [0.0, 1.0]].map(|step| (step, edge))) {
+                layer.texts.push((text.clone(), offset(place, step), edge));
+            }
+            layer.texts.push((text, place, color));
+        }
+        let ok = if self.locked[0] || self.ok_pressed { &assets.ok[3] } else { &assets.ok[look(Hit::Ok)] };
         let exchange = if self.exchange_enabled() { &assets.exchange[look(Hit::Exchange)] } else { &assets.exchange[3] };
         // ponytail: there is no greyed-out Cancel; once pressed it stays at rest.
         let cancel = if self.cancelled { &assets.cancel[0] } else { &assets.cancel[look(Hit::Cancel)] };
@@ -362,8 +401,12 @@ mod tests {
         assert_eq!(c_code(u32::MAX), "0650524-651");
         let mut trade = Trade::new("Trade : ".into(), "Tester2".into(), [1024.0, 768.0]);
         assert_eq!(trade.frame.position, [292.0, 160.0]);
-        assert_eq!(trade.type_text("12a3"), None);
+        assert_eq!(trade.type_text("12"), None);
+        assert_eq!(trade.type_text("a"), Some(DIGITS_ONLY));
+        assert_eq!(trade.type_text("4a"), Some(DIGITS_ONLY), "refused whole");
+        assert_eq!(trade.type_text("3"), None);
         assert_eq!(trade.click(Hit::Ok), Some(Action::Lock(123)));
+        assert_eq!(trade.click(Hit::Ok), None, "OK greys out at once");
         assert_eq!(trade.click(Hit::Exchange), None);
         trade.locked = [true; 2];
         assert_eq!(trade.click(Hit::Ok), None);
@@ -371,6 +414,20 @@ mod tests {
         assert_eq!(trade.click(Hit::Exchange), None, "once");
         assert_eq!(trade.click(Hit::Cancel), Some(Action::Cancel));
         assert_eq!(trade.click(Hit::Cancel), None, "waits for the server");
+    }
+
+    #[test]
+    fn colours_zeny_by_its_size() {
+        assert_eq!(zeny_colors(1_000_000_000), ([255, 0, 127], Some([255, 0, 0])));
+        assert_eq!(zeny_colors(999_999_999), ([200, 200, 100], Some([0, 0, 0])));
+        assert_eq!(zeny_colors(10_000_000), ([255, 0, 0], None));
+        assert_eq!(zeny_colors(1_000_000), ([0, 255, 0], Some([0, 0, 0])));
+        assert_eq!(zeny_colors(100_000), ([0, 0, 255], None));
+        assert_eq!(zeny_colors(10_000), ([255, 30, 255], None));
+        assert_eq!(zeny_colors(1_000), ([255, 255, 0], Some([255, 0, 0])));
+        assert_eq!(zeny_colors(100), ([0, 255, 255], Some([0, 0, 255])));
+        assert_eq!(zeny_colors(99), ([200, 0, 200], Some([0, 0, 255])));
+        assert_eq!(zeny_colors(0), ([0, 255, 255], Some([0, 0, 0])));
     }
 
     #[test]
