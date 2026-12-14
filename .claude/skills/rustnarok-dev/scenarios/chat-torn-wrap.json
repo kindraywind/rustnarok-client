@@ -1,0 +1,23 @@
+{
+  "about": "A torn-off tab's lines are wrapped again for its window (issue #1506): a long public line takes two rows in the 576-px log; torn off, Public's lines are wrapped to its 292-px log, so none runs past its right edge; widened by its grip they are wrapped to the new width, and put back by its button they take the main log's width again.",
+  "account": "",
+  "slot": 0,
+  "steps": [
+    {"say": "@warp payon 170 140"}, {"settle": 1500},
+    {"move": [1000, 300]},
+    {"type": "QA1506 wrap wrap wrap wrap wrap wrap wrap wrap wrap wrap wrap wrap wrap wrap wrap wrap wrap wrap wrap wrap wrap wrap wrap wrap wrap wrap wrap wrap wrap end"}, {"key": "Enter"}, {"wait": 500},
+    {"expect": {"chat": "QA1506 wrap"}},
+    {"click_on": {"button": "chat_stick"}}, {"wait": 300},
+    {"expect": {"state": {"chat_torn.0.name": "Public", "chat_torn.0.box": [100, 100, 300, 95]}}},
+    {"move": [1000, 300]},
+    {"shot": "torn-wrapped", "crop": [90, 90, 500, 130], "threshold": 5},
+    {"mouse_down": {"button": "torn_0_grip"}}, {"move": [440, 210]}, {"move": [470, 230]}, {"mouse_up": {"point": [470, 230]}}, {"wait": 300},
+    {"expect": {"state_at_least": {"chat_torn.0.box.2": 340}}},
+    {"move": [1000, 300]},
+    {"shot": "torn-widened", "crop": [90, 90, 500, 170], "threshold": 5},
+    {"click_on": {"button": "torn_0_attach"}}, {"wait": 300},
+    {"expect": {"state": {"chat_torn": []}}},
+    {"move": [1000, 300]},
+    {"shot": "put-back", "crop": [0, 560, 620, 208], "threshold": 5}
+  ]
+}
