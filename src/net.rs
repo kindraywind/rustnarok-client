@@ -212,11 +212,11 @@ pub fn encode_room(packet_type: u16, title: &str, limit: u16, public: bool, pass
     packet
 }
 
-/// CZ_ADVANCED_STATUS_CHANGE: the trait (status id) and how much, one.
-pub fn encode_trait_raise(trait_id: u16) -> Vec<u8> {
+/// CZ_ADVANCED_STATUS_CHANGE: the trait (status id) and how many points.
+pub fn encode_trait_raise(trait_id: u16, amount: u16) -> Vec<u8> {
     let mut packet = CZ_ADVANCED_STATUS_CHANGE.to_le_bytes().to_vec();
     packet.extend_from_slice(&trait_id.to_le_bytes());
-    packet.extend_from_slice(&1u16.to_le_bytes());
+    packet.extend_from_slice(&amount.to_le_bytes());
     packet
 }
 

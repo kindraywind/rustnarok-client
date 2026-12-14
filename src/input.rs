@@ -1800,7 +1800,7 @@ impl App {
                         if let Some(stat) = hit.and_then(|hit| game.status_window.click(hit)) {
                             // A trait (4th jobs) has its own request.
                             if (status::TRAIT_POW..status::TRAIT_POW + 6).contains(&stat) {
-                                let _ = game.session.raise_trait(stat);
+                                let _ = game.session.raise_trait(stat, 1);
                             } else {
                                 let _ = game.session.raise_stat(stat, 1);
                             }

@@ -2693,11 +2693,19 @@ pub enum Command {
         stat: u16,
         amount: u8,
     },
+    /// /pow+ N and the other traits: put N trait points into `stat` (219 POW to 224 CRT), N sent as 16 bits.
+    RaiseTrait {
+        stat: u16,
+        amount: u16,
+    },
     BattleQueue,
     /// /q: leave the chat room we're in. /chat: the room maker, as Alt+C opens it.
     LeaveRoom,
     MakeRoom,
 }
+
+/// The trait raises, in their status ids' order (219 POW to 224 CRT).
+const TRAIT_COMMANDS: [&str; 6] = ["/pow+", "/sta+", "/wis+", "/spl+", "/con+", "/crt+"];
 
 /// Where a sent line goes, in the game's order.
 #[derive(Debug, PartialEq)]
@@ -2878,6 +2886,11 @@ pub fn command(text: &str) -> Option<Command> {
             let stat = ["/str+", "/agi+", "/vit+", "/int+", "/dex+", "/luk+"].iter().position(|each| *each == command).unwrap_or(0) as u16 + 13;
             let digits: String = first_word(name).chars().take_while(char::is_ascii_digit).collect();
             Command::RaiseStat { stat, amount: digits.parse::<u64>().map_or(0, |amount| amount as u8) }
+        }
+        "/pow+" | "/sta+" | "/wis+" | "/spl+" | "/con+" | "/crt+" if !name.is_empty() => {
+            let stat = TRAIT_COMMANDS.iter().position(|each| *each == command).unwrap_or(0) as u16 + 219;
+            let digits: String = first_word(name).chars().take_while(char::is_ascii_digit).collect();
+            Command::RaiseTrait { stat, amount: digits.parse::<u64>().map_or(0, |amount| amount as u16) }
         }
         "/battleground" => Command::BattleQueue,
         "/q" | "/ㅂ" => Command::LeaveRoom,
@@ -3990,6 +4003,11 @@ mod tests {
         assert_eq!(command("/dex+ 2x"), Some(Command::RaiseStat { stat: 17, amount: 2 }));
         assert_eq!(command("/int+ 300"), Some(Command::RaiseStat { stat: 16, amount: 44 }), "the low byte");
         assert_eq!(command("/vit+ x"), Some(Command::RaiseStat { stat: 15, amount: 0 }));
+        assert_eq!(command("/pow+ 5"), Some(Command::RaiseTrait { stat: 219, amount: 5 }));
+        assert_eq!(command("/crt+ 2 more"), Some(Command::RaiseTrait { stat: 224, amount: 2 }));
+        assert_eq!(command("/con+ 70000"), Some(Command::RaiseTrait { stat: 223, amount: 4464 }), "the low 16 bits");
+        assert_eq!(["/sta+ 1", "/wis+ 1", "/spl+ 1"].map(command), [220, 221, 222].map(|stat| Some(Command::RaiseTrait { stat, amount: 1 })));
+        assert_eq!(command("/pow+"), None, "a number must follow");
         assert_eq!(command("/agi+"), None, "no number: not the command");
         assert_eq!(command("/achievement"), Some(Command::Achievements));
         assert_eq!([command("/emotion"), command("/이모션")], [Some(Command::EmotionHelp), Some(Command::EmotionHelp)]);
