@@ -486,6 +486,7 @@ impl App {
                     booking_answers: std::sync::mpsc::channel(),
                     booking_asked: None,
                     web_emblems: std::sync::mpsc::channel(),
+                    emblem_upload: None,
                     trade_with: String::new(),
                     shop_sizes: shop::default_sizes(),
                     shop_places: shop::FIRST_PLACES,

@@ -14,6 +14,8 @@ __pycache__/
 
 # Screenshots the client saves (Print Screen): game images never go in the repository.
 /ScreenShot/
+# The guild emblems a master may upload: images too.
+/emblem/
 # Chat logs the client saves (a chat room's Save Chat as Text File).
 /Chat/
 # A 1:1 window's saved log.

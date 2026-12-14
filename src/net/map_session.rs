@@ -994,6 +994,11 @@ impl MapSession {
         self.stream.write_all(&encode_position_changes(positions))
     }
 
+    /// The master's new emblem is on the web server at this version: the map server passes it to the guild.
+    pub fn add_new_emblem(&mut self, guild: u32, version: u32) -> io::Result<()> {
+        self.stream.write_all(&encode_new_emblem(guild, version))
+    }
+
     /// The master writes the guild's notice.
     pub fn set_guild_notice(&mut self, guild: u32, subject: &str, text: &str) -> io::Result<()> {
         self.stream.write_all(&encode_guild_notice(guild, subject, text))

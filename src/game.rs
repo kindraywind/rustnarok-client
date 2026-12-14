@@ -2637,6 +2637,40 @@ impl Game {
         }
     }
 
+    /// Uploads the master's picked emblem file: refused with a box if it isn't a 24 x 24 BMP, or while one is on its
+    /// way; nothing if it can't be read.
+    pub(crate) fn upload_emblem(&mut self, row: usize) {
+        let (Some(guild), Some(name)) = (&self.guild, self.guild_window.emblem_files.get(row)) else { return };
+        let Ok(file) = std::fs::read(std::path::Path::new(guild::EMBLEM_FOLDER).join(name)) else { return };
+        if let Some(refused) = guild::emblem_refusal(&file) {
+            self.question_box = Some(BoxQuestion::Notice(refused));
+        } else if self.emblem_upload.is_some() {
+            self.question_box = Some(BoxQuestion::Notice(guild::UPLOAD_BUSY));
+        } else {
+            let (address, auth, guild) = (self.booking_web.0.clone(), self.booking_web.1.clone(), guild.id);
+            let (answer, answers) = std::sync::mpsc::channel();
+            self.emblem_upload = Some(answers);
+            std::thread::spawn(move || answer.send(guild::upload_emblem(&address, &auth, guild, file)));
+        }
+    }
+
+    /// The upload's answer: a new version goes to the map server, which passes it to the guild (and the emblem comes
+    /// back down as any other guild's does); busy asks to try again later.
+    pub(crate) fn poll_emblem_upload(&mut self) {
+        let Some(answer) = self.emblem_upload.as_ref().map(std::sync::mpsc::Receiver::try_recv) else { return };
+        match answer {
+            Err(std::sync::mpsc::TryRecvError::Empty) => return,
+            Ok(guild::Uploaded::Version(version)) => {
+                if let Some(guild) = &self.guild {
+                    let _ = self.session.add_new_emblem(guild.id, version);
+                }
+            }
+            Ok(guild::Uploaded::Busy) => self.question_box = Some(BoxQuestion::Notice(guild::UPLOAD_BUSY)),
+            Ok(guild::Uploaded::Nothing) | Err(std::sync::mpsc::TryRecvError::Disconnected) => {}
+        }
+        self.emblem_upload = None;
+    }
+
     /// The emblems the web server sent: each one that's still the version wanted. One it doesn't have (or a server
     /// without one) leaves what the map server sends.
     pub(crate) fn poll_web_emblems(&mut self, gpu: &Gpu) {
