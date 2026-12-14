@@ -2146,11 +2146,13 @@ fn game_state(app: &App, game: &Game) -> Value {
         "chat_names": game.chat.recent,
         "block_names": game.blocked.iter().collect::<std::collections::BTreeSet<_>>(),
         "whisper_open": json!({"friends": game.whisper_open.friends, "strangers": game.whisper_open.strangers, "alarm": game.whisper_open.alarm}),
-        // Each 1:1 window, front last: its partner, last lines and whether its input has the caret.
+        // Each 1:1 window, front last: its partner, last lines, its input and whether that has the caret, its place and size.
         "talks": game
             .talks
             .logs()
-            .map(|(name, lines, input, typing)| json!({"name": name, "lines": &lines[lines.len().saturating_sub(5)..], "input": input, "typing": typing}))
+            .map(|(name, lines, input, typing, place)| {
+                json!({"name": name, "lines": &lines[lines.len().saturating_sub(5)..], "input": input, "typing": typing, "box": place})
+            })
             .collect::<Vec<_>>(),
         "chat_line_open": game.chat_mode.chat_line_open(),
         // Which chat box has the caret, "name" (whisper) or "message"; null while the line is closed in battle mode.
@@ -3077,7 +3079,7 @@ mod tests {
         let mut chat = crate::chat::Chat::with_tabs(crate::chat::default_tabs());
         let mut talks = Talks::default();
         for (text, opens) in [("no window", false), ("opens one", true), ("window open", false)] {
-            route(&mut talks, &mut chat, "Poring", format!("Poring : {text}"), received_record("Poring", text), opens, crate::chat::Kind::Whisper);
+            route(&mut talks, &mut chat, "Poring", format!("Poring : {text}"), false, received_record("Poring", text), opens, crate::chat::Kind::Whisper);
         }
         let recent = recent_chat(&chat.lines);
         for (line, text) in recent.iter().zip(["no window", "opens one", "window open"]) {

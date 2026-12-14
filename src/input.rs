@@ -490,6 +490,16 @@ impl App {
                     let _ = game.session.view_equipment(id);
                 }
                 Some(Choice::Uninstall(kind)) => drop(game.session.uninstall(kind)),
+                Some(Choice::TalkSave) => {
+                    if let Some(partner) = game.talks.front().map(str::to_owned) {
+                        game.save_talk(&partner);
+                    }
+                }
+                Some(Choice::TalkFriend) => {
+                    if let Some(partner) = game.talks.front().map(str::to_owned) {
+                        let _ = game.session.add_friend(&partner);
+                    }
+                }
                 // Their 1:1 window, opened or raised.
                 Some(Choice::Whisper(id)) => {
                     if let Some(name) = game.units.get(&id).map(|actor| actor.name.clone()) {
@@ -1996,6 +2006,7 @@ impl App {
             {
                 game.room_size = room.size;
             }
+            game.talks.resize_to(self.cursor);
             if let Some(setup) = &mut game.vend_setup
                 && setup.resize_to(self.cursor)
             {
@@ -2181,6 +2192,18 @@ impl App {
                 })
                 .collect();
             game.menu = Some(menu::Menu::new(self.cursor, choices, &self.font));
+            return;
+        }
+        // A right click (not a drag) on a 1:1 window: its menu.
+        if let (Scene::Game(game), Some(assets)) = (&mut self.scene, &self.assets)
+            && state == ElementState::Released
+            && let Some((start, None)) = game.right_press
+            && (start[0] - self.cursor[0]).abs() + (start[1] - self.cursor[1]).abs() < 4.0
+            && game.top_at(self.cursor, assets.message.size) == Some(Top::Esc(escape::WindowId::Whisper))
+            && let Some((index, _)) = game.talks.hit(self.cursor)
+        {
+            game.right_press = None;
+            game.talk_menu(index, self.cursor, &self.messages, &self.font);
             return;
         }
         // A right click (not a drag) on a member's row in the party window, or on their small window, unlocked: the
@@ -2997,6 +3020,7 @@ impl App {
                     | game.skill_window.stop_resize()
                     | game.my_shop.as_mut().is_some_and(vend::MyShop::stop_resize)
                     | game.room.as_mut().is_some_and(chatroom::Room::stop_resize)
+                    | game.talks.stop_resize()
                     | game.vend_setup.as_mut().is_some_and(vend::Setup::stop_resize)
                     | game.shop.as_mut().is_some_and(shop::Shop::stop_resize)
                     | game.talks.drop_drag()
@@ -3216,6 +3240,14 @@ impl App {
                     framed.frame.start_drag(cursor);
                 }
             }
+        }
+        // A 1:1 window's title bar grabs it and its corner grip sizes it.
+        if let Scene::Game(game) = &mut self.scene
+            && top == Some(Esc(W::Whisper))
+            && let Some((index, hit)) = game.talks.hit(cursor)
+        {
+            game.talks.press(index, hit, cursor);
+            return;
         }
         // The big minimap is above the other windows, under the world map.
         if let Scene::Game(game) = &mut self.scene
@@ -3871,6 +3903,10 @@ impl App {
     /// One Esc in the game: the battle-mode line, a question's No, the newest window, or the menu.
     pub(crate) fn game_escape(&mut self) {
         let Scene::Game(game) = &mut self.scene else { return };
+        // While the away box is up, every Esc turns the away message off; the box stays.
+        if game.away_prompt.is_some() {
+            game.away.on = false;
+        }
         // A tab's rename box goes first: a tab keeps its name, a torn-off window takes the typed one.
         if game.chat.renaming() {
             let said = game.chat.escape_rename(&|text| self.font.width(text));

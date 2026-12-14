@@ -3064,9 +3064,9 @@ impl App {
             dialog.draw(&mut docked, &assets.chrome, &assets.party, (&assets.ok, &assets.cancel), font, messages, caret, pointer);
             layers.push(docked);
         }
-        game.talks.draw(shop_layer.esc(W::Whisper), &assets.chrome, font, messages, pointer, caret);
+        game.talks.draw(shop_layer.esc(W::Whisper), &assets.chrome, &assets.chat, font, pointer, caret);
         if let Some(setup) = &game.friend_setup {
-            setup.draw(shop_layer.esc(W::FriendSetup), &assets.chrome, messages, pointer.0);
+            setup.draw(shop_layer.esc(W::FriendSetup), &assets.chrome, &assets.chat.all_box, messages, pointer.0);
         }
         if let Some(prompt) = &game.away_prompt {
             prompt.draw(shop_layer.esc(W::AwayMessage), &assets.chrome, messages, caret);

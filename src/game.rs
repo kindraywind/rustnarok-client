@@ -1126,6 +1126,8 @@ impl Game {
         places += &format!("{IDENTIFY_LIST_PLACE} {} {} 0\n{CARD_LIST_PLACE} {} {} 0\n", identify[0], identify[1], card[0], card[1]);
         let quest = self.quest_window.frame.position;
         places += &format!("{QUEST_PLACE} {} {} 0\n", quest[0], quest[1]);
+        let [x, y, width, height] = self.talks.place;
+        places += &format!("{WHISPER_PLACE} {x} {y} 0\n{WHISPER_SIZE} {width} {height} 0\n");
         for (name, [x, y]) in [EMOTION_LIST_PLACE, MACRO_PLACE].into_iter().zip(self.window_places) {
             places += &format!("{name} {x} {y} 0\n");
         }
@@ -1246,6 +1248,10 @@ impl Game {
         }
         if let Some(&(place, _)) = saved.get(QUEST_PLACE) {
             self.quest_window.frame.position = quest::restored_place(place, screen());
+        }
+        if let (Some(&([x, y], _)), Some(&(size, _))) = (saved.get(WHISPER_PLACE), saved.get(WHISPER_SIZE)) {
+            let [width, height] = whisper::talk_size(size);
+            self.talks.place = [x, y, width, height];
         }
         if let Some(&(place, _)) = saved.get(CARD_PLACE) {
             self.card_place = iteminfo::restored_card_place(place, screen());
@@ -2790,9 +2796,9 @@ impl Game {
 
     /// A whisper line, in or out, offered to `name`'s 1:1 window (`whisper::route`). A window made for it joins the
     /// name to the whisper list when the strangers box is on.
-    fn route_whisper(&mut self, name: &str, line: String, record: String, kind: chat::Kind) -> whisper::Offer {
+    fn route_whisper(&mut self, name: &str, line: String, own: bool, record: String, kind: chat::Kind) -> whisper::Offer {
         let opens = self.whisper_open.opens(self.is_friend(name));
-        let offer = whisper::route(&mut self.talks, &mut self.chat, name, line, record, opens, kind);
+        let offer = whisper::route(&mut self.talks, &mut self.chat, name, line, own, record, opens, kind);
         if offer.opened {
             if self.whisper_open.strangers && !name.eq_ignore_ascii_case(&self.me.name) {
                 self.chat.note_recent(name);
@@ -2805,7 +2811,7 @@ impl Game {
     /// An incoming whisper: its 1:1 window takes it when one is open or the setup opens one; else a chat line, which
     /// shows the chat. One away reply either way. Returns whether a window opened.
     pub(crate) fn receive_whisper(&mut self, from: String, text: String, admin: bool, messages: &[String]) -> bool {
-        let offer = self.route_whisper(&from, format!("{from} : {text}"), whisper::received_record(&from, &text), whisper::received_kind(admin));
+        let offer = self.route_whisper(&from, format!("{from} : {text}"), false, whisper::received_record(&from, &text), whisper::received_kind(admin));
         if !offer.taken {
             self.chat.whispered_by(&from);
         }
@@ -2825,7 +2831,7 @@ impl Game {
         }
         let whisper::Sent { to, text } = self.whispered.clone();
         let own = format!("{} : {text}", self.me.name);
-        self.route_whisper(&to, own, line, chat::Kind::Whisper).opened
+        self.route_whisper(&to, own, true, line, chat::Kind::Whisper).opened
     }
 
     /// Whispers `text` to `to`; the server's result echoes it (`whispered`).
@@ -2849,21 +2855,32 @@ impl Game {
                 self.talks.close(&partner);
                 self.sync_esc();
             }
-            whisper::TalkLine::Save => {
-                let lines = self.talks.log_of(&partner);
-                self.save_talk(&partner, &lines);
-            }
+            whisper::TalkLine::Save => self.save_talk(&partner),
             whisper::TalkLine::Command(command) => return Some(command.to_owned()),
         }
         None
     }
 
-    /// A 1:1 window's log, saved.
-    fn save_talk(&mut self, partner: &str, lines: &[String]) {
-        match whisper::save_log(std::path::Path::new(screenshot::FOLDER), partner, lines) {
-            Ok(path) => self.chat_line(format!("Chat saved: {}", path.display()), CHAT_ITEM),
-            Err(_) => self.chat_line("Chat was not saved.".into(), CHAT_ERROR),
+    /// A 1:1 window's log, saved to the Whisper folder: "<file> is Saved." as /savechat says it.
+    pub(crate) fn save_talk(&mut self, partner: &str) {
+        let lines = self.talks.log_of(partner);
+        match whisper::save_log(std::path::Path::new(whisper::SAVE_FOLDER), partner, &lines) {
+            Ok(path) => self.chat_line(format!("{} is Saved.", path.display()), [0, 255, 0]),
+            Err(error) => eprintln!("1:1 chat not saved: {error}"),
         }
+    }
+
+    /// The right-click menu on 1:1 window `index` (brought to the front), at the pointer + 1: Save Chat as Text File, and
+    /// Register as a Friend while the partner isn't one.
+    pub(crate) fn talk_menu(&mut self, index: usize, cursor: [f32; 2], messages: &[String], font: &Font) {
+        self.talks.raise(index);
+        let Some(partner) = self.talks.front().map(str::to_owned) else { return };
+        let label = |id: usize| messages.get(id).cloned().unwrap_or_default();
+        let mut choices = vec![Some((label(whisper::SAVE_MESSAGE), Choice::TalkSave))];
+        if !self.is_friend(&partner) {
+            choices.push(Some((label(whisper::FRIEND_MESSAGE), Choice::TalkFriend)));
+        }
+        self.menu = Some(menu::Menu::new(offset(cursor, [1.0, 1.0]), choices, font));
     }
 
     pub(crate) fn open_friend_setup(&mut self) {
@@ -2871,7 +2888,7 @@ impl Game {
             self.sync_esc();
             return;
         }
-        self.friend_setup = Some(whisper::FriendSetup::new(self.whisper_open, self.party_window.frame.position));
+        self.friend_setup = Some(whisper::FriendSetup::new(self.whisper_open, screen()));
         self.sync_esc();
     }
 
@@ -2913,13 +2930,8 @@ impl Game {
             return true;
         }
         if let Some((index, hit)) = self.talks.hit(cursor) {
-            match self.talks.click(index, hit, cursor) {
-                whisper::TalkClick::Save(partner, lines) => self.save_talk(&partner, &lines),
-                whisper::TalkClick::Friend(partner) => {
-                    let _ = self.session.add_friend(&partner);
-                }
-                whisper::TalkClick::Closed => self.sync_esc(),
-                whisper::TalkClick::None => {}
+            if self.talks.click(index, hit) {
+                self.sync_esc();
             }
             return true;
         }
@@ -3689,7 +3701,6 @@ impl Game {
         }
         self.whisper(name, text);
         self.chat.note_recent(name);
-        self.talks.push_line(name, format!("(To {name}) : {text}"));
     }
 
     /// Save Chat as Text File in the room's member list: its talk into the Chat folder, and the file's name in the chat.
@@ -4579,24 +4590,13 @@ impl Game {
                     let _ = self.session.answer_lobby(false, &name);
                 }
             }
-            Whisper => {
-                if self.talks.typing() {
-                    self.talks.blur();
-                } else {
-                    self.talks.close_front();
-                }
-            }
+            // Never Esc's (`escape::left_alone`): only their close button and /q close them.
+            Whisper => {}
             FriendSetup => self.friend_setup = None,
-            // Esc on the away box turns the away message off.
-            AwayMessage => {
-                self.away_prompt = None;
-                self.away.on = false;
-            }
+            // Never Esc's; any Esc while it's up turns the away message off (`App::game_escape`).
+            AwayMessage => self.away_prompt = None,
         }
         escape::remove(&mut self.esc_order, id);
-        if id == escape::WindowId::Whisper && !self.talks.is_empty() {
-            escape::touch(&mut self.esc_order, escape::WindowId::Whisper);
-        }
     }
 
     /// The window a press reached (`top_at`) goes on top of the others, and to the front of the Esc order, so Esc closes

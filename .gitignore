@@ -16,6 +16,8 @@ __pycache__/
 /ScreenShot/
 # Chat logs the client saves (a chat room's Save Chat as Text File).
 /Chat/
+# A 1:1 window's saved log.
+/Whisper/
 
 # A UI skin folder (Game Settings, Basic, Skin): game images.
 /Skin
