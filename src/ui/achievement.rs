@@ -41,7 +41,8 @@ const TAB_STEP: f32 = 38.0;
 const SUB_STEP: f32 = 23.0;
 const ROW: [f32; 2] = [309.0, 81.0];
 const ROWS: usize = 5;
-const DETAIL_LEFT: f32 = TABS_WIDTH + ROW[0];
+/// The list's 11 px scroll bar sits between the rows and the details.
+const DETAIL_LEFT: f32 = TABS_WIDTH + ROW[0] + 11.0;
 const DETAIL_TEXT: f32 = 300.0;
 const CLAIM: [f32; 2] = [148.0, 20.0];
 const CLAIM_AT: [f32; 2] = [DETAIL_LEFT + 90.0, BODY_TOP + 378.0];
@@ -287,7 +288,7 @@ impl AchievementWindow {
         let look = |target: Hit| usize::from(hit == Some(target)) + usize::from(hit == Some(target) && pointer.1);
 
         // The score and rank along the top, the rank on the gold circle.
-        layer.sprites.push((&assets.upper, at([0.0, TITLE_HEIGHT]), assets.upper.size));
+        layer.sprites.push((&assets.upper, at([0.0, TITLE_HEIGHT]), [WIDTH, UPPER]));
         let level = totals.level.to_string();
         layer.texts.push((level.clone(), at([23.0 - font.width(&level) / 2.0, TITLE_HEIGHT + 17.0]), TEXT));
         layer.texts.push((format!("{} {}", message(SCORE), totals.score), at([48.0, TITLE_HEIGHT + 8.0]), TEXT));
@@ -395,7 +396,7 @@ impl AchievementWindow {
             let done = achievement.is_some_and(|achievement| achievement.completed);
             let top = BODY_TOP + (row - self.scroll) as f32 * ROW[1];
             let image = &assets.rows[usize::from(done)][usize::from(self.picked == Some(id))];
-            layer.sprites.push((image, at([TABS_WIDTH, top]), image.size));
+            layer.sprites.push((image, at([TABS_WIDTH, top]), ROW));
             if let Some(Some(icon)) = icons.get(&icon_path(&info.group)) {
                 layer.sprites.push((icon, at([TABS_WIDTH + 8.0, top + 10.0]), icon.size));
             }
@@ -466,6 +467,8 @@ mod tests {
         let places = window.tab_places();
         assert_eq!(places.iter().filter(|(hit, _)| matches!(hit, Hit::Sub(_))).count(), 3);
         assert_eq!(places[5], (Hit::Tab(2), [1.0, BODY_TOP + 2.0 + 2.0 * TAB_STEP + 3.0 * SUB_STEP]));
+        // bg_detail (328 px wide) ends at the window's right edge.
+        assert_eq!(DETAIL_LEFT + 328.0, WIDTH);
 
         // Only a completed achievement whose reward waits can be claimed.
         let done = |rewarded: bool| Achievement { id: 200005, completed: true, rewarded, ..Default::default() };
