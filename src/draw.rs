@@ -1986,15 +1986,9 @@ impl App {
             game.chat_links.extend(links);
             torn_layers.push(layer);
         }
-        // The input bar buttons' tooltips, over the pointer.
-        if let Some(text) = game.chat.tooltip(pointer.0).and_then(|id| messages.get(id)) {
-            let size = [font.width(text) + 8.0, font.line_height() + 4.0];
-            let corner = [pointer.0[0] - size[0] / 2.0, pointer.0[1] - size[1] - 6.0];
-            tooltip.sprites.push((&assets.speech_fill, corner, size));
-            for (edge, piece) in overhead::border(size) {
-                tooltip.sprites.push((&assets.speech_border, offset(corner, edge), piece));
-            }
-            tooltip.texts.push((text.clone(), offset(corner, [4.0, 2.0]), [0, 0, 0]));
+        // The input bar buttons' tooltips: the shared box, over the button.
+        if let Some((text, corner)) = game.chat.tooltip(pointer.0).and_then(|(id, corner)| Some((messages.get(id)?, corner))) {
+            window::tooltip(&mut tooltip, &assets.chrome, font, text, corner, [255; 3]);
         }
         let size = [game.world.gat.width as u32, game.world.gat.height as u32];
         // NPC marks last until they're taken down. Each blinks from the moment it was set.

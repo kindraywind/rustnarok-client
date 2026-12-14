@@ -51,6 +51,11 @@ pub struct Torn {
 
 impl Torn {
     /// Tab `tab` as the `nth` torn-off window (from 0), at its place, or at `rect` as it was kept.
+    /// Where a saved window goes back: past the screen's right edge it comes in to touch it, past its bottom to y 100.
+    pub fn restored_at([x, y]: [f32; 2], width: f32, [screen_width, screen_height]: [f32; 2]) -> [f32; 2] {
+        [if x > screen_width { screen_width - width } else { x }, if y > screen_height { 100.0 } else { y }]
+    }
+
     pub fn new(tab: Tab, nth: usize, rect: Option<[f32; 4]>) -> Self {
         let [x, y, w, h] = rect.unwrap_or([FIRST_AT[0] + STAGGER[0] * nth as f32, FIRST_AT[1] + STAGGER[1] * nth as f32, SIZE[0], SIZE[1]]);
         Self {
@@ -110,6 +115,11 @@ impl Torn {
 
     /// What `cursor` is on: a button, the grip (unlocked), the log or its scrollbar, the name's tab (`Hit::Title`), or
     /// the rest of the window (`Hit::Strip`).
+    /// Whether its corner grip is held.
+    pub fn resizing(&self) -> bool {
+        self.grip.is_some()
+    }
+
     pub fn hit(&self, cursor: [f32; 2], locked: bool) -> Option<Hit> {
         if !self.contains(cursor) {
             return None;
@@ -290,6 +300,13 @@ fn sized(asked: f32, least: f32, most: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn saved_windows_come_back_on_screen() {
+        let screen = [1024.0, 768.0];
+        assert_eq!(Torn::restored_at([1100.0, 800.0], 312.0, screen), [712.0, 100.0]);
+        assert_eq!(Torn::restored_at([1000.0, 760.0], 312.0, screen), [1000.0, 760.0]);
+    }
 
     #[test]
     fn sizes_in_steps() {

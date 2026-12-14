@@ -1878,6 +1878,7 @@ impl Game {
             || self.my_shop.as_ref().is_some_and(|shop| shop.on_grip(cursor))
             || self.room.as_ref().is_some_and(|room| room.hit(cursor) == Some(chatroom::RoomHit::Resize))
             || self.vend_setup.as_ref().is_some_and(|setup| setup.on_grip(cursor))
+            || self.chat.on_grip(cursor)
     }
 
     /// Whether the aim cursor shows "valid" here: over a unit a press would take; never for a ground skill.
