@@ -215,6 +215,7 @@ impl PickList {
             shown: ICON_ROWS,
             rows: self.items.len(),
             first: self.scroll,
+            size: window::ScrollBar::WIDTH,
         })
     }
 

@@ -262,7 +262,7 @@ impl Category {
     fn bar(&self, total: usize) -> window::ScrollBar {
         let rows = if self.frame.open && !self.frame.minimized { total } else { 0 };
         let at = self.frame.at([self.size[0] - BAR_AT[0], BAR_AT[1]]);
-        window::ScrollBar { at, height: self.size[1] - CATEGORY_BAR_SHORT, shown: self.rows(), rows, first: self.scroll }
+        window::ScrollBar { at, height: self.size[1] - CATEGORY_BAR_SHORT, shown: self.rows(), rows, first: self.scroll, size: window::ScrollBar::WIDTH }
     }
 
     /// The row under a point in the window: x 20 to 52, 10 px right of the drawn cell.
@@ -737,7 +737,14 @@ impl Storage {
     fn bar(&self, total: usize) -> window::ScrollBar {
         let rows = if self.frame.open && !self.frame.minimized && !self.loading { total } else { 0 };
         let height = self.height() - BAR_SHORT[usize::from(self.resized)];
-        window::ScrollBar { at: self.frame.at([WIDTH - BAR_AT[0], BAR_AT[1]]), height, shown: self.rows, rows, first: self.scroll }
+        window::ScrollBar {
+            at: self.frame.at([WIDTH - BAR_AT[0], BAR_AT[1]]),
+            height,
+            shown: self.rows,
+            rows,
+            first: self.scroll,
+            size: window::ScrollBar::WIDTH,
+        }
     }
 
     /// A press: true when the list's scroll bar took it (an arrow, the track, or the thumb, which is then held).

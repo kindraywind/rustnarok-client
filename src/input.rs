@@ -2027,6 +2027,7 @@ impl App {
             if let Some(window) = &mut game.reform {
                 window.drag_thumb(self.cursor[1]);
             }
+            game.achievement_window.drag_thumb(self.cursor[1]);
             if let Some(window) = &mut game.enchant {
                 window.drag_thumb(self.cursor, &game.inventory.items);
             }
@@ -2954,6 +2955,7 @@ impl App {
                     | game.synthesis.as_mut().is_some_and(|window| window.drop_thumb())
                     | game.upgrade.as_mut().is_some_and(|window| window.drop_thumb())
                     | game.reform.as_mut().is_some_and(|window| window.drop_thumb())
+                    | game.achievement_window.drop_thumb()
                     | game.enchant.as_mut().is_some_and(|window| window.drop_thumb())
                     | game.pick.as_mut().is_some_and(|(list, _)| list.drop_drag())
                     | game.merge.as_mut().is_some_and(merge::Merge::drop_drag)
@@ -3547,9 +3549,7 @@ impl App {
         if let Scene::Game(game) = &mut self.scene
             && top == Some(Esc(W::Achievements))
         {
-            if game.achievement_window.hit(cursor, &self.achievement_info, &game.achievements) == Some(achievement::Hit::Title(TitleHit::Title)) {
-                game.achievement_window.frame.start_drag(cursor);
-            }
+            game.achievement_window.press(cursor, &self.achievement_info, &game.achievements);
             return;
         }
         if let Scene::Game(game) = &mut self.scene

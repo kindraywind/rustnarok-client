@@ -434,7 +434,14 @@ impl Shop {
         let rows = if frame.open && !frame.minimized { self.rows(window).len() } else { 0 };
         let shown = self.rows[window];
         let height = shown as f32 * ROW + BAR_PAST_ROWS[window];
-        window::ScrollBar { at: frame.at([self.window_width(window) - BAR_AT[0], BAR_AT[1]]), height, shown, rows, first: self.scroll[window] }
+        window::ScrollBar {
+            at: frame.at([self.window_width(window) - BAR_AT[0], BAR_AT[1]]),
+            height,
+            shown,
+            rows,
+            first: self.scroll[window],
+            size: window::ScrollBar::WIDTH,
+        }
     }
 
     /// A press: true when a list's scroll bar took it (an arrow, the track, or the thumb, which is then held).

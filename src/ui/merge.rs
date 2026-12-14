@@ -118,6 +118,7 @@ impl Merge {
             shown: self.rows,
             rows: self.needed(),
             first: self.first,
+            size: window::ScrollBar::WIDTH,
         }
     }
 

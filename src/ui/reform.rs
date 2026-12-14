@@ -137,7 +137,14 @@ impl Reform {
     /// The list's scroll bar, at its right; shown only while more than six rows are listed.
     fn bar(&self, carried: &[InventoryItem]) -> window::ScrollBar {
         let rows = listed(&self.entries, carried).len();
-        window::ScrollBar { at: self.frame.at([LIST[0] + BAR_X, LIST[1]]), height: LIST_HEIGHT, shown: VISIBLE, rows, first: self.scroll(rows) }
+        window::ScrollBar {
+            at: self.frame.at([LIST[0] + BAR_X, LIST[1]]),
+            height: LIST_HEIGHT,
+            shown: VISIBLE,
+            rows,
+            first: self.scroll(rows),
+            size: window::ScrollBar::WIDTH,
+        }
     }
 
     /// Listed rows on screen: the item and its top inside the window.
