@@ -131,32 +131,31 @@ impl Sent {
     }
 }
 
-/// An away message answers each sender once, until the text changes.
+/// The away message's lines: its first text "(Away)", the prefix of a reply, "Send an automated message while you are
+/// away." (set) and "Cancel automated away message." (off).
+pub const AWAY_FIRST: usize = 940;
+pub const AUTOMATED: usize = 941;
+pub const AWAY_SET: usize = 942;
+pub const AWAY_OFF: usize = 943;
+/// The most the away message takes, in bytes as sent.
+const AWAY_MOST: usize = 100;
+
+/// The away message (`/am`): on or off, and what it answers with.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Away {
-    message: String,
-    answered: Vec<String>,
+    pub on: bool,
+    pub message: String,
 }
 
 impl Away {
-    pub fn text(&self) -> Option<&str> {
-        (!self.message.is_empty()).then_some(&self.message)
+    pub fn new(messages: &[String]) -> Self {
+        Self { on: false, message: messages.get(AWAY_FIRST).cloned().unwrap_or_default() }
     }
 
-    /// Empty text turns the reply off.
-    pub fn set(&mut self, text: &str) {
-        self.message = text.trim().to_owned();
-        self.answered.clear();
-    }
-
-    /// The reply to send, if this sender has not been answered for the current text.
-    pub fn reply(&mut self, from: &str) -> Option<String> {
-        let from = from.trim();
-        if self.message.is_empty() || from.is_empty() || self.answered.iter().any(|known| known.eq_ignore_ascii_case(from)) {
-            return None;
-        }
-        self.answered.push(from.to_owned());
-        Some(self.message.clone())
+    /// The reply to a whisper of `text` while on: `prefix` ("[Automated Message]") and the message. Every whisper gets
+    /// one, except a reply of that kind, so two players away don't answer each other forever.
+    pub fn reply(&self, text: &str, prefix: &str) -> Option<String> {
+        (self.on && !prefix.is_empty() && !text.starts_with(prefix)).then(|| format!("{prefix}{}", self.message))
     }
 }
 
@@ -757,20 +756,20 @@ pub fn setting_all_message(allow: bool, result: u8) -> usize {
     3427 + 2 * usize::from(allow) + usize::from(result != 0)
 }
 
-// ponytail: a plain box in the middle of the screen, not the message dialog's art. /away opens it.
-const AWAY_SIZE: [f32; 2] = [300.0, 96.0];
-const AWAY_OK: [f32; 2] = [24.0, 64.0];
-const AWAY_CANCEL: [f32; 2] = [160.0, 64.0];
-const AWAY_BUTTON: [f32; 2] = [100.0, 22.0];
-const AWAY_LIMIT: usize = 80;
+// ponytail: a plain white box with a grey edge, black text; the game's box art and its light text would replace it.
+const AWAY_SIZE: [f32; 2] = [280.0, 48.0];
+const AWAY_TEXT: [f32; 2] = [15.0, 6.0];
+const AWAY_EDIT: ([f32; 2], [f32; 2]) = ([15.0, 22.0], [203.0, 16.0]);
+/// The OK button, `w − 55` and `h − 32` in.
+const AWAY_OK: [f32; 2] = [AWAY_SIZE[0] - 55.0, AWAY_SIZE[1] - 32.0];
 
 #[derive(Debug, PartialEq)]
 pub enum AwayHit {
     Ok,
-    Cancel,
     Box,
 }
 
+/// The away message's box: what `/am` opens, holding the message, with OK (also Enter) and no close or cancel.
 pub struct AwayPrompt {
     pub typed: String,
 }
@@ -780,52 +779,50 @@ impl AwayPrompt {
         Self { typed }
     }
 
+    /// Typed at the end, up to 100 bytes as sent.
     pub fn type_text(&mut self, text: &str) {
-        let room = AWAY_LIMIT.saturating_sub(self.typed.chars().count());
-        self.typed.extend(text.chars().filter(|character| !character.is_control()).take(room));
+        let text: String = text.chars().filter(|character| !character.is_control()).collect();
+        let joined = format!("{}{text}", self.typed);
+        self.typed = crate::chat::capped(&joined, AWAY_MOST).to_owned();
     }
 
+    /// Its corner: 185 and 180 in from where a 640×480 screen would sit in the middle.
     fn corner() -> [f32; 2] {
         let size = screen();
-        [((size[0] - AWAY_SIZE[0]) / 2.0).floor(), ((size[1] - AWAY_SIZE[1]) / 2.0).floor()]
+        [((size[0] - 640.0) / 2.0).floor() + 185.0, ((size[1] - 480.0) / 2.0).floor() + 180.0]
     }
 
-    pub fn hit(&self, cursor: [f32; 2]) -> Option<AwayHit> {
-        let corner = Self::corner();
-        let at = |local: [f32; 2]| [corner[0] + local[0], corner[1] + local[1]];
-        if contains(at(AWAY_OK), AWAY_BUTTON, cursor) {
+    pub fn hit(&self, cursor: [f32; 2], ok: [f32; 2]) -> Option<AwayHit> {
+        if contains(Self::ok_at(), ok, cursor) {
             return Some(AwayHit::Ok);
         }
-        if contains(at(AWAY_CANCEL), AWAY_BUTTON, cursor) {
-            return Some(AwayHit::Cancel);
-        }
-        contains(corner, AWAY_SIZE, cursor).then_some(AwayHit::Box)
+        contains(Self::corner(), AWAY_SIZE, cursor).then_some(AwayHit::Box)
     }
 
-    pub fn button_boxes(&self) -> Vec<(&'static str, [f32; 4])> {
+    pub fn button_boxes(&self, ok: [f32; 2]) -> Vec<(&'static str, [f32; 4])> {
+        let [x, y] = Self::ok_at();
+        vec![("away_ok", [x, y, ok[0], ok[1]])]
+    }
+
+    /// Where its OK button goes on screen.
+    pub fn ok_at() -> [f32; 2] {
         let corner = Self::corner();
-        let place = |local: [f32; 2]| [corner[0] + local[0], corner[1] + local[1], AWAY_BUTTON[0], AWAY_BUTTON[1]];
-        vec![("away_ok", place(AWAY_OK)), ("away_cancel", place(AWAY_CANCEL))]
+        [corner[0] + AWAY_OK[0], corner[1] + AWAY_OK[1]]
     }
 
-    pub fn draw<'a>(&self, layer: &mut Layer<'a>, chrome: &'a Chrome, messages: &[String], pointer: ([f32; 2], bool)) {
+    /// The box and its text; the OK button goes over it (`ok_at`).
+    pub fn draw<'a>(&self, layer: &mut Layer<'a>, chrome: &'a Chrome, messages: &[String], caret: bool) {
         let corner = Self::corner();
         let at = |local: [f32; 2]| [corner[0] + local[0], corner[1] + local[1]];
-        layer.sprites.push((&chrome.white, corner, AWAY_SIZE));
-        layer.sprites.push((&chrome.border, corner, [AWAY_SIZE[0], 1.0]));
-        layer.sprites.push((&chrome.border, corner, [1.0, AWAY_SIZE[1]]));
-        layer.sprites.push((&chrome.border, at([0.0, AWAY_SIZE[1] - 1.0]), [AWAY_SIZE[0], 1.0]));
-        layer.sprites.push((&chrome.border, at([AWAY_SIZE[0] - 1.0, 0.0]), [1.0, AWAY_SIZE[1]]));
+        layer.sprites.push((&chrome.border, corner, AWAY_SIZE));
+        layer.sprites.push((&chrome.white, at([1.0, 1.0]), [AWAY_SIZE[0] - 2.0, AWAY_SIZE[1] - 2.0]));
         let prompt = messages.get(AWAY_PROMPT).filter(|text| !text.is_empty()).cloned().unwrap_or_else(|| "Please enter Away Message.".to_owned());
-        layer.texts.push((prompt, at([12.0, 10.0]), [0, 0, 0]));
-        layer.sprites.push((&chrome.border, at([12.0, 32.0]), [AWAY_SIZE[0] - 24.0, 20.0]));
-        layer.texts.push((format!("{}_", self.typed), at([16.0, 34.0]), [0, 0, 0]));
-        let hit = self.hit(pointer.0);
-        for (local, words, which) in [(AWAY_OK, "OK", AwayHit::Ok), (AWAY_CANCEL, "Cancel", AwayHit::Cancel)] {
-            layer.sprites.push((&chrome.border, at(local), AWAY_BUTTON));
-            let color = if hit == Some(which) && pointer.1 { [0x20, 0x40, 0x80] } else { [0, 0, 0] };
-            layer.texts.push((words.to_owned(), at([local[0] + 8.0, local[1] + 3.0]), color));
-        }
+        layer.texts.push((prompt, at(AWAY_TEXT), [0, 0, 0]));
+        let (edit, size) = AWAY_EDIT;
+        layer.sprites.push((&chrome.border, at(edit), size));
+        layer.sprites.push((&chrome.white, at([edit[0] + 1.0, edit[1] + 1.0]), [size[0] - 2.0, size[1] - 2.0]));
+        let shown = if caret { format!("{}|", self.typed) } else { self.typed.clone() };
+        layer.texts.push((shown, at([edit[0] + 3.0, edit[1] + 1.0]), [0, 0, 0]));
     }
 }
 
@@ -892,19 +889,21 @@ mod tests {
     }
 
     #[test]
-    fn away_replies_once_per_sender() {
-        let mut away = Away::default();
-        assert!(away.reply("Poring").is_none());
-        away.set("brb");
-        assert_eq!(away.reply("Poring").as_deref(), Some("brb"));
-        assert!(away.reply("Poring").is_none());
-        assert!(away.reply("poring").is_none());
-        assert_eq!(away.reply("Drops").as_deref(), Some("brb"));
-        away.set("brb");
-        assert_eq!(away.reply("Poring").as_deref(), Some("brb"));
-        away.set("   ");
-        assert!(away.reply("Drops").is_none());
-        assert!(away.text().is_none());
+    fn the_away_message_answers_every_whisper_but_an_automated_one() {
+        let messages: Vec<String> = (0..950).map(|id| format!("m{id}")).collect();
+        let mut away = Away::new(&messages);
+        assert_eq!((away.on, away.message.as_str()), (false, "m940"));
+        let prefix = "[Automated Message]";
+        assert_eq!(away.reply("hi", prefix), None);
+        away.on = true;
+        away.message = "brb".into();
+        assert_eq!(away.reply("hi", prefix).as_deref(), Some("[Automated Message]brb"));
+        assert_eq!(away.reply("hi again", prefix).as_deref(), Some("[Automated Message]brb"));
+        assert_eq!(away.reply("[Automated Message]out too", prefix), None);
+        // 100 bytes as sent.
+        let mut prompt = AwayPrompt::new("(Away)".into());
+        prompt.type_text(&"a".repeat(120));
+        assert_eq!(prompt.typed.len(), AWAY_MOST);
     }
 
     #[test]

@@ -3069,7 +3069,8 @@ impl App {
             setup.draw(shop_layer.esc(W::FriendSetup), &assets.chrome, messages, pointer.0);
         }
         if let Some(prompt) = &game.away_prompt {
-            prompt.draw(shop_layer.esc(W::AwayMessage), &assets.chrome, messages, pointer);
+            prompt.draw(shop_layer.esc(W::AwayMessage), &assets.chrome, messages, caret);
+            shop_layer.sprites.push(button_sprite(pointer, whisper::AwayPrompt::ok_at(), &assets.ok));
         }
         if let Some(board) = &game.ranking {
             board.draw(shop_layer.esc(W::Ranking), &assets.chrome, font, messages, &game.char_names, pointer.0);
