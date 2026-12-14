@@ -407,18 +407,15 @@ const WEDDING_EFFECT: u32 = 347;
 const PET_EGGS: usize = 599;
 /// Our pet's menu: Check Pet Status, Feed Pet, Performance, Unequip Accessory, Return to Egg; all five always.
 const PET_CHOICES: [(usize, u8); 5] = [(596, net::PET_INFO), (592, net::PET_FEED), (593, net::PET_PERFORM), (595, net::PET_UNEQUIP), (594, net::PET_RETURN)];
-/// A player's menu: "Open 1:1 Chat", "Send a mail", "Block Chat (Toggle)" or "Unblock Chat (Toggle)", "Kick %s".
+/// A player's menu: "Open 1:1 Chat", "Send a mail", "Block Chat (Toggle)" or "Unblock Chat (Toggle)".
 const WHISPER_CHOICE: usize = 360;
 const MAIL_CHOICE: usize = 2808;
 const BLOCK_CHOICE: usize = 3820;
 const UNBLOCK_CHOICE: usize = 3819;
-const KICK_CHOICE: usize = 458;
 /// Our homunculus's menu: "View Status", "Feed", "Stand By".
 const HOMUNCULUS_CHOICES: [(usize, Choice); 3] = [(1112, Choice::HomunculusStatus), (1113, Choice::HomunculusFeed), (1114, Choice::HomunculusStandBy)];
 /// Our mercenary's menu: View Status, Stand By.
 const MERCENARY_CHOICES: [(usize, Choice); 2] = [(1112, Choice::MercenaryStatus), (1114, Choice::MercenaryStandBy)];
-/// Ourselves with a stall open: "Close stall".
-const CLOSE_STALL_CHOICE: usize = 3493;
 const PET_FEED_ASKS: usize = 601;
 const PET_RENAME_ASKS: usize = 2931;
 const PET_NO_FOOD: usize = 591;
@@ -2462,8 +2459,8 @@ enum Choice {
     /// Our mercenary: its window, or it staying put.
     MercenaryStatus,
     MercenaryStandBy,
-    /// Close our stall.
-    CloseStall,
+    /// Copy their character's code (C-Code) to the clipboard.
+    CopyCode(u32),
 }
 
 /// Whom a still right-click opens the menu for.
@@ -2473,74 +2470,80 @@ enum MenuFor {
     Pet(u32),
     Homunculus(u32),
     Mercenary(u32),
-    /// Ourselves, while our stall is open.
-    Stall,
 }
 
 /// The menu a still right-click opens for what's under the pointer (`picked`, by the usual ranks with Shift's aside):
-/// another player, our pet, homunculus or mercenary, or ourselves while our stall is open; nothing for anything else.
+/// another player (`menu_player`), our pet, homunculus or mercenary; nothing for anything else, ourselves included, and
+/// nothing at all while a deal is open.
 fn menu_for(
     picked: Option<Owner>,
     is_player: impl Fn(u32) -> bool,
     pet: Option<u32>,
     homunculus: Option<u32>,
     mercenary: Option<u32>,
-    stall: bool,
+    trading: bool,
 ) -> Option<MenuFor> {
     match picked? {
+        _ if trading => None,
         Owner::Unit(id) if pet == Some(id) => Some(MenuFor::Pet(id)),
         Owner::Unit(id) if homunculus == Some(id) => Some(MenuFor::Homunculus(id)),
         Owner::Unit(id) if mercenary == Some(id) => Some(MenuFor::Mercenary(id)),
         Owner::Unit(id) if is_player(id) => Some(MenuFor::Player(id)),
-        Owner::Player if stall => Some(MenuFor::Stall),
         _ => None,
     }
+}
+
+/// Whether a unit gets the player menu: a player (`kind`) other than us (`me`), not keeping a stall (its `sign`).
+fn menu_player(id: u32, me: u32, kind: Option<u8>, sign: Option<&chatroom::Sign>) -> bool {
+    id != me && kind == Some(PLAYER) && sign.is_none_or(|sign| sign.kind != chatroom::SHOP)
 }
 
 /// What we can do with another player, from where we stand.
 #[derive(Default, Clone, Copy)]
 struct PlayerTies {
-    trading: bool,
+    /// We're hiding or cloaked.
+    hidden: bool,
     /// We lead a party they aren't in.
     party_invite: bool,
-    /// We're a guild master: they aren't in our guild; they're in another guild.
+    /// We may invite them into our guild; we're its master and they aren't in it.
     guild_invite: bool,
     guild_relation: bool,
     friend: bool,
     adoptable: bool,
     /// Their name is in the client's block list.
     blocked: bool,
-    /// Their row in the chat room we own.
-    in_our_room: Option<usize>,
+    /// Their character ID, for the C-Code line.
+    character: Option<u32>,
 }
 
-/// A player's menu entries in the game's order, each when it applies: the message and the choice.
-// ponytail: no separator lines; good/bad points, the chat-block record and removing all equipment are left out.
-fn player_choices(id: u32, ties: PlayerTies) -> Vec<(usize, Choice)> {
+/// A player's menu in the game's order, each entry when it applies, None for a line between groups. `label` gives a
+/// message with their name in it.
+// ponytail: the report entry and its line are left out (the server needs report support); so are the GM-only entries.
+fn player_choices(id: u32, ties: PlayerTies, label: impl Fn(usize) -> String) -> Vec<menu::Entry<Choice>> {
+    let entry = |message, choice| Some((label(message), choice));
     let mut choices = Vec::new();
-    if !ties.trading {
-        choices.push((TRADE_CHOICE, Choice::Trade(id)));
+    if !ties.hidden {
+        choices.extend([entry(VIEW_CHOICE, Choice::ViewEquipment(id)), entry(TRADE_CHOICE, Choice::Trade(id))]);
     }
     if ties.party_invite {
-        choices.push((PARTY_ASK, Choice::Invite(id)));
+        choices.push(entry(PARTY_ASK, Choice::Invite(id)));
+    }
+    if ties.adoptable {
+        choices.push(entry(ADOPT_CHOICE, Choice::Adopt(id)));
     }
     if ties.guild_invite {
-        choices.push((GUILD_CHOICE, Choice::GuildInvite(id)));
+        choices.push(entry(GUILD_CHOICE, Choice::GuildInvite(id)));
     }
     if ties.guild_relation {
-        choices.extend([(ALLY_CHOICE, Choice::Ally(id)), (ANTAGONIST_CHOICE, Choice::Antagonist(id))]);
+        choices.extend([None, entry(ALLY_CHOICE, Choice::Ally(id)), entry(ANTAGONIST_CHOICE, Choice::Antagonist(id))]);
     }
-    choices.push((WHISPER_CHOICE, Choice::Whisper(id)));
+    choices.extend([None, entry(WHISPER_CHOICE, Choice::Whisper(id))]);
     if !ties.friend {
-        choices.push((FRIEND_CHOICE, Choice::Befriend(id)));
+        choices.push(entry(FRIEND_CHOICE, Choice::Befriend(id)));
     }
-    choices.extend([(MAIL_CHOICE, Choice::Mail(id)), (VIEW_CHOICE, Choice::ViewEquipment(id))]);
-    if ties.adoptable {
-        choices.push((ADOPT_CHOICE, Choice::Adopt(id)));
-    }
-    choices.push((if ties.blocked { UNBLOCK_CHOICE } else { BLOCK_CHOICE }, Choice::Block(id)));
-    if let Some(row) = ties.in_our_room {
-        choices.push((KICK_CHOICE, Choice::RoomKick(row)));
+    choices.extend([entry(MAIL_CHOICE, Choice::Mail(id)), None, entry(if ties.blocked { UNBLOCK_CHOICE } else { BLOCK_CHOICE }, Choice::Block(id))]);
+    if let Some(character) = ties.character {
+        choices.extend([None, Some((format!("[C-Code] : {}", trade::c_code(character)), Choice::CopyCode(character)))]);
     }
     choices
 }
@@ -7826,12 +7829,19 @@ mod tests {
         // A player alone: their menu. A monster or an item over them is what's picked: no menu.
         assert_eq!(menu(Some(Owner::Unit(7))), Some(MenuFor::Player(7)));
         assert_eq!((menu(Some(Owner::Unit(99))), menu(Some(Owner::Item(5))), menu(None)), (None, None, None));
-        // Our pet and our homunculus have their own; we have one only with our stall open.
+        // Our pet and our homunculus have their own; we have none, not even with our stall open.
         assert_eq!((menu(Some(Owner::Unit(20))), menu(Some(Owner::Unit(30)))), (Some(MenuFor::Pet(20)), Some(MenuFor::Homunculus(30))));
         assert_eq!(menu(Some(Owner::Unit(40))), Some(MenuFor::Mercenary(40)));
         assert_eq!(MERCENARY_CHOICES.map(|(label, _)| label), [1112, 1114]);
         assert_eq!(menu(Some(Owner::Player)), None);
-        assert_eq!(menu_for(Some(Owner::Player), is_player, None, None, None, true), Some(MenuFor::Stall));
+        // While a deal is open, no menu at all: not on a player, not on our own companions.
+        let trading = |picked| menu_for(picked, is_player, Some(20), Some(30), Some(40), true);
+        assert_eq!([7, 20, 30, 40].map(|id| trading(Some(Owner::Unit(id)))), [None; 4]);
+        // The player menu is for another player who keeps no stall; a chat room's sign doesn't count.
+        let sign = |kind| chatroom::Sign { id: 7, limit: 0, users: 0, kind, title: String::new() };
+        assert!(menu_player(7, 1, Some(PLAYER), None) && menu_player(7, 1, Some(PLAYER), Some(&sign(1))));
+        assert!(!menu_player(7, 1, Some(PLAYER), Some(&sign(chatroom::SHOP))));
+        assert!(!menu_player(1, 1, Some(PLAYER), None) && !menu_player(7, 1, Some(MONSTER), None) && !menu_player(7, 1, None, None));
         // The pick itself goes by the usual ranks: a monster's area over a player's wins.
         let target = |owner, kind| picking::Target { owner, kind, sprite: [0.0; 4], area: [100.0, 100.0, 200.0, 200.0], depth: 1.0 };
         let boxes = [target(Owner::Unit(7), picking::Kind::Player), target(Owner::Unit(99), picking::Kind::Monster)];
@@ -7840,26 +7850,28 @@ mod tests {
 
     #[test]
     fn lists_a_players_entries_in_the_games_order() {
-        let labels = |ties| player_choices(7, ties).into_iter().map(|(label, _)| label).collect::<Vec<_>>();
-        // A stranger: a deal, 1:1 chat, friends, mail, equipment, block.
-        assert_eq!(labels(PlayerTies::default()), [391, 360, 358, 2808, 1360, 3820]);
-        // Our party's leader, a guild master facing another guild's member, a friend, adoption, our chat room.
+        // Each entry's message, "-" for a line between groups.
+        let labels = |ties| {
+            player_choices(7, ties, |message| message.to_string()).into_iter().map(|entry| entry.map_or("-".to_owned(), |(text, _)| text)).collect::<Vec<_>>()
+        };
+        // A stranger: equipment, a deal; 1:1 chat, friends, mail; block; the C-Code line.
+        let stranger = PlayerTies { character: Some(150_004), ..PlayerTies::default() };
+        assert_eq!(labels(stranger), ["1360", "391", "-", "360", "358", "2808", "-", "3820", "-", "[C-Code] : 33338133-30"]);
+        assert!(player_choices(7, stranger, |_| String::new()).contains(&Some(("[C-Code] : 33338133-30".into(), Choice::CopyCode(150_004)))));
+        // Our party's leader, adoption, the guild's invite and a master's guild entries, a friend already, blocked.
         let all = PlayerTies {
-            trading: false,
+            hidden: false,
             party_invite: true,
             guild_invite: true,
             guild_relation: true,
             friend: true,
             adoptable: true,
-            blocked: false,
-            in_our_room: Some(2),
+            blocked: true,
+            character: None,
         };
-        assert_eq!(labels(all), [391, 392, 382, 399, 403, 360, 2808, 1360, 887, 3820, 458]);
-        assert!(player_choices(7, all).contains(&(458, Choice::RoomKick(2))));
-        // While trading there's no deal to ask for.
-        assert_eq!(labels(PlayerTies { trading: true, friend: true, ..PlayerTies::default() }), [360, 2808, 1360, 3820]);
-        // A name in the client's block list: Unblock instead of Block.
-        assert_eq!(labels(PlayerTies { blocked: true, ..PlayerTies::default() }).last(), Some(&3819));
+        assert_eq!(labels(all), ["1360", "391", "392", "887", "382", "-", "399", "403", "-", "360", "2808", "-", "3819"]);
+        // Hiding or cloaked: no equipment and no deal, so the menu starts with a line.
+        assert_eq!(labels(PlayerTies { hidden: true, ..PlayerTies::default() }), ["-", "360", "358", "2808", "-", "3820"]);
         // The pet's status comes first, all five always; the homunculus has three entries.
         assert_eq!(PET_CHOICES.map(|(label, _)| label), [596, 592, 593, 595, 594]);
         assert_eq!(HOMUNCULUS_CHOICES.map(|(label, _)| label), [1112, 1113, 1114]);

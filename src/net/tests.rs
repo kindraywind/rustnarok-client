@@ -459,15 +459,16 @@ fn decodes_guild_pages() {
     let Some(MapEvent::GuildExpelled(list)) = decode_map_packet(&packet(ZC_BAN_LIST, &banned)) else { panic!() };
     assert_eq!(list, [("Ghost".to_owned(), "spammer".to_owned())]);
 
-    // Players carry their guild and emblem version after the robe.
+    // Players carry their guild and emblem version after the robe, and their character ID after the account.
     let mut stand = vec![0u8; 108];
     stand[..2].copy_from_slice(&ZC_NOTIFY_STANDENTRY.to_le_bytes());
+    stand[9..13].copy_from_slice(&150_011u32.to_le_bytes());
     stand[15..17].copy_from_slice(&2u16.to_le_bytes());
     stand[17..19].copy_from_slice(&2u16.to_le_bytes());
     stand[49..53].copy_from_slice(&7u32.to_le_bytes());
     stand[53..55].copy_from_slice(&3u16.to_le_bytes());
     let Some(MapEvent::Unit(unit)) = decode_map_packet(&stand) else { panic!() };
-    assert_eq!((unit.guild, unit.emblem), (7, 3));
+    assert_eq!((unit.guild, unit.emblem, unit.character), (7, 3, 150_011));
     assert_eq!((unit.body_state, unit.health_state), (2, 2));
     assert_eq!(unit.hp, None);
     // Its state byte; a stand entry isn't a spawn, a new entry is and has no state byte.
@@ -1904,7 +1905,9 @@ fn speaks_of_allies_and_antagonists() {
     let Some(MapEvent::AntagonistResult(0)) = decode_map_packet(&[0x81, 0x01, 0]) else { panic!() };
     let Some(MapEvent::GuildRelationEnded { id: 7, antagonist: true }) = decode_map_packet(&[0x84, 0x01, 7, 0, 0, 0, 1, 0, 0, 0]) else { panic!() };
     let Some(MapEvent::GuildDisbanded(2)) = decode_map_packet(&[0x5E, 0x01, 2, 0, 0, 0]) else { panic!() };
-    assert_eq!(encode_ally_request(5, 6, 7), [0x70, 0x01, 5, 0, 0, 0, 6, 0, 0, 0, 7, 0, 0, 0]);
+    assert_eq!(encode_guild_request(CZ_REQ_ALLY_GUILD, 5, 6, 7), [0x70, 0x01, 5, 0, 0, 0, 6, 0, 0, 0, 7, 0, 0, 0]);
+    // The player menu's guild invitation: by account, not by name.
+    assert_eq!(encode_guild_request(CZ_REQ_JOIN_GUILD, 5, 6, 7), [0x68, 0x01, 5, 0, 0, 0, 6, 0, 0, 0, 7, 0, 0, 0]);
     assert_eq!(encode_pair(CZ_ALLY_GUILD, 5, 1), [0x72, 0x01, 5, 0, 0, 0, 1, 0, 0, 0]);
     assert_eq!(encode_pair(CZ_ALLY_GUILD, 5, 0)[6..], [0, 0, 0, 0]);
     assert_eq!(encode_id(CZ_REQ_HOSTILE_GUILD, 5), [0x80, 0x01, 5, 0, 0, 0]);

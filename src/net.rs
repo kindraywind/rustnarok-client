@@ -1578,6 +1578,7 @@ const ZC_GUILD_POSITION: u16 = 0x0AFD;
 const CZ_REQ_MAKE_GUILD: u16 = 0x0165;
 const CZ_JOIN_GUILD: u16 = 0x016B;
 const CZ_GUILD_CHAT: u16 = 0x017E;
+const CZ_REQ_JOIN_GUILD: u16 = 0x0168;
 const CZ_REQ_JOIN_GUILD2: u16 = 0x0916;
 const ZC_MYGUILD_BASIC_INFO: u16 = 0x014C;
 const CZ_REQ_ALLY_GUILD: u16 = 0x0170;
@@ -1830,6 +1831,8 @@ pub struct Unit {
     /// A player's guild and its emblem's version (0 for none).
     pub guild: u32,
     pub emblem: u32,
+    /// A player's character ID (0 for other units).
+    pub character: u32,
     /// HP and max HP, when the server tells them (rathena does for a hurt monster).
     pub hp: Option<[i32; 2]>,
     /// xSize and ySize: a hidden NPC's (job 111) pick box. rathena sends 5 for players, 0 for everything else.
@@ -3306,9 +3309,9 @@ fn encode_favorite(index: u16, favorite: bool) -> [u8; 5] {
     [h0, h1, i0, i1, u8::from(favorite)]
 }
 
-/// CZ_REQ_ALLY_GUILD: the player asked, then our account and character.
-fn encode_ally_request(account: u32, me: u32, character: u32) -> Vec<u8> {
-    [&CZ_REQ_ALLY_GUILD.to_le_bytes()[..], &account.to_le_bytes(), &me.to_le_bytes(), &character.to_le_bytes()].concat()
+/// CZ_REQ_ALLY_GUILD or CZ_REQ_JOIN_GUILD: the player asked (account ID), then our account and character.
+fn encode_guild_request(header: u16, account: u32, me: u32, character: u32) -> Vec<u8> {
+    [&header.to_le_bytes()[..], &account.to_le_bytes(), &me.to_le_bytes(), &character.to_le_bytes()].concat()
 }
 
 /// A header and two u32s.
@@ -3475,6 +3478,7 @@ fn decode_unit(packet: &[u8], layout: &UnitLayout, position: ([u16; 2], u8)) -> 
     Unit {
         // AID: account ID for players, the unit ID for everything else (GID at 9 is only set for players).
         id: u32::from_le_bytes(packet[5..9].try_into().unwrap()),
+        character: u32_at(packet, 9),
         kind: packet[4],
         speed: u16_at(13),
         job: u16_at(23),

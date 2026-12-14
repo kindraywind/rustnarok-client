@@ -523,7 +523,8 @@ impl App {
                 }
                 // As Ctrl+T.
                 Some(Choice::MercenaryStandBy) => game.steering.following = !game.steering.following,
-                Some(Choice::CloseStall) => game.close_my_shop(),
+                // The code alone, as the trade box shows it.
+                Some(Choice::CopyCode(character)) => set_clipboard(&trade::c_code(character)),
                 Some(Choice::Invite(id)) => {
                     if let Some(actor) = game.units.get(&id) {
                         let _ = game.session.invite_to_party(&actor.name.clone());
@@ -532,14 +533,9 @@ impl App {
                 Some(Choice::Adopt(id)) => {
                     let _ = game.session.ask_adoption(id);
                 }
-                // Sent: "Send (name) a Guild Invitation" in cyan.
+                // By account, with nothing printed (/guildinvite goes by name and prints a line).
                 Some(Choice::GuildInvite(id)) => {
-                    if let Some(name) = game.units.get(&id).map(|actor| actor.name.clone())
-                        && game.session.invite_to_guild(&name).is_ok()
-                    {
-                        let line = rustnarok_client::messages::fill(self.messages.get(GUILD_CHOICE).map_or("", String::as_str), &[&name]);
-                        game.chat_line(line, [0x00, 0xFF, 0xFF]);
-                    }
+                    let _ = game.session.invite_account_to_guild(id, game.account_id, game.me.id);
                 }
                 Some(Choice::Ally(id)) => {
                     let _ = game.session.ask_alliance(id, game.account_id, game.me.id);
@@ -2444,13 +2440,12 @@ impl App {
                 _ => None,
             };
             // A right click (not a drag) opens the menu for what's under the pointer, by the usual ranks: another
-            // player, our pet or homunculus, ourselves with our stall open. A monster or an item over them wins.
-            let ourselves =
-                || picking::pick(game.hit_boxes.iter().copied().filter(|target| target.owner == Owner::Player), self.cursor, false, screen_middle());
-            let picked = hovered(&game.hit_boxes, self.cursor, false).or_else(|| game.my_shop.as_ref().and_then(|_| ourselves()));
-            let is_player = |id: u32| game.units.get(&id).is_some_and(|actor| actor.kind == PLAYER);
+            // player (not one keeping a stall), our pet or homunculus. A monster or an item over them wins. None while a
+            // deal is open.
+            let picked = hovered(&game.hit_boxes, self.cursor, false);
+            let is_player = |id: u32| menu_player(id, game.account_id, game.units.get(&id).map(|actor| actor.kind), game.signs.get(&id));
             let mercenary = game.mercenary.as_ref().map(|hired| hired.id);
-            let on_unit = match menu_for(picked, is_player, game.pet_id, game.homunculus_id, mercenary, game.my_shop.is_some()) {
+            let on_unit = match menu_for(picked, is_player, game.pet_id, game.homunculus_id, mercenary, game.trade.is_some()) {
                 _ if game.window_at(self.cursor).is_some() || game.chat.blocks(self.cursor) => None,
                 target => target,
             };
@@ -2465,38 +2460,34 @@ impl App {
                     MenuFor::Player(id) | MenuFor::Pet(id) | MenuFor::Homunculus(id) | MenuFor::Mercenary(id) => {
                         game.units.get(&id).map(|actor| actor.name.clone()).unwrap_or_default()
                     }
-                    MenuFor::Stall => game.me.name.clone(),
                 };
                 let fill = |id: usize| rustnarok_client::messages::fill(self.messages.get(id).map_or("", String::as_str), &[&name]);
-                let choices: Vec<(usize, Choice)> = match target {
+                let entries = |choices: &[(usize, Choice)]| choices.iter().map(|&(label, choice)| Some((fill(label), choice))).collect();
+                let choices: Vec<menu::Entry<Choice>> = match target {
                     // Our pet: its five commands.
-                    MenuFor::Pet(_) => PET_CHOICES.into_iter().map(|(label, command)| (label, Choice::Pet(command))).collect(),
-                    MenuFor::Homunculus(_) => HOMUNCULUS_CHOICES.to_vec(),
-                    MenuFor::Mercenary(_) => MERCENARY_CHOICES.to_vec(),
-                    MenuFor::Stall => vec![(CLOSE_STALL_CHOICE, Choice::CloseStall)],
+                    MenuFor::Pet(_) => entries(&PET_CHOICES.map(|(label, command)| (label, Choice::Pet(command)))),
+                    MenuFor::Homunculus(_) => entries(&HOMUNCULUS_CHOICES),
+                    MenuFor::Mercenary(_) => entries(&MERCENARY_CHOICES),
                     MenuFor::Player(id) => {
                         let guild = game.guild.as_ref().filter(|guild| guild.master);
                         let their_guild = game.units.get(&id).map_or(0, |actor| actor.guild);
                         let in_party = |party: &party::Party| party.members.iter().any(|member| member.info.account == id);
                         // Married (wearing the ring): a party member can be asked to be adopted.
                         let married = game.inventory.items.iter().any(|item| item.worn != 0 && WEDDING_RINGS.contains(&item.id));
+                        let them = game.units.get(&id);
                         let ties = PlayerTies {
-                            trading: game.trade.is_some(),
+                            hidden: game.player.hide_option & (actor::OPTION_HIDE | actor::OPTION_CLOAK) != 0,
                             party_invite: game.party.as_ref().is_some_and(|party| party.leader() == Some(game.account_id) && !in_party(party)),
                             guild_invite: guild::offers_invite(game.guild.as_ref(), their_guild),
-                            guild_relation: guild.is_some_and(|guild| their_guild != 0 && their_guild != guild.id),
+                            guild_relation: guild.is_some_and(|guild| their_guild != guild.id),
                             friend: game.friends.iter().any(|friend| friend.account == id),
                             adoptable: married && game.party.as_ref().is_some_and(in_party),
-                            blocked: game.units.get(&id).is_some_and(|actor| game.blocked.contains(&actor.name)),
-                            in_our_room: game.room.as_ref().and_then(|room| {
-                                let row = room.members.iter().position(|(member, _)| *member == name)?;
-                                room.member_choices(row, &game.me.name).map(|_| row)
-                            }),
+                            blocked: them.is_some_and(|actor| game.blocked.contains(&actor.name)),
+                            character: them.map(|actor| actor.character).filter(|&character| character != 0),
                         };
-                        player_choices(id, ties)
+                        player_choices(id, ties, fill)
                     }
                 };
-                let choices = choices.into_iter().map(|(label, choice)| Some((fill(label), choice))).collect();
                 game.menu = Some(menu::Menu::new(self.cursor, choices, &self.font));
             }
             // A right press on a card in a description's strip: the card's own window (the description stays).

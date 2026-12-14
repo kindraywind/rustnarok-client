@@ -938,6 +938,7 @@ impl App {
             actor.pick_size = unit.size;
             actor.set_head(unit.head_direction);
             actor.guild = unit.guild;
+            actor.character = unit.character;
             actor
         };
         match npc_holds(&event) {
@@ -985,6 +986,7 @@ impl App {
                     actor.look = Some(look);
                 }
                 actor.guild = unit.guild;
+                actor.character = unit.character;
                 // A known unit's entry again can bring it out of hiding: rathena's enablenpc and hideoffnpc show a warp
                 // portal by sending its entry again, not by an option change.
                 actor.hide_option = unit.option;
@@ -992,6 +994,7 @@ impl App {
                 // Our own entry is the player actor. A copy in the unit list doesn't grow a second falcon or warg.
                 if unit.id == game.account_id {
                     game.player.cloaked = actor.cloaked;
+                    game.player.hide_option = unit.option;
                     game.player.sync_companions(unit.option, grf);
                 } else {
                     actor.sync_companions(unit.option, grf);
@@ -1030,6 +1033,7 @@ impl App {
                 actor.level = unit.level;
                 let from = unit.position.map(i32::from);
                 actor.guild = unit.guild;
+                actor.character = unit.character;
                 // Every move entry carries the unit's speed.
                 if unit.speed > 0 {
                     actor.step_ms = f32::from(unit.speed);
@@ -1048,6 +1052,7 @@ impl App {
                 // A walk into view is often the first packet. The falcon and warg come with it.
                 if unit.id == game.account_id {
                     game.player.cloaked = actor.cloaked;
+                    game.player.hide_option = unit.option;
                     game.player.sync_companions(unit.option, grf);
                 } else {
                     actor.sync_companions(unit.option, grf);
