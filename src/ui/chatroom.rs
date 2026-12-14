@@ -57,6 +57,15 @@ const PPL: usize = 131;
 /// The limit box and its drop button beside it.
 const LIMIT_BOX: [f32; 2] = [68.0, 16.0];
 const DROP_BUTTON: [f32; 2] = [18.0, 18.0];
+/// The password box: 176 x 46, "Please enter Password." (15) over an 8-byte line, OK at (w - 55, h - 32).
+const PASSWORD_SIZE: [f32; 2] = [176.0, 46.0];
+const PASSWORD_BYTES: usize = 8;
+const PASSWORD_LABEL: [f32; 2] = [15.0, 6.0];
+const PASSWORD_FIELD: [f32; 2] = [15.0, 22.0];
+const PASSWORD_FIELD_SIZE: [f32; 2] = [90.0, 16.0];
+const PASSWORD_FILL: [u8; 4] = [0xE8, 0xE8, 0xE8, 0xFF];
+const PASSWORD_OK: [f32; 2] = [PASSWORD_SIZE[0] - 55.0, PASSWORD_SIZE[1] - 32.0];
+const PASSWORD_MESSAGE: usize = 15;
 /// "Create Chat Room", "Private", "Public", "Chat Room".
 const MAKE_TITLE: usize = 125;
 /// "Room Setup": the owner's menu entry, and the make window's title when it changes the room.
@@ -117,6 +126,8 @@ pub struct Assets {
     typed: Texture,
     /// The member list's picked row.
     member_picked: Texture,
+    /// The password box's line.
+    password_fill: Texture,
 }
 
 impl Assets {
@@ -135,6 +146,7 @@ impl Assets {
             drop: ["a", "b", "c"].map(|look| image(&format!("basic_interface\\txtbox_btn_{look}"))),
             typed: gpu.solid(TYPED_FILL),
             member_picked: gpu.solid(PICKED),
+            password_fill: gpu.solid(PASSWORD_FILL),
         }
     }
 }
@@ -237,6 +249,74 @@ pub struct Room {
     /// Its size, and the corner grip while held.
     pub size: [f32; 2],
     grip: window::Grip,
+}
+
+/// A private room's password box, asked by a double click on its board: the system box with no title bar at
+/// ((W - 640)/2 + 200, 200 H / 480), its label, the typed line shown as `*` (8 bytes at most) and OK, which asks to
+/// enter with it. Enter presses OK; Esc closes it.
+pub struct Password {
+    pub room: u32,
+    pub typed: String,
+}
+
+impl Password {
+    pub fn new(room: u32) -> Self {
+        Self { room, typed: String::new() }
+    }
+
+    fn corner() -> [f32; 2] {
+        let [width, height] = screen();
+        [((width - 640.0) / 2.0 + 200.0).floor(), (200.0 * height / 480.0).floor()]
+    }
+
+    /// Adds what's typed while the line stays within 8 bytes of the code page.
+    pub fn type_text(&mut self, text: &str) {
+        let mut bytes: usize = self.typed.chars().map(rustnarok_client::net::text_bytes).sum();
+        for character in text.chars().filter(|character| !character.is_control()) {
+            bytes += rustnarok_client::net::text_bytes(character);
+            if bytes > PASSWORD_BYTES {
+                break;
+            }
+            self.typed.push(character);
+        }
+    }
+
+    /// Over the box: Some(true) on OK, Some(false) elsewhere on it.
+    pub fn hit(&self, cursor: [f32; 2]) -> Option<bool> {
+        let corner = Self::corner();
+        if contains(offset(corner, PASSWORD_OK), BUTTON, cursor) {
+            return Some(true);
+        }
+        contains(corner, PASSWORD_SIZE, cursor).then_some(false)
+    }
+
+    /// The control socket's target: its OK button.
+    pub fn button_boxes() -> Vec<(String, [f32; 4])> {
+        let [x, y] = offset(Self::corner(), PASSWORD_OK);
+        vec![("room_password_ok".to_owned(), [x, y, BUTTON[0], BUTTON[1]])]
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw<'a>(
+        &self,
+        layer: &mut Layer<'a>,
+        chrome: &'a Chrome,
+        sysbox: &'a crate::pickup::Assets,
+        assets: &'a Assets,
+        messages: &[String],
+        pointer: ([f32; 2], bool),
+        caret: bool,
+    ) {
+        let corner = Self::corner();
+        let at = |local: [f32; 2]| offset(corner, local);
+        crate::pickup::draw_sysbox(layer, chrome, sysbox, [corner[0], corner[1], PASSWORD_SIZE[0], PASSWORD_SIZE[1]]);
+        layer.texts.push((messages.get(PASSWORD_MESSAGE).cloned().unwrap_or_default(), at(PASSWORD_LABEL), [0, 0, 0]));
+        layer.sprites.push((&assets.password_fill, at(PASSWORD_FIELD), PASSWORD_FIELD_SIZE));
+        let stars = "*".repeat(self.typed.chars().count());
+        layer.texts.push((if caret { format!("{stars}|") } else { stars }, at(offset(PASSWORD_FIELD, [2.0, 1.0])), [0, 0, 0]));
+        let look = if self.hit(pointer.0) == Some(true) { 1 + usize::from(pointer.1) } else { 0 };
+        layer.sprites.push((&assets.ok[look], at(PASSWORD_OK), BUTTON));
+    }
 }
 
 /// The member list's right-click choices, each with its words' message.
@@ -417,9 +497,27 @@ impl Room {
         boxes
     }
 
-    pub fn draw<'a>(&self, layer: &mut Layer<'a>, chrome: &'a Chrome, assets: &'a Assets, grip: &'a Texture, font: &Font, pointer: [f32; 2], caret: bool) {
+    /// The window's title: "Pub:" (90) or "Pri:" (89), the room's title, " (users/limit)". The board over the owner's
+    /// head has no such prefix.
+    pub fn title(&self, messages: &[String]) -> String {
+        let prefix = messages.get(if self.sign.kind == 0 { 89 } else { 90 }).map_or("", String::as_str);
+        format!("{prefix}{} ({}/{})", self.sign.title, self.sign.users, self.sign.limit)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw<'a>(
+        &self,
+        layer: &mut Layer<'a>,
+        chrome: &'a Chrome,
+        assets: &'a Assets,
+        grip: &'a Texture,
+        font: &Font,
+        messages: &[String],
+        pointer: [f32; 2],
+        caret: bool,
+    ) {
         let at = |local: [f32; 2]| self.frame.at(local);
-        self.frame.draw_title(layer, chrome, &self.sign.text(), pointer);
+        self.frame.draw_title(layer, chrome, &self.title(messages), pointer);
         if self.frame.minimized {
             return;
         }
@@ -768,6 +866,38 @@ mod tests {
         assert_eq!(make.settings(), kept);
         assert_eq!(kept.sign(), Sign { id: 0, users: 1, ..sign.clone() });
         assert_eq!(Settings::from_sign(&sign), Settings { password: String::new(), ..kept });
+    }
+
+    #[test]
+    fn asks_a_password_in_its_own_box() {
+        // At 1024 x 768 the box is at (392, 320), OK at (121, 14) in it; the rest of the box is just the box.
+        let mut password = Password::new(7);
+        assert_eq!(Password::corner(), [392.0, 320.0]);
+        assert_eq!([password.hit([513.0, 334.0]), password.hit([400.0, 330.0]), password.hit([391.0, 330.0])], [Some(true), Some(false), None]);
+        assert_eq!(Password::button_boxes(), vec![("room_password_ok".to_owned(), [513.0, 334.0, 42.0, 20.0])]);
+        // 8 bytes at most, control characters left out.
+        password.type_text("abc\r");
+        password.type_text("defghij");
+        assert_eq!(password.typed, "abcdefgh");
+    }
+
+    #[test]
+    fn titles_the_window_public_or_private() {
+        let messages: Vec<String> = (0..=90)
+            .map(|id| match id {
+                89 => "Pri:".to_owned(),
+                90 => "Pub:".to_owned(),
+                _ => String::new(),
+            })
+            .collect();
+        let sign = Sign { id: 7, limit: 20, users: 2, kind: 0, title: "QA".into() };
+        let room = Room::new(sign.clone(), Vec::new(), ROOM_SIZE);
+        assert_eq!(room.title(&messages), "Pri:QA (2/20)");
+        // Any other kind is public, an NPC's too; the board keeps no prefix.
+        for kind in [1, 3] {
+            assert_eq!(Room::new(Sign { kind, ..sign.clone() }, Vec::new(), ROOM_SIZE).title(&messages), "Pub:QA (2/20)");
+        }
+        assert_eq!(sign.text(), "QA (2/20)");
     }
 
     #[test]

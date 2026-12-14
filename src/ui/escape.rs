@@ -85,6 +85,7 @@ pub enum WindowId {
     CardInfo,
     ChatRoom,
     RoomMake,
+    RoomPassword,
     EmotionList,
     Macros,
     VendSetup,
@@ -219,6 +220,7 @@ impl WindowId {
         Self::CardInfo,
         Self::ChatRoom,
         Self::RoomMake,
+        Self::RoomPassword,
         Self::EmotionList,
         Self::Macros,
         Self::VendSetup,
@@ -321,6 +323,7 @@ impl WindowId {
             Self::CardInfo => "CardInfo",
             Self::ChatRoom => "ChatRoom",
             Self::RoomMake => "RoomMake",
+            Self::RoomPassword => "RoomPassword",
             Self::EmotionList => "EmotionList",
             Self::Macros => "Macros",
             Self::VendSetup => "VendSetup",
@@ -398,6 +401,7 @@ pub fn left_alone(id: WindowId) -> bool {
             | FriendAsked
             | AdoptAsked
             | Amount
+            | RoomPassword
     )
 }
 

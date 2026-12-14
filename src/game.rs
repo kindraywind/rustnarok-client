@@ -909,6 +909,7 @@ impl Game {
             esc(CashShop, self.cashshop.as_ref().is_some_and(|shop| shop.hit(cursor).is_some())),
             esc(Bank, self.bank.as_ref().is_some_and(|bank| bank.hit(cursor).is_some())),
             esc(RoomMake, self.room_make.as_ref().is_some_and(|make| make.hit(cursor).is_some())),
+            esc(RoomPassword, self.room_password.as_ref().is_some_and(|password| password.hit(cursor).is_some())),
             mail.map(Top::Esc),
             esc(Macros, self.macro_window.as_ref().is_some_and(|window| window.hit(cursor).is_some())),
             esc(EmotionList, self.emotion_list.as_ref().is_some_and(|list| list.hit(cursor).is_some())),
@@ -3420,13 +3421,7 @@ impl Game {
             }
             Asked::FromCart(index) | Asked::CartToStore(index) => self.cart.get(index).map(|item| item.amount),
             Asked::Take(index) | Asked::TakeFavorite(index) | Asked::StoreToCart(index) => self.storage.get(index).map(|item| item.amount),
-            Asked::Shop(_)
-            | Asked::ShopOut(_)
-            | Asked::RoomPassword(_)
-            | Asked::Vend(_)
-            | Asked::BuyingPrice(..)
-            | Asked::BuyingAmount(_)
-            | Asked::TalkieBox { .. } => None,
+            Asked::Shop(_) | Asked::ShopOut(_) | Asked::Vend(_) | Asked::BuyingPrice(..) | Asked::BuyingAmount(_) | Asked::TalkieBox { .. } => None,
         };
         match amount {
             Some(1) => self.give(asked, 1),
@@ -3439,8 +3434,7 @@ impl Game {
     pub(crate) fn answer_amount(&mut self, ok: bool, messages: &[String]) {
         let Some(amount) = self.amount.take().filter(|_| ok) else { return };
         let name = amount.typed.trim();
-        let _ = match amount.what {
-            Asked::RoomPassword(id) => self.session.enter_chat_room(id, name),
+        let _: std::io::Result<()> = match amount.what {
             // The message is in: the box goes where it was aimed (walking there first if need be).
             Asked::TalkieBox { level, cell } => {
                 self.talkie_text = Some(name.to_owned());
@@ -3535,7 +3529,7 @@ impl Game {
                 have if amount > have => Ok(()),
                 _ => self.session.drop_item(index, amount as u16),
             },
-            Asked::RoomPassword(_) | Asked::BuyingPrice(..) | Asked::BuyingAmount(_) | Asked::TalkieBox { .. } => Ok(()),
+            Asked::BuyingPrice(..) | Asked::BuyingAmount(_) | Asked::TalkieBox { .. } => Ok(()),
             // Answered in `answer_amount`, which has the messages.
             Asked::Vend(_) => Ok(()),
             Asked::ToCart(index) => {
@@ -3686,6 +3680,13 @@ impl Game {
             chatroom::Toggle::Nothing => {}
             chatroom::Toggle::Refuse => self.question_box = Some(BoxQuestion::Notice(chatroom::VENDING)),
             chatroom::Toggle::Open => self.room_make = Some(chatroom::Make::default()),
+        }
+    }
+
+    /// The password box's OK: asks to enter its room with what's typed, and closes it.
+    pub(crate) fn enter_with_password(&mut self) {
+        if let Some(password) = self.room_password.take() {
+            let _ = self.session.enter_chat_room(password.room, &password.typed);
         }
     }
 
@@ -4118,6 +4119,7 @@ impl Game {
             CardInfo => self.card_window.is_some(),
             ChatRoom => self.room.is_some(),
             RoomMake => self.room_make.is_some(),
+            RoomPassword => self.room_password.is_some(),
             EmotionList => self.emotion_list.is_some(),
             Macros => self.macro_window.is_some(),
             VendSetup => self.vend_setup.is_some(),
@@ -4435,6 +4437,7 @@ impl Game {
                 let _ = self.session.leave_chat_room();
             }
             RoomMake => self.room_make = None,
+            RoomPassword => self.room_password = None,
             EmotionList => self.emotion_list = None,
             Macros => drop(self.close_macro_window()),
             VendSetup => {

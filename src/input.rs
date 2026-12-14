@@ -649,6 +649,12 @@ impl App {
                 Some(macros::Hit::Line(line)) => game.macro_window.as_mut().unwrap().editing = Some(line),
                 _ => game.macro_window.as_mut().unwrap().editing = None,
             },
+            // The password box: OK asks to enter with what's typed.
+            Scene::Game(game) if on(Esc(W::RoomPassword)) => {
+                if game.room_password.as_ref().unwrap().hit(cursor) == Some(true) {
+                    game.enter_with_password();
+                }
+            }
             Scene::Game(game) if on(Esc(W::RoomMake)) => {
                 let make = game.room_make.as_mut().unwrap();
                 let hit = make.hit(cursor).unwrap();
@@ -699,12 +705,14 @@ impl App {
                         game.shop_asked = Some(now);
                         game.session.click_buying_store(id)
                     }
-                    // A chat room's sign takes a double click: one click does nothing.
+                    // A chat room's sign takes a double click: one click does nothing. A private room asks its password;
+                    // an NPC's (kind 3) is never entered by a click.
                     kind if kind != chatroom::SHOP && kind != chatroom::BUYING_STORE && !vend::sign_opens(false, id, last) => Ok(()),
                     0 => {
-                        game.amount = Some(window::Amount::name(Asked::RoomPassword(id), ROOM_PASSWORD));
+                        game.room_password = Some(chatroom::Password::new(id));
                         Ok(())
                     }
+                    3 => Ok(()),
                     _ => game.session.enter_chat_room(id, ""),
                 };
             }
@@ -4498,6 +4506,16 @@ impl App {
                     Key::Named(NamedKey::Enter) => window.editing = None,
                     Key::Named(NamedKey::Backspace) => window.backspace(),
                     _ => window.type_text(event.text.as_deref().unwrap_or_default()),
+                }
+            }
+            // The password box takes the typing; Enter is its OK, Esc closes it.
+            Scene::Game(game) if game.room_password.is_some() => {
+                let password = game.room_password.as_mut().unwrap();
+                match key {
+                    Key::Named(NamedKey::Enter) => game.enter_with_password(),
+                    Key::Named(NamedKey::Escape) => game.room_password = None,
+                    Key::Named(NamedKey::Backspace) => drop(password.typed.pop()),
+                    _ => password.type_text(event.text.as_deref().unwrap_or_default()),
                 }
             }
             Scene::Game(game) if game.room_make.is_some() => {

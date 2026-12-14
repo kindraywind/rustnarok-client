@@ -1608,6 +1608,12 @@ fn game_state(app: &App, game: &Game) -> Value {
             game.room_make.iter().flat_map(|_| crate::chatroom::Make::button_boxes()).map(|(name, area)| json!({"kind": "button", "name": name, "box": area})),
         )
         .chain(
+            game.room_password
+                .iter()
+                .flat_map(|_| crate::chatroom::Password::button_boxes())
+                .map(|(name, area)| json!({"kind": "button", "name": name, "box": area})),
+        )
+        .chain(
             game.quest_window.button_boxes(&game.quests, &app.quest_texts).into_iter().map(|(name, area)| json!({"kind": "button", "name": name, "box": area})),
         )
         .chain(crate::roulette::offered().then(|| json!({"kind": "button", "name": "roulette", "box": crate::roulette::icon_box()})))
@@ -2144,9 +2150,10 @@ fn game_state(app: &App, game: &Game) -> Value {
         "basic_info": json!({"position": game.basic_info.frame.position, "width": game.basic_info.width, "minimized": game.basic_info.frame.minimized, "job_name": app.pc_job_names.get(&game.me.job)}),
         // The attendance check, when open: the days attended, whether today's reward waits, and the days left.
         "attendance": game.attendance.as_ref().map(|window| json!({"claimed": window.claimed, "claimable": window.claimable, "days_left": window.days_left()})),
-        // The chat room the player is in: its title, size limit, whether it's public, and who owns it.
+        // The chat room the player is in: its title (and its window's), size limit, whether it's public, and who owns it.
         "room": game.room.as_ref().map(|room| json!({
             "title": room.sign.title,
+            "window_title": room.title(&app.messages),
             "limit": room.sign.limit,
             "public": room.sign.kind != 0,
             "owner": room.members.iter().find(|(_, owner)| *owner).map(|(name, _)| name.clone()),
@@ -2161,6 +2168,11 @@ fn game_state(app: &App, game: &Game) -> Value {
             "public": make.public,
             "password_bytes": make.password.chars().map(rustnarok_client::net::text_bytes).sum::<usize>(),
             "setup": make.editing,
+        })),
+        // The password box: the room it's for and the bytes typed.
+        "room_password": game.room_password.as_ref().map(|password| json!({
+            "room": password.room,
+            "bytes": password.typed.chars().map(rustnarok_client::net::text_bytes).sum::<usize>(),
         })),
         // The navigation under way: where to, how long the trail on this map is and its cells from where it was made,
         // how many arrows are on the ground in sight, and the marker's cell when that is.
@@ -2713,6 +2725,7 @@ const FIELD_GRADES: &[(&str, Grade)] = {
         ("reputation", Fair),
         ("room", Fair),
         ("room_make", Fair),
+        ("room_password", Fair),
         ("attendance", Fair),
         ("roulette", Fair),
         ("rsm1_moving", Test),
