@@ -363,7 +363,7 @@ impl SayWindow {
     fn bar(&self) -> ScrollBar {
         let at = self.at([self.size[0] - (SIZE[0] - SCROLLBAR[0]), SCROLLBAR[1]]);
         let height = self.panel_height();
-        ScrollBar { at, height, shown: height as usize, rows: self.text_height.ceil() as usize, first: self.scroll as usize }
+        ScrollBar { at, height, shown: height as usize, rows: self.text_height.ceil() as usize, first: self.scroll as usize, size: ScrollBar::WIDTH }
     }
 
     /// The text panel on screen: what the text is cut to.

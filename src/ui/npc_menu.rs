@@ -156,7 +156,7 @@ impl Menu {
     fn bar(&self, corner: [f32; 2]) -> ScrollBar {
         let [x, y, width, height] = list_box(self.sized());
         let at = [corner[0] + x + width - ScrollBar::WIDTH, corner[1] + y];
-        ScrollBar { at, height, shown: rows(self.sized()), rows: self.items.len(), first: self.first }
+        ScrollBar { at, height, shown: rows(self.sized()), rows: self.items.len(), first: self.first, size: ScrollBar::WIDTH }
     }
 
     /// How much narrower the rows are for the bar: its width while it shows.

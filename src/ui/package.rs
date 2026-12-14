@@ -114,12 +114,12 @@ impl PackagePick {
     }
 
     pub fn set_bar(&self) -> ScrollBar {
-        ScrollBar { at: self.frame.at([SETS[0], SETS[1]]), height: SETS[3], shown: SHOWN, rows: self.sets.len(), first: self.set_first }
+        ScrollBar { at: self.frame.at([SETS[0], SETS[1]]), height: SETS[3], shown: SHOWN, rows: self.sets.len(), first: self.set_first, size: ScrollBar::WIDTH }
     }
 
     pub fn item_bar(&self) -> ScrollBar {
         let at = self.frame.at([ITEMS[0] + ITEM_ROW[0], ITEMS[1]]);
-        ScrollBar { at, height: ITEMS[3], shown: SHOWN, rows: self.items().len(), first: self.item_first }
+        ScrollBar { at, height: ITEMS[3], shown: SHOWN, rows: self.items().len(), first: self.item_first, size: ScrollBar::WIDTH }
     }
 
     /// A set row's corner inside the window: right of the bar.

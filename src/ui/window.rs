@@ -494,8 +494,9 @@ impl Grip {
     }
 }
 
-/// A list's scroll bar, 13 px wide: an arrow at each end, a track between them, and a thumb on the track. `at` is its
-/// top-left on screen; the list shows `shown` of its `rows`, from row `first`. A list where every row fits has none.
+/// A list's scroll bar: an arrow at each end, a track between them, and a thumb on the track. `at` is its top-left on
+/// screen; the list shows `shown` of its `rows`, from row `first`. A list where every row fits has none. `size` is its
+/// width and its arrows' height: `WIDTH`, or the 11 of the achievements list's own pictures.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ScrollBar {
     pub at: [f32; 2],
@@ -503,6 +504,7 @@ pub struct ScrollBar {
     pub shown: usize,
     pub rows: usize,
     pub first: usize,
+    pub size: f32,
 }
 
 /// Where a press lands on a scroll bar.
@@ -517,7 +519,6 @@ pub enum BarHit {
 
 impl ScrollBar {
     pub const WIDTH: f32 = 13.0;
-    const ARROW: f32 = 13.0;
     /// The thumb's caps, and so its least length with a middle piece between them.
     const CAP: f32 = 4.0;
 
@@ -527,7 +528,7 @@ impl ScrollBar {
     }
 
     fn track(&self) -> f32 {
-        self.height - 2.0 * Self::ARROW
+        self.height - 2.0 * self.size
     }
 
     /// The thumb: its top (from the bar's) and its length. As long as the share of the rows shown, 12 px at least.
@@ -535,19 +536,19 @@ impl ScrollBar {
         let (track, range) = (self.track(), self.range());
         let length = (track * self.shown as f32 / self.rows.max(1) as f32).floor().clamp(3.0 * Self::CAP, track.max(3.0 * Self::CAP));
         let top = if range == 0 { 0.0 } else { ((track - length) * self.first.min(range) as f32 / range as f32).floor() };
-        [Self::ARROW + top, length]
+        [self.size + top, length]
     }
 
     /// What `cursor` is on: nothing while every row fits.
     pub fn hit(&self, cursor: [f32; 2]) -> Option<BarHit> {
-        if self.range() == 0 || !contains(self.at, [Self::WIDTH, self.height], cursor) {
+        if self.range() == 0 || !contains(self.at, [self.size, self.height], cursor) {
             return None;
         }
         let y = cursor[1] - self.at[1];
         let [top, length] = self.thumb();
-        Some(if y < Self::ARROW {
+        Some(if y < self.size {
             BarHit::Up
-        } else if y >= self.height - Self::ARROW {
+        } else if y >= self.height - self.size {
             BarHit::Down
         } else if y < top {
             BarHit::PageUp
@@ -587,29 +588,36 @@ impl ScrollBar {
     pub fn boxes(&self) -> Option<[[f32; 4]; 3]> {
         let [x, y] = self.at;
         let [top, length] = self.thumb();
-        let arrow = |y| [x, y, Self::WIDTH, Self::ARROW];
-        (self.range() > 0).then(|| [arrow(y), arrow(y + self.height - Self::ARROW), [x, y + top, Self::WIDTH, length]])
+        let arrow = |y| [x, y, self.size, self.size];
+        (self.range() > 0).then(|| [arrow(y), arrow(y + self.height - self.size), [x, y + top, self.size, length]])
     }
 
-    /// The track's piece down the bar, the arrows over its ends, and the thumb: two caps around a stretched middle.
+    /// Drawn with the game's usual pictures.
     pub fn draw<'a>(&self, layer: &mut Layer<'a>, chrome: &'a Chrome) {
+        self.draw_with(layer, [&chrome.scroll_track; 2], &chrome.scroll_arrows, &chrome.scroll_thumb);
+    }
+
+    /// The track's piece down the bar and its last piece at the bottom, the arrows over its ends, and the thumb: two
+    /// caps around a stretched middle.
+    pub fn draw_with<'a>(&self, layer: &mut Layer<'a>, track: [&'a Texture; 2], arrows: &'a [Texture; 2], thumb: &'a [Texture; 3]) {
         if self.range() == 0 {
             return;
         }
-        let [x, y] = self.at;
+        let ([x, y], size) = (self.at, self.size);
         let mut down = 0.0;
         while down < self.height {
-            let piece = Self::ARROW.min(self.height - down);
-            layer.sprites.push((&chrome.scroll_track, [x, y + down], [Self::WIDTH, piece]));
+            let piece = size.min(self.height - down);
+            layer.sprites.push((track[0], [x, y + down], [size, piece]));
             down += piece;
         }
-        layer.sprites.push((&chrome.scroll_arrows[0], [x, y], [Self::WIDTH, Self::ARROW]));
-        layer.sprites.push((&chrome.scroll_arrows[1], [x, y + self.height - Self::ARROW], [Self::WIDTH, Self::ARROW]));
+        layer.sprites.push((track[1], [x, y + self.height - size], [size, size]));
+        layer.sprites.push((&arrows[0], [x, y], [size, size]));
+        layer.sprites.push((&arrows[1], [x, y + self.height - size], [size, size]));
         let [top, length] = self.thumb();
-        let [up, middle, bottom] = &chrome.scroll_thumb;
-        layer.sprites.push((up, [x, y + top], [Self::WIDTH, Self::CAP]));
-        layer.sprites.push((middle, [x, y + top + Self::CAP], [Self::WIDTH, length - 2.0 * Self::CAP]));
-        layer.sprites.push((bottom, [x, y + top + length - Self::CAP], [Self::WIDTH, Self::CAP]));
+        let [up, middle, bottom] = thumb;
+        layer.sprites.push((up, [x, y + top], [size, Self::CAP]));
+        layer.sprites.push((middle, [x, y + top + Self::CAP], [size, length - 2.0 * Self::CAP]));
+        layer.sprites.push((bottom, [x, y + top + length - Self::CAP], [size, Self::CAP]));
     }
 }
 
@@ -761,7 +769,7 @@ mod tests {
 
     /// A 100 px bar at (50, 20) for a list showing 4 of 10 rows: a 74 px track, a 29 px thumb.
     fn bar(first: usize) -> ScrollBar {
-        ScrollBar { at: [50.0, 20.0], height: 100.0, shown: 4, rows: 10, first }
+        ScrollBar { at: [50.0, 20.0], height: 100.0, shown: 4, rows: 10, first, size: ScrollBar::WIDTH }
     }
 
     #[test]

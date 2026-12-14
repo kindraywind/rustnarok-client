@@ -41,8 +41,9 @@ const TAB_STEP: f32 = 38.0;
 const SUB_STEP: f32 = 23.0;
 const ROW: [f32; 2] = [309.0, 81.0];
 const ROWS: usize = 5;
-/// The list's 11 px scroll bar sits between the rows and the details.
-const DETAIL_LEFT: f32 = TABS_WIDTH + ROW[0] + 11.0;
+/// The list's scroll bar, between the rows and the details: its own 11 px pictures, the rows' height.
+const SCROLL_BAR: f32 = 11.0;
+const DETAIL_LEFT: f32 = TABS_WIDTH + ROW[0] + SCROLL_BAR;
 const DETAIL_TEXT: f32 = 300.0;
 const CLAIM: [f32; 2] = [148.0, 20.0];
 const CLAIM_AT: [f32; 2] = [DETAIL_LEFT + 90.0, BODY_TOP + 378.0];
@@ -78,6 +79,10 @@ pub struct Assets {
     bullet: Texture,
     fill: Texture,
     white: Texture,
+    /// The list's scroll bar: the track's piece and its last one, the arrows, the thumb's top, middle and bottom.
+    scroll_track: [Texture; 2],
+    scroll_arrows: [Texture; 2],
+    scroll_thumb: [Texture; 3],
 }
 
 impl Assets {
@@ -100,6 +105,9 @@ impl Assets {
             bullet: image("detail_bullet"),
             fill: gpu.solid(NAVY),
             white: gpu.solid([255; 4]),
+            scroll_track: ["scroll_v_bg_mid", "scroll_v_bg_down"].map(image),
+            scroll_arrows: ["scroll_v_arrow_up", "scroll_v_arrow_down"].map(image),
+            scroll_thumb: ["scroll_v_thumb_up", "scroll_v_thumb_mid", "scroll_v_thumb_down"].map(image),
         }
     }
 }
@@ -124,11 +132,19 @@ pub struct AchievementWindow {
     scroll: usize,
     /// The achievement whose details show.
     pub picked: Option<u32>,
+    thumb: window::Thumb,
 }
 
 impl Default for AchievementWindow {
     fn default() -> Self {
-        Self { frame: Frame::new([((screen()[0] - WIDTH) / 2.0).floor(), 100.0], WIDTH), tab: 0, sub: 0, scroll: 0, picked: None }
+        Self {
+            frame: Frame::new([((screen()[0] - WIDTH) / 2.0).floor(), 100.0], WIDTH),
+            tab: 0,
+            sub: 0,
+            scroll: 0,
+            picked: None,
+            thumb: window::Thumb::default(),
+        }
     }
 }
 
@@ -220,8 +236,35 @@ impl AchievementWindow {
         self.scroll = (self.scroll as i32 + rows).clamp(0, most as i32) as usize;
     }
 
+    /// The list's scroll bar at the rows' right: shown only while a tab has more than fit.
+    fn bar(&self, table: &HashMap<u32, AchievementInfo>) -> window::ScrollBar {
+        let rows = if self.tab == 0 || self.frame.minimized { 0 } else { self.shown(table).len() };
+        let at = self.frame.at([TABS_WIDTH + ROW[0], BODY_TOP]);
+        window::ScrollBar { at, height: ROW[1] * ROWS as f32, shown: ROWS, rows, first: self.scroll, size: SCROLL_BAR }
+    }
+
+    /// A press: the scroll bar takes it, the title bar grabs the window.
+    pub fn press(&mut self, cursor: [f32; 2], table: &HashMap<u32, AchievementInfo>, progress: &HashMap<u32, Achievement>) {
+        if let Some(first) = self.bar(table).press(cursor, &mut self.thumb) {
+            self.scroll = first;
+        } else if self.hit(cursor, table, progress) == Some(Hit::Title(TitleHit::Title)) {
+            self.frame.start_drag(cursor);
+        }
+    }
+
+    /// The pointer moved to height `y`: a held thumb takes the list along.
+    pub fn drag_thumb(&mut self, y: f32) {
+        if let Some(first) = self.thumb.first(y) {
+            self.scroll = first;
+        }
+    }
+
+    pub fn drop_thumb(&mut self) -> bool {
+        self.thumb.stop()
+    }
+
     /// The tabs, rows and claim button on screen, named for scripted clicks: `tab:<n>`, `sub:<n>`,
-    /// `achievement:<id>`, `claim`.
+    /// `achievement:<id>`, `claim`; and the scroll bar's while it shows: `achievement_scroll_up`, `_down`, `_thumb`.
     pub fn button_boxes(&self, table: &HashMap<u32, AchievementInfo>, progress: &HashMap<u32, Achievement>) -> Vec<(String, [f32; 4])> {
         if !self.frame.open || self.frame.minimized {
             return Vec::new();
@@ -245,6 +288,11 @@ impl AchievementWindow {
             }
             if claimable(self.picked.and_then(|id| progress.get(&id))) {
                 boxes.push(("claim".to_owned(), place(CLAIM_AT, CLAIM)));
+            }
+            for (name, area) in
+                ["achievement_scroll_up", "achievement_scroll_down", "achievement_scroll_thumb"].into_iter().zip(self.bar(table).boxes().into_iter().flatten())
+            {
+                boxes.push((name.to_owned(), area));
             }
         }
         boxes
@@ -388,6 +436,7 @@ impl AchievementWindow {
         let at = |local: [f32; 2]| self.frame.at(local);
         layer.sprites.push((&assets.list, at([TABS_WIDTH, BODY_TOP]), assets.list.size));
         layer.sprites.push((&assets.detail, at([DETAIL_LEFT, BODY_TOP]), assets.detail.size));
+        self.bar(table).draw_with(layer, [&assets.scroll_track[0], &assets.scroll_track[1]], &assets.scroll_arrows, &assets.scroll_thumb);
 
         // The tab's achievements: icon, title, summary, progress; done ones badged, a reward box when there's one.
         for (row, id) in self.shown(table).into_iter().enumerate().skip(self.scroll).take(ROWS) {
@@ -479,5 +528,31 @@ mod tests {
         assert_eq!(window.click(Hit::Claim), Some(200005));
         assert_eq!(objectives_done(&info(1, 0), Some(&Achievement { counts: [2, 0, 0, 0, 0, 0, 0, 0, 0, 0], ..Default::default() })), (0, 1));
         assert_eq!(objectives_done(&info(1, 0), Some(&Achievement { counts: [3, 0, 0, 0, 0, 0, 0, 0, 0, 0], ..Default::default() })), (1, 1));
+    }
+
+    #[test]
+    fn the_list_scrolls_by_its_bar() {
+        let info = |minor: u8| AchievementInfo { major: 1, minor, ..Default::default() };
+        let table: HashMap<u32, AchievementInfo> = (0..7).map(|id| (200000 + id, info(0))).chain([(200100, info(1))]).collect();
+        let progress = HashMap::new();
+        let mut window = AchievementWindow::default();
+        // The summary has no list, so no bar.
+        assert_eq!(window.bar(&table).boxes(), None);
+        window.click(Hit::Tab(1));
+        let [x, y] = window.frame.at([TABS_WIDTH + ROW[0], BODY_TOP]);
+        // 5 of 7 rows: a 273 px thumb on the 383 px track between the 11 px arrows.
+        assert_eq!(window.bar(&table).boxes(), Some([[x, y, 11.0, 11.0], [x, y + 394.0, 11.0, 11.0], [x, y + 11.0, 11.0, 273.0]]));
+        // The down arrow steps a row, and the thumb goes half way down the free 110 px.
+        window.press([x + 5.0, y + 400.0], &table, &progress);
+        assert_eq!(window.scroll, 1);
+        assert_eq!(window.bar(&table).boxes().unwrap()[2], [x, y + 66.0, 11.0, 273.0]);
+        // The thumb held and pulled to the bottom shows the last rows.
+        window.press([x + 5.0, y + 100.0], &table, &progress);
+        window.drag_thumb(y + 404.0);
+        assert!(window.drop_thumb());
+        assert_eq!(window.scroll, 2);
+        // A sub-tab whose one row fits has none.
+        window.click(Hit::Sub(1));
+        assert_eq!(window.bar(&table).boxes(), None);
     }
 }
