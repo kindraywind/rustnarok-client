@@ -3082,23 +3082,25 @@ mod tests {
     fn every_received_whisper_stays_in_the_chat_state() {
         // Scripts read whispers from `chat` and `chat_recent`: a whisper a 1:1 window took is listed there as one that
         // went to the chat window, though the chat window doesn't show it.
-        use crate::whisper::{Line, Partner, Talks, received_line, received_record, route};
+        // An administrator's too, though the chat window shows it in every tab.
+        use crate::whisper::{Line, Partner, Talks, received_kind, received_line, received_record, route};
         let mut chat = crate::chat::Chat::with_tabs(crate::chat::default_tabs());
         let mut talks = Talks::default();
-        for (text, opens) in [("no window", false), ("opens one", true), ("window open", false)] {
+        for (text, opens, admin) in [("no window", false, false), ("opens one", true, false), ("window open", false, true), ("admin", false, true)] {
             let line = Line {
                 talk: format!("Poring : {text}"),
                 own: false,
                 shown: received_line("Poring", text, &Partner::default(), true),
                 record: received_record("Poring", text),
             };
-            route(&mut talks, &mut chat, "Poring", line, &Partner::default(), opens, crate::chat::Kind::Whisper);
+            route(&mut talks, &mut chat, "Poring", line, &Partner::default(), opens, received_kind(admin));
         }
         let recent = recent_chat(&chat.lines);
-        for (line, text) in recent.iter().zip(["no window", "opens one", "window open"]) {
+        for (line, text) in recent.iter().zip(["no window", "opens one", "window open", "admin"]) {
             assert_eq!(*line, json!({"text": format!("( From Poring ) : {text}"), "kind": "whisper"}));
         }
-        assert_eq!(recent.len(), 3);
+        assert_eq!(recent.len(), 4);
+        // The window opened for the second took the rest.
         assert_eq!(chat.tab_lines(0).len(), 1, "only the first is shown in the chat window");
     }
 
