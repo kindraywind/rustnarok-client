@@ -328,11 +328,15 @@ pub struct Tab {
     rows: Vec<Row>,
     fresh: Vec<Row>,
     scroll: usize,
+    /// The pieces already wrapped into `rows` (the last 240), and the width they were wrapped to: another width (a
+    /// torn-off window, its grip, putting it back) wraps them all again.
+    pieces: Vec<Row>,
+    width: f32,
 }
 
 impl Tab {
     fn new(label: Label, kinds: HashSet<Kind>) -> Self {
-        Self { label, kinds, rows: Vec::new(), fresh: Vec::new(), scroll: 0 }
+        Self { label, kinds, rows: Vec::new(), fresh: Vec::new(), scroll: 0, pieces: Vec::new(), width: 0.0 }
     }
 
     /// The MCP tab, for what an agent on the control socket does: not saved, no settings.
@@ -343,7 +347,19 @@ impl Tab {
     /// Wraps the new pieces to fit `log`; a log holds 240 lines at most (then the newest 120 stay). At the bottom it
     /// follows the new lines; scrolled back, it stays on what it shows.
     fn layout(&mut self, log: LogBox, measure: &dyn Fn(&str) -> f32) {
+        if self.width != log.wrap_width() {
+            self.width = log.wrap_width();
+            self.rows.clear();
+            self.scroll = 0;
+            let fresh = std::mem::take(&mut self.fresh);
+            self.fresh = std::mem::take(&mut self.pieces);
+            self.fresh.extend(fresh);
+        }
         for (piece, color, kind, speaker) in std::mem::take(&mut self.fresh) {
+            if self.pieces.len() >= MOST_LINES {
+                self.pieces.drain(..MOST_LINES / 2);
+            }
+            self.pieces.push((piece.clone(), color, kind, speaker.clone()));
             let wrapped = if links::has_links(&piece) { vec![piece] } else { wrap(&piece, log.wrap_width(), measure) };
             if self.scroll > 0 {
                 self.scroll += wrapped.len();
@@ -3485,6 +3501,28 @@ mod tests {
     fn torn_box(chat: &Chat, name: &str) -> [f32; 2] {
         let [x, y, w, h] = chat.torn_boxes().into_iter().find(|(box_name, _)| box_name == name).unwrap_or_else(|| panic!("{name}")).1;
         [x + w / 2.0, y + h / 2.0]
+    }
+
+    #[test]
+    fn rewraps_lines_to_the_torn_windows_width() {
+        let mut chat = fresh();
+        chat.add_tab().unwrap();
+        chat.tabs[2].kinds.insert(Kind::Public);
+        // 299 characters, 1794 px: four rows at 576 px.
+        chat.push(vec!["word"; 60].join(" "), PUBLIC);
+        chat.layout(&six_px);
+        chat.measure_tabs(&labels(), &six_px);
+        assert_eq!(chat.tab_lines(2).len(), 4);
+        // Torn off: wrapped again for its 292-px log, every row inside it.
+        chat.click(middle_of(&chat, "chat_stick"));
+        chat.layout(&six_px);
+        let width = chat.torn[0].log_box().size[0] - 16.0;
+        let rows = chat.torn[0].tab_lines();
+        assert!(rows.len() > 4 && rows.iter().all(|row| six_px(&row.0) <= width), "{rows:?}");
+        // Put back: the main log's width again.
+        chat.click(torn_box(&chat, "torn_0_attach"));
+        chat.layout(&six_px);
+        assert_eq!(chat.tab_lines(2).len(), 4);
     }
 
     #[test]
