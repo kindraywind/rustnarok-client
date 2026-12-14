@@ -33,7 +33,7 @@ impl App {
             // A double click on a speaker's line in the log: whisper them (the click still reaches the world), not
             // through a window over it.
             if top.is_none()
-                && let Some(name) = game.chat.log_click(cursor)
+                && let Some(name) = game.chat.log_click(cursor, &game.me.name)
             {
                 game.chat.whisper_to(&name);
             }

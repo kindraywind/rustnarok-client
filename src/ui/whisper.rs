@@ -89,14 +89,19 @@ pub const NEW_WINDOW_SOUND: &str = "Msg_NewMsg.wav";
 /// Every whisper line, in or out, goes to the 1:1 windows first (`Talks::offer` with `line`). When a window takes it the
 /// chat window shows nothing, but the chat's full log still keeps `record`: the control socket's `chat` and `chat_recent`
 /// list every whisper there for the scripts that read them. Otherwise `record` is a chat line as before.
-pub fn route(talks: &mut Talks, chat: &mut crate::chat::Chat, name: &str, line: String, record: String, opens: bool) -> Offer {
+pub fn route(talks: &mut Talks, chat: &mut crate::chat::Chat, name: &str, line: String, record: String, opens: bool, kind: crate::chat::Kind) -> Offer {
     let offer = talks.offer(name, line, opens);
     if offer.taken {
-        chat.record(record, crate::WHISPER_COLOR, crate::chat::Kind::Whisper);
+        chat.record(record, crate::WHISPER_COLOR, kind);
     } else {
-        chat.push_kind(record, crate::WHISPER_COLOR, crate::chat::Kind::Whisper);
+        chat.push_kind(record, crate::WHISPER_COLOR, kind);
     }
     offer
+}
+
+/// A received whisper's chat kind: an administrator's is in every tab, like a broadcast.
+pub fn received_kind(admin: bool) -> crate::chat::Kind {
+    if admin { crate::chat::Kind::Broadcast } else { crate::chat::Kind::Whisper }
 }
 
 /// The line a received whisper is in the full log, whoever shows it (scripts match it).
@@ -922,20 +927,25 @@ mod tests {
         let mut chat = crate::chat::Chat::with_tabs(crate::chat::default_tabs());
         let shown = |chat: &crate::chat::Chat| chat.tab_lines(0).iter().map(|row| row.0.clone()).collect::<Vec<_>>();
         // No window and the box off: a chat line.
-        let offer = route(&mut talks, &mut chat, "Poring", "Poring : one".into(), received_record("Poring", "one"), false);
+        let offer = route(&mut talks, &mut chat, "Poring", "Poring : one".into(), received_record("Poring", "one"), false, crate::chat::Kind::Whisper);
         assert_eq!(offer, Offer::default());
         assert_eq!(shown(&chat), ["( From Poring ) : one"]);
         assert!(talks.is_empty());
         // The box on: a window opens and takes it; the chat window shows nothing.
-        let offer = route(&mut talks, &mut chat, "Poring", "Poring : two".into(), received_record("Poring", "two"), true);
+        let offer = route(&mut talks, &mut chat, "Poring", "Poring : two".into(), received_record("Poring", "two"), true, crate::chat::Kind::Whisper);
         assert_eq!(offer, Offer { taken: true, opened: true });
         assert_eq!(talks.window_names(), ["Whisper:Poring"]);
         assert_eq!(shown(&chat), ["( From Poring ) : one"]);
         // A window already open takes the line whatever the box says, and opens nothing new.
-        let offer = route(&mut talks, &mut chat, "poring", "Me : three".into(), "( To Poring ) : three".into(), false);
+        let offer = route(&mut talks, &mut chat, "poring", "Me : three".into(), "( To Poring ) : three".into(), false, crate::chat::Kind::Whisper);
         assert_eq!(offer, Offer { taken: true, opened: false });
         assert_eq!(talks.windows[0].lines, ["Poring : two", "Me : three"]);
         assert_eq!(shown(&chat), ["( From Poring ) : one"]);
+    }
+
+    #[test]
+    fn an_administrators_whisper_is_in_every_tab() {
+        assert_eq!((received_kind(true), received_kind(false)), (crate::chat::Kind::Broadcast, crate::chat::Kind::Whisper));
     }
 
     #[test]

@@ -3050,7 +3050,7 @@ mod tests {
         let mut chat = crate::chat::Chat::with_tabs(crate::chat::default_tabs());
         let mut talks = Talks::default();
         for (text, opens) in [("no window", false), ("opens one", true), ("window open", false)] {
-            route(&mut talks, &mut chat, "Poring", format!("Poring : {text}"), received_record("Poring", text), opens);
+            route(&mut talks, &mut chat, "Poring", format!("Poring : {text}"), received_record("Poring", text), opens, crate::chat::Kind::Whisper);
         }
         let recent = recent_chat(&chat.lines);
         for (line, text) in recent.iter().zip(["no window", "opens one", "window open"]) {

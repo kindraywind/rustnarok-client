@@ -1820,7 +1820,7 @@ impl App {
                         })
                         .collect();
                     for line in lines {
-                        game.chat_line(line, CHAT_ERROR);
+                        game.chat_line_kind(line, CHAT_ERROR, chat::Kind::DamagedEquipment);
                     }
                 }
                 if let Some(egg) = items.iter().find(|item| inventory::hidden_egg(item)) {
@@ -1975,7 +1975,7 @@ impl App {
                 {
                     return;
                 }
-                game.chat_line_kind(text.clone(), color, chat::Kind::Broadcast);
+                game.chat_line_kind(text.clone(), color, chat::broadcast_kind(&kind));
                 game.announcements.push(text, color, size.unwrap_or(announce::SIZE), control::now());
             }
             // ponytail: in the announcements' yellow; a monster's drop says the box's line with the monster's name, as
@@ -2964,6 +2964,9 @@ impl App {
                     game.say(Some(account), text.clone(), CHAT_WHITE);
                 }
                 game.chat_line(text, if account == game.account_id { PARTY_CHAT_OURS } else { PARTY_CHAT });
+                if account != game.account_id {
+                    game.chat.wake();
+                }
             }
             MapEvent::PartyPosition { account, cell } => {
                 if let Some(member) = game.party.as_mut().and_then(|party| party.member(account)) {
@@ -3131,8 +3134,8 @@ impl App {
             }
             // Whispers go to their 1:1 window first (one opens when that sender's box is on), else to the chat in yellow.
             // A window opened for one makes a sound.
-            MapEvent::Whisper { from, text } => {
-                if game.receive_whisper(from, text) {
+            MapEvent::Whisper { from, text, admin } => {
+                if game.receive_whisper(from, text, admin) {
                     new_talk_sound(&mut self.audio, &self.grf, game.whisper_open.alarm);
                 }
             }
@@ -4294,7 +4297,7 @@ impl App {
                 match result {
                     0 => {
                         game.inventory.set_worn(index, location);
-                        game.chat_line(format!("{name}{}", message(170)), CHAT_ITEM);
+                        game.chat_line_kind(format!("{name}{}", message(170)), CHAT_ITEM, chat::Kind::Equipment);
                     }
                     1 => game.chat_line(message(1773), CHAT_ERROR),
                     _ => game.chat_line(message(372), CHAT_ERROR),
@@ -4322,7 +4325,7 @@ impl App {
                     .map(|item| inventory::full_name(&self.items, &self.card_names, &self.messages, &game.char_names, item, true))
                     .unwrap_or_default();
                 game.inventory.set_worn(index, 0);
-                game.chat_line(format!("{name} {}", self.messages.get(171).cloned().unwrap_or_default()), CHAT_ERROR);
+                game.chat_line_kind(format!("{name} {}", self.messages.get(171).cloned().unwrap_or_default()), CHAT_ERROR, chat::Kind::Equipment);
             }
             MapEvent::Unequipped { .. } => {}
             MapEvent::ItemRemoved { index, amount } => game.inventory.remove(index, amount),

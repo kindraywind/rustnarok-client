@@ -295,12 +295,13 @@ def locate(target):
 
 
 def dig(have, path):
-    """The value at a dotted path, e.g. "pet.intimacy"; a number on a list picks that element ("head_emblems.0.name")."""
+    """The value at a dotted path, e.g. "pet.intimacy"; a number on a list picks that element ("head_emblems.0.name"),
+    a negative one counts from the end ("chat_tabs.1.-1" is a tab's newest line)."""
     for part in path.split("."):
         if isinstance(have, dict):
             have = have.get(part)
-        elif isinstance(have, list) and part.isdigit():
-            have = have[int(part)] if int(part) < len(have) else None
+        elif isinstance(have, list) and part.lstrip("-").isdigit():
+            have = have[int(part)] if -len(have) <= int(part) < len(have) else None
         else:
             have = None
     return have
