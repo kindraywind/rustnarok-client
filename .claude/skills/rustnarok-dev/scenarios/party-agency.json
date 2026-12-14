@@ -1,0 +1,23 @@
+{
+  "about": "The party window's first button, Adventurer's Agency (issue #1564), opens the party board and closes it again, also while the window is locked. The board lists its posts through rathena's web server.",
+  "account": "",
+  "slot": 0,
+  "steps": [
+    {"say": "@warp izlude 122 128"}, {"settle": 1500},
+    {"type": "/leave"}, {"key": "Enter"}, {"wait": 800},
+    {"key": "Alt+Z"}, {"wait": 400},
+    {"expect": {"windows_open": ["Party"], "windows_closed": ["PartyBooking"]}},
+    {"click_on": {"button": "agency"}}, {"wait": 1500},
+    {"expect": {"windows_open": ["PartyBooking"]}},
+    {"move": [1000, 740]},
+    {"shot": "agency-board", "threshold": 5},
+    {"click_on": {"button": "agency"}}, {"wait": 300},
+    {"expect": {"windows_closed": ["PartyBooking"]}},
+    {"click_on": {"button": "lock"}}, {"wait": 200},
+    {"click_on": {"button": "agency"}}, {"wait": 1500},
+    {"expect": {"windows_open": ["PartyBooking"]}},
+    {"click_on": {"button": "agency"}}, {"wait": 300},
+    {"expect": {"windows_closed": ["PartyBooking"]}},
+    {"click_on": {"button": "lock"}}, {"wait": 200}
+  ]
+}
