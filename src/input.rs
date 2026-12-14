@@ -632,11 +632,16 @@ impl App {
             // The room maker's fields and buttons.
             // The emotion list: a click puts the emotion's command in the chat line (or the macro box being typed in),
             // a double click shows it.
+            // A flag has no command; its tab and Short UI (the macro window) go on the click too.
             Scene::Game(game) if on(Esc(W::EmotionList)) => match game.emotion_list.as_ref().unwrap().hit(cursor) {
-                Some(emotion_list::Hit::Title(TitleHit::Close)) => game.emotion_list = None,
+                Some(emotion_list::Hit::Title(TitleHit::Close)) => game.toggle_emotion_list(),
+                Some(emotion_list::Hit::Tab(tab)) => game.emotion_list.as_mut().unwrap().pick_tab(tab),
+                Some(emotion_list::Hit::ShortUi) => game.toggle_macro_window(),
                 Some(emotion_list::Hit::Emotion(kind, command)) => {
                     let double = game.emotion_list.as_mut().unwrap().clicks.double(kind.into());
-                    game.put_command(self.messages.get(command).map_or("", String::as_str));
+                    if let Some(command) = command {
+                        game.put_command(self.messages.get(command).map_or("", String::as_str));
+                    }
                     if double {
                         game.emote(kind);
                     }
@@ -647,6 +652,7 @@ impl App {
             Scene::Game(game) if on(Esc(W::Macros)) => match game.macro_window.as_ref().unwrap().hit(cursor) {
                 Some(macros::Hit::Title(TitleHit::Close)) => game.toggle_macro_window(),
                 Some(macros::Hit::Line(line)) => game.macro_window.as_mut().unwrap().editing = Some(line),
+                Some(macros::Hit::View) => game.toggle_emotion_list(),
                 _ => game.macro_window.as_mut().unwrap().editing = None,
             },
             Scene::Game(game) if on(Esc(W::RoomMake)) => {
@@ -2037,6 +2043,9 @@ impl App {
                 window.drag_thumb(self.cursor[1]);
             }
             game.achievement_window.drag_thumb(self.cursor[1]);
+            if let Some(list) = &mut game.emotion_list {
+                list.drag_thumb(self.cursor[1]);
+            }
             if let Some(window) = &mut game.enchant {
                 window.drag_thumb(self.cursor, &game.inventory.items);
             }
@@ -2667,6 +2676,7 @@ impl App {
                 _ if on_pick => game.pick.as_mut().unwrap().0.scroll_by(rows),
                 _ if on_merge => game.merge.as_mut().unwrap().scroll_by(rows),
                 _ if game.achievement_window.covers(self.cursor) => game.achievement_window.scroll_by(rows, &self.achievement_info),
+                _ if game.emotion_list.as_ref().is_some_and(|list| list.hit(self.cursor).is_some()) => game.emotion_list.as_mut().unwrap().wheel(rows),
                 _ if game.quest_window.on_details(self.cursor) => game.quest_window.scroll_details(rows, self.cursor, &game.quests, &self.quest_texts),
                 _ if game.quest_window.covers(self.cursor) => game.quest_window.scroll_by(rows, &game.quests, &self.quest_texts),
                 Some(Panel::Inventory) => game.inventory.wheel(rows),
@@ -2975,6 +2985,7 @@ impl App {
                     | game.upgrade.as_mut().is_some_and(|window| window.drop_thumb())
                     | game.reform.as_mut().is_some_and(|window| window.drop_thumb())
                     | game.achievement_window.drop_thumb()
+                    | game.emotion_list.as_mut().is_some_and(emotion_list::List::drop_thumb)
                     | game.enchant.as_mut().is_some_and(|window| window.drop_thumb())
                     | game.pick.as_mut().is_some_and(|(list, _)| list.drop_drag())
                     | game.merge.as_mut().is_some_and(merge::Merge::drop_drag)
@@ -3563,6 +3574,14 @@ impl App {
             if let Some(index) = game.grade.as_ref().and_then(|window| window.grab(cursor)) {
                 game.dragging = Some((Dragged::GradeItem(index), cursor, false));
             }
+            return;
+        }
+        // The emotion list: its scroll bar, or a spot that's no control drags it.
+        if let Scene::Game(game) = &mut self.scene
+            && top == Some(Esc(W::EmotionList))
+            && let Some(list) = &mut game.emotion_list
+        {
+            list.press(cursor);
             return;
         }
         if let Scene::Game(game) = &mut self.scene

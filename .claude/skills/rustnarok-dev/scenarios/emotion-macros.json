@@ -1,5 +1,5 @@
 {
-  "about": "The emotion list (Alt+L) and the chat macros (Alt+M, Alt+1 to Alt+0): a click on an emotion puts its command (/lv2) in the chat line and sends nothing, a double click shows it, and an emotion within 2.5 s of the last one is dropped (Enter on the /lv2 left in the line). With the macro window open a click fills the macro box being typed in (line 3). The boxes become the lines only when the window closes (Esc here, with the caret in a box), and an emptied box (line 1) keeps its line; a box takes 50 bytes (line 9). Alt+0 sends line 10 as public chat though the whisper box holds a name, and leaves the chat line's text and history alone; Alt+8, a line with a link tag, isn't sent: message 3667. Alt+1 still sends /! (issues #61, #1516, #1517).",
+  "about": "The emotion list (Alt+L) and the chat macros (Alt+M, Alt+1 to Alt+0): a click on an emotion puts its command (/lv2) in the chat line and sends nothing, a double click shows it, and an emotion within 2.5 s of the last one is dropped (Enter on the /lv2 left in the line). With the macro window open a click fills the macro box being typed in (line 3). The boxes become the lines only when the window closes (Esc here, with the caret in a box), and an emptied box (line 1) keeps its line; a box takes 50 bytes (line 9). Alt+0 sends line 10 as public chat though the whisper box holds a name, and leaves the chat line's text and history alone; Alt+8, a line with a link tag, isn't sent: message 3667. Alt+1 still sends /! The list is 298 x 380 at (200, 150), five emotions a row with the flags last (the wheel scrolls to them); its short list button opens the macro window, 375 x 260 at (200, 150), whose View closes the list (issues #61, #1516, #1517, #1519).",
   "account": "",
   "slot": 0,
   "steps": [
@@ -37,17 +37,16 @@
     {
       "shot": "emotion-list",
       "crop": [
-        330,
         200,
-        364,
-        370
+        150,
+        298,
+        380
       ]
     },
     {
-      "click": [
-        533,
-        249
-      ]
+      "click_on": {
+        "button": "emotion:14"
+      }
     },
     {
       "wait_for": {
@@ -65,10 +64,9 @@
       }
     },
     {
-      "click": [
-        533,
-        249
-      ],
+      "click_on": {
+        "button": "emotion:14"
+      },
       "count": 2
     },
     {
@@ -95,6 +93,41 @@
       }
     },
     {
+      "wheel": [
+        350,
+        300,
+        20
+      ]
+    },
+    {
+      "wait": 200
+    },
+    {
+      "expect": {
+        "button": {
+          "name": "emotion:67"
+        },
+        "no_target": {
+          "button": "emotion:0"
+        }
+      }
+    },
+    {
+      "move": [
+        900,
+        700
+      ]
+    },
+    {
+      "shot": "emotion-list-end",
+      "crop": [
+        200,
+        150,
+        298,
+        380
+      ]
+    },
+    {
       "key": "Alt+L"
     },
     {
@@ -114,16 +147,17 @@
       }
     },
     {
-      "click": [
-        515,
-        340
-      ]
+      "click_on": {
+        "button": "macro_line:3"
+      }
     },
     {
       "wait": 200
     },
     {
-      "key": "Alt+L"
+      "click_on": {
+        "button": "macro_view"
+      }
     },
     {
       "wait": 500
@@ -137,10 +171,9 @@
       }
     },
     {
-      "click": [
-        533,
-        249
-      ]
+      "click_on": {
+        "button": "emotion:14"
+      }
     },
     {
       "wait": 200
@@ -160,10 +193,9 @@
       "wait": 300
     },
     {
-      "click": [
-        515,
-        300
-      ]
+      "click_on": {
+        "button": "macro_line:1"
+      }
     },
     {
       "wait": 200
@@ -175,10 +207,9 @@
       "key": "Backspace"
     },
     {
-      "click": [
-        515,
-        460
-      ]
+      "click_on": {
+        "button": "macro_line:9"
+      }
     },
     {
       "wait": 200
@@ -193,10 +224,9 @@
       "type": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
     },
     {
-      "click": [
-        515,
-        440
-      ]
+      "click_on": {
+        "button": "macro_line:8"
+      }
     },
     {
       "wait": 200
@@ -214,10 +244,9 @@
       "type": "<NAVI>x</NAVI>"
     },
     {
-      "click": [
-        515,
-        480
-      ]
+      "click_on": {
+        "button": "macro_line:10"
+      }
     },
     {
       "wait": 200
@@ -282,17 +311,16 @@
     {
       "shot": "macro-window",
       "crop": [
-        350,
-        260,
-        324,
-        240
+        200,
+        150,
+        375,
+        260
       ]
     },
     {
-      "click": [
-        515,
-        480
-      ]
+      "click_on": {
+        "button": "macro_line:10"
+      }
     },
     {
       "wait": 200
@@ -324,6 +352,59 @@
     {
       "expect": {
         "no_chat": "hello macro"
+      }
+    },
+    {
+      "key": "Alt+L"
+    },
+    {
+      "wait": 300
+    },
+    {
+      "click_on": {
+        "button": "emotion_short_ui"
+      }
+    },
+    {
+      "wait": 300
+    },
+    {
+      "expect": {
+        "windows_open": [
+          "EmotionList",
+          "Macros"
+        ]
+      }
+    },
+    {
+      "click_on": {
+        "button": "macro_view"
+      }
+    },
+    {
+      "wait": 300
+    },
+    {
+      "expect": {
+        "windows_open": [
+          "Macros"
+        ],
+        "windows_closed": [
+          "EmotionList"
+        ]
+      }
+    },
+    {
+      "key": "Alt+M"
+    },
+    {
+      "wait": 300
+    },
+    {
+      "expect": {
+        "windows_closed": [
+          "Macros"
+        ]
       }
     },
     {

@@ -1082,6 +1082,12 @@ impl Game {
         if let Some(window) = &self.card_window {
             self.card_place = window.position;
         }
+        if let Some(list) = &self.emotion_list {
+            self.window_places[0] = list.frame.position;
+        }
+        if let Some(window) = &self.macro_window {
+            self.window_places[1] = window.frame.position;
+        }
         match &self.pick {
             Some((list, Picking::Identify)) => self.pick_places[0] = list.frame.position,
             Some((list, Picking::Card(_))) => self.pick_places[1] = list.frame.position,
@@ -1116,6 +1122,9 @@ impl Game {
         places += &format!("{IDENTIFY_LIST_PLACE} {} {} 0\n{CARD_LIST_PLACE} {} {} 0\n", identify[0], identify[1], card[0], card[1]);
         let quest = self.quest_window.frame.position;
         places += &format!("{QUEST_PLACE} {} {} 0\n", quest[0], quest[1]);
+        for (name, [x, y]) in [EMOTION_LIST_PLACE, MACRO_PLACE].into_iter().zip(self.window_places) {
+            places += &format!("{name} {x} {y} 0\n");
+        }
         for (name, [x, y]) in SHOP_PLACES.into_iter().zip(self.shop_places) {
             places += &format!("{name} {x} {y} 0\n");
         }
@@ -1219,6 +1228,11 @@ impl Game {
         }
         if let Some(&(place, _)) = saved.get(ITEM_PLACE) {
             self.item_place = iteminfo::restored_place(place, screen());
+        }
+        for (slot, (name, size)) in [(EMOTION_LIST_PLACE, emotion_list::SIZE), (MACRO_PLACE, macros::SIZE)].into_iter().enumerate() {
+            if let Some(&(place, _)) = saved.get(name) {
+                self.window_places[slot] = emotion_list::restored_place(place, size, screen());
+            }
         }
         if let Some(&(place, _)) = saved.get(QUEST_PLACE) {
             self.quest_window.frame.position = quest::restored_place(place, screen());
@@ -3215,7 +3229,7 @@ impl Game {
     }
 
     pub(crate) fn toggle_emotion_list(&mut self) {
-        self.emotion_list = if self.emotion_list.is_some() { None } else { Some(emotion_list::List::default()) };
+        self.emotion_list = if self.emotion_list.is_some() { None } else { Some(emotion_list::List::new(self.window_places[0])) };
         if self.emotion_list.is_some() {
             escape::touch(&mut self.esc_order, escape::WindowId::EmotionList);
         } else {
@@ -3228,7 +3242,7 @@ impl Game {
         if self.close_macro_window() {
             escape::remove(&mut self.esc_order, escape::WindowId::Macros);
         } else {
-            self.macro_window = Some(macros::Window::new(&self.macro_lines));
+            self.macro_window = Some(macros::Window::new(&self.macro_lines, self.window_places[1]));
             escape::touch(&mut self.esc_order, escape::WindowId::Macros);
         }
     }
@@ -3948,6 +3962,12 @@ impl Game {
         if let Some(trade) = &mut self.trade {
             let height = trade.height();
             frames.push(own(&mut trade.frame, height));
+        }
+        if let Some(list) = &mut self.emotion_list {
+            frames.push(own(&mut list.frame, emotion_list::SIZE[1]));
+        }
+        if let Some(window) = &mut self.macro_window {
+            frames.push(title(&mut window.frame, macros::SIZE[1], Top::Esc(Macros)));
         }
         if let Some(menu) = &mut self.escape {
             let height = menu.height(resurrect);
@@ -5384,6 +5404,7 @@ mod tests {
         ("clan", 1, 0),
         ("cutin", 1, 0),
         ("dressroom", 1, 0),
+        ("emotion_list", 1, 0),
         ("enchant", 1, 0),
         ("equipment", 1, 0),
         ("escape", 1, 0),
@@ -5399,6 +5420,7 @@ mod tests {
         ("hotkeys", 2, 0),
         ("inventory", 1, 0),
         ("laphine", 1, 0),
+        ("macros", 1, 0),
         // The three mail windows move as the mailbox says.
         ("mail", 0, 3),
         ("material", 1, 0),

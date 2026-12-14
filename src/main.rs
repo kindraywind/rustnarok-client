@@ -1713,6 +1713,8 @@ struct Game {
     /// The macro window (Alt+M), when open, and the ten lines Alt+1 to Alt+0 send.
     macro_window: Option<macros::Window>,
     macro_lines: [String; macros::COUNT],
+    /// Where the emotion list and the macro window were left (`save_places`).
+    window_places: [[f32; 2]; 2],
     /// Dev switch RUSTNAROK_CLIENT_ROOM ran.
     room_tried: bool,
     /// The map's weather, from the server's weather effects until the map changes.
@@ -3189,6 +3191,8 @@ struct Assets {
     status: status::Assets,
     pet: pet::Assets,
     roulette: roulette::Assets,
+    /// The emotion list's bitmaps and the macro window's.
+    emotion_list: emotion_list::Images,
     gold_pc: goldpc::Assets,
     item_window: iteminfo::Assets,
     guild: guild::Assets,
@@ -3332,6 +3336,7 @@ impl Assets {
             status: status::Assets::load(gpu, grf),
             pet: pet::Assets::load(gpu, grf),
             roulette: roulette::Assets::load(gpu, grf),
+            emotion_list: emotion_list::Images::load(gpu, grf),
             gold_pc: goldpc::Assets::load(gpu, grf),
             item_window: iteminfo::Assets::load(gpu, grf),
             guild: guild::Assets::load(gpu, grf),
@@ -3502,6 +3507,8 @@ const SKILL_LIST_SIZE: &str = "skill_list_size";
 const COMPANION_SKILLS_SIZE: &str = "companion_skills_size";
 const ITEM_PLACE: &str = "item_info";
 const QUEST_PLACE: &str = "quest";
+const EMOTION_LIST_PLACE: &str = "emotion_list";
+const MACRO_PLACE: &str = "macros";
 const CARD_PLACE: &str = "card_info";
 const IDENTIFY_LIST_PLACE: &str = "identify_list";
 const CARD_LIST_PLACE: &str = "card_list";
