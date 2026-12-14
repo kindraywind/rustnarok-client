@@ -2466,6 +2466,12 @@ impl App {
         }
         // A shop's windows over the others; its question in a message box.
         let mut shop_layer = Layer::over();
+        // The row the pointer rests on in the tab settings window is its picked one.
+        if game.top_at(pointer.0, assets.message.size) == Some(Top::ChatSettings)
+            && let Some(settings) = &mut game.chat.settings
+        {
+            settings.rest(pointer.0);
+        }
         if let Some(settings) = &game.chat.settings
             && let Some(tab) = game.chat.settings_tab()
         {

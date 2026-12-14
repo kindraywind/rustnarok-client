@@ -1,0 +1,28 @@
+{
+  "about": "The tab settings window's picked row (issue #1587): the row the pointer rests on gets a 240x20 box, 1 px in the skin's colour around white, from 3 px over its text; a press picks the row too and the box stays when the pointer leaves the window. Opened for Public, the pointer rests on Whisper, then Party is pressed (unticked); switching the window to the Battle tab keeps the box on Party; resting on the title bar drops it. Party is ticked again and the window closed at the end.",
+  "account": "",
+  "slot": 0,
+  "steps": [
+    {"say": "@warp payon 160 230"}, {"settle": 1500},
+    {"move": [1000, 300]},
+    {"click_on": {"button": "chat_options"}}, {"wait": 300},
+    {"expect": {"windows_open": ["ChatSettings"], "state": {"chat_settings_picked": null}}},
+    {"move": {"button": "tab_whisper"}}, {"wait": 300},
+    {"expect": {"state": {"chat_settings_picked": "whisper"}}},
+    {"shot": "rests-on-whisper", "crop": [585, 312, 295, 215], "threshold": 5},
+    {"click_on": {"button": "tab_party"}}, {"wait": 300},
+    {"move": [1000, 300]}, {"wait": 300},
+    {"expect": {"state": {"chat_settings_picked": "party"}}},
+    {"shot": "pressed-party", "crop": [585, 312, 295, 215], "threshold": 5},
+    {"click_on": {"button": "chat_tab_1"}}, {"wait": 300},
+    {"move": [1000, 300]}, {"wait": 300},
+    {"expect": {"state": {"chat_tab": 1, "chat_settings_picked": "party"}}},
+    {"shot": "battle-tab", "crop": [585, 312, 295, 215], "threshold": 5},
+    {"move": [700, 328]}, {"wait": 300},
+    {"expect": {"state": {"chat_settings_picked": null}}},
+    {"click_on": {"button": "chat_tab_0"}}, {"wait": 300},
+    {"click_on": {"button": "tab_party"}}, {"wait": 300},
+    {"click_on": {"button": "chat_options"}}, {"wait": 300},
+    {"expect": {"windows_closed": ["ChatSettings"]}}
+  ]
+}
