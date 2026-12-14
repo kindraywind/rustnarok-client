@@ -123,6 +123,14 @@ const BOX_IMAGES: [&str; TABS] = ["소비", "캐시", "방어구", "무기", "�
 const CATEGORY_TITLES: [usize; TABS] = [1465, 1466, 1467, 1468, 3151, 1469, 1470, 1471];
 const CATEGORY_PLACES: [[f32; 2]; TABS] =
     [[210.0, 50.0], [60.0, 50.0], [210.0, 205.0], [60.0, 205.0], [210.0, 360.0], [60.0, 360.0], [210.0, 515.0], [60.0, 515.0]];
+/// The older window's seven, in its tabs' order: Ammo, Card and Etc take the places from the fifth on.
+const OLDER_PLACES: [[f32; 2]; 7] = [[210.0, 50.0], [60.0, 50.0], [210.0, 205.0], [60.0, 205.0], [210.0, 360.0], [60.0, 360.0], [360.0, 360.0]];
+
+/// Where a tab's category window first opens.
+fn category_place(tab: usize, older: bool) -> [f32; 2] {
+    let older_place = OLDER_TABS.iter().position(|&each| each == tab).filter(|_| older);
+    older_place.map_or(CATEGORY_PLACES[tab], |band| OLDER_PLACES[band])
+}
 const CATEGORY_SIZE: [f32; 2] = [140.0, 145.0];
 const CATEGORY_MOST: [f32; 2] = [320.0, 336.0];
 const CATEGORY_FOOTER: f32 = 21.0;
@@ -305,7 +313,7 @@ pub struct Category {
 
 impl Category {
     fn new(tab: usize) -> Self {
-        Self::at(CATEGORY_PLACES[tab])
+        Self::at(category_place(tab, older()))
     }
 
     fn at(place: [f32; 2]) -> Self {
@@ -1497,6 +1505,12 @@ mod tests {
         assert!(storage.sorting);
         storage.click(Hit::Window, &info, names);
         assert!(!storage.sorting);
+    }
+
+    #[test]
+    fn the_older_windows_category_windows_open_in_its_places() {
+        assert_eq!([4, 5, 6, 7].map(|tab| category_place(tab, false)), [[210.0, 360.0], [60.0, 360.0], [210.0, 515.0], [60.0, 515.0]]);
+        assert_eq!([0, 5, 6, 7].map(|tab| category_place(tab, true)), [[210.0, 50.0], [210.0, 360.0], [60.0, 360.0], [360.0, 360.0]]);
     }
 
     #[test]
