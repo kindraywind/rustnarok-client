@@ -3,6 +3,7 @@
 //! dragging them between it (or a category window) and the inventory.
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use rustnarok_client::grf::Grf;
 use rustnarok_client::lua::ItemInfo;
@@ -17,19 +18,40 @@ use crate::{Layer, UI, contains, offset};
 
 const WIDTH: f32 = 280.0;
 const CELL: f32 = 32.0;
-/// Rows: 12 at the game's least height (458), one more for each 32 px the corner grip adds (it only changes the
-/// height), as far as 0.7 of the screen's height. Rows = (h − 74) / 32: the title bar, the rows, the 57 px footer.
-pub const LEAST_ROWS: usize = 12;
-const LEAST_HEIGHT: f32 = 458.0;
+/// Rows: 12 at the game's least height (458; the older window's 8 at 330), one more for each 32 px the corner grip adds
+/// (it only changes the height), as far as 0.7 of the screen's height. Rows = (h − 74) / 32: the title bar, the rows,
+/// the 57 px footer.
+const LEAST_ROWS: [usize; 2] = [12, 8];
 const CHROME_HEIGHT: f32 = 74.0;
 const FOOTER_HEIGHT: f32 = 57.0;
 /// The side pieces down both edges (every 8 px from y 17), the tab strip over the left one, white beside it. The strip
-/// is `tab_item_0n.bmp` (n the picked tab + 1): eight tabs of 29 px.
+/// is `tab_item_0n.bmp` (n the picked tab + 1), 20 × 235 at (0, 18): eight tabs of 29 px. The older window's is
+/// `tab_itm_ex_0n.bmp`, 20 × 209 at (0, 17): seven, no Costumes.
 const SIDE: f32 = 20.0;
-const TABS_AT: [f32; 2] = [0.0, 18.0];
-const TABS_SIZE: [f32; 2] = [20.0, 235.0];
+const STRIPS: [([f32; 2], [f32; 2]); 2] = [([0.0, 18.0], [20.0, 235.0]), ([0.0, 17.0], [20.0, 209.0])];
 const TAB_HEIGHT: f32 = 29.0;
 pub const TABS: usize = 8;
+const ALL_TABS: [usize; TABS] = [0, 1, 2, 3, 4, 5, 6, 7];
+/// The older window's tabs and category boxes: Use, Cash, Armors, Weapons, Ammo, Card, Etc.
+const OLDER_TABS: [usize; 7] = [0, 1, 2, 3, 5, 6, 7];
+/// The text box takes this many bytes as sent.
+const SEARCH_BYTES: usize = 20;
+/// Data without the search box's picture (iRO's) has the older window: its footer, tab strip and least height. Set as
+/// the pictures load, for what has no pictures at hand (the lists, the rows); `Assets::plain` says the same.
+static OLDER: AtomicBool = AtomicBool::new(false);
+
+fn older() -> bool {
+    OLDER.load(Ordering::Relaxed)
+}
+
+/// The strip's tabs, top to bottom.
+fn strip_tabs(older: bool) -> &'static [usize] {
+    if older { &OLDER_TABS } else { &ALL_TABS }
+}
+
+fn least_rows() -> usize {
+    LEAST_ROWS[usize::from(older())]
+}
 const STRIP_WHITE: f32 = 28.0;
 /// Row r: the cell at (40, 17 + 32r) with white beside it to x 264, the icon 4 in, the name at (80, 29 + 32r), 180
 /// wide, or on two lines at 23 + 32r and 36 + 32r; the name box 16 px above the cell.
@@ -74,9 +96,14 @@ const PANEL_PORING: [f32; 2] = [116.0, 151.0];
 const PANEL_LINES: [(usize, f32, [u8; 3]); 3] = [(3540, 210.0, [0, 0, 0]), (3191, 236.0, [0x82, 0x94, 0xC8]), (3603, 272.0, [0xDC, 0x64, 0x64])];
 const PANEL_TEXT: [f32; 2] = [20.0, 257.0];
 
-/// The most rows at a screen `height` tall: 458 + 32k up to ⌊0.7·height⌋, only 12 under 700.
+/// The most rows at a screen `height` tall: 458 + 32k up to ⌊0.7·height⌋, only 12 under 700 (the older window's
+/// 330 + 32k).
 pub fn most_rows(height: f32) -> usize {
-    LEAST_ROWS + window::steps((0.7 * height).floor(), LEAST_HEIGHT, CELL, usize::MAX)
+    most_rows_from(least_rows(), height)
+}
+
+fn most_rows_from(least: usize, height: f32) -> usize {
+    least + window::steps((0.7 * height).floor(), self::height(least), CELL, usize::MAX)
 }
 
 /// The window's height with `rows` rows.
@@ -120,7 +147,6 @@ const PLAIN_BOX_SIZE: [f32; 2] = [104.0, 16.0];
 const PLAIN_FILL: [u8; 4] = [0xCA, 0xCA, 0xCA, 0xFF];
 const PLAIN_FIND: [f32; 2] = [216.0, 25.0];
 const PLAIN_SORT: [f32; 2] = [216.0, 50.0];
-const CHECKS: [usize; 7] = [0, 1, 2, 3, 5, 6, 7];
 const CHECK_X: [[f32; 2]; 2] = [[22.0, 27.0], [19.0, 28.0]];
 const CHECK_UP: f32 = 51.0;
 const CHECK_SIZE: f32 = 15.0;
@@ -166,7 +192,7 @@ pub struct Assets {
     /// A category window's footer.
     bar: [Texture; 3],
     side: [Texture; 2],
-    /// The tab strip with each tab picked.
+    /// The tab strip with each of its tabs picked.
     tabs: Vec<Texture>,
     look: Look,
     cell: Texture,
@@ -198,7 +224,9 @@ impl Assets {
         let image = |path: String| gpu.load_texture(grf, &path, false);
         let maybe = |path: String| gpu.try_load_texture(grf, &path, false).ok();
         let button = |name: &str| ["", "_a", "_b"].map(|look| image(format!("{UI}{name}{look}.bmp")));
-        let look = if grf.contains(&format!("{UI}bg_search.bmp")) {
+        let older = !grf.contains(&format!("{UI}bg_search.bmp"));
+        OLDER.store(older, Ordering::Relaxed);
+        let look = if !older {
             Look::Game {
                 boxes: BOX_IMAGES.iter().map(|name| [1, 2].map(|look| maybe(format!("{basic}{name}-{look}.bmp")))).collect(),
                 search_box: image(format!("{UI}bg_search.bmp")),
@@ -218,7 +246,9 @@ impl Assets {
             footer: ["left", "mid", "right"].map(|part| image(format!("{basic}btnbar_{part}3.bmp"))),
             bar: ["left", "mid", "right"].map(|part| image(format!("{basic}btnbar_{part}.bmp"))),
             side: ["left", "right"].map(|part| image(format!("{basic}itemwin_{part}.bmp"))),
-            tabs: (1..=TABS).filter_map(|tab| maybe(format!("{basic}tab_item_0{tab}.bmp"))).collect(),
+            tabs: (1..=strip_tabs(older).len())
+                .filter_map(|tab| maybe(format!("{basic}{}{tab}.bmp", if older { "tab_itm_ex_0" } else { "tab_item_0" })))
+                .collect(),
             look,
             cell: image(format!("{basic}itemwin_mid.bmp")),
             count: image(format!("{UI}inventory\\icon_num.bmp")),
@@ -232,10 +262,10 @@ impl Assets {
 }
 
 /// The tab an item is listed under, of the eight (Use, Cash, Armors, Weapons, Costumes, Ammo, Card, Etc): by the type
-/// byte as the server sends it, and a costume (iteminfo's `costume`) on Costumes only, whatever its type. Other types
-/// are listed nowhere.
-fn tab_of(item: &InventoryItem, info: &HashMap<u32, ItemInfo>) -> Option<usize> {
-    if info.get(&item.id).is_some_and(|info| info.costume) {
+/// byte as the server sends it, and a costume (iteminfo's `costume`) on Costumes only, whatever its type; the older
+/// window has no Costumes and lists it by its type. Other types are listed nowhere.
+fn tab_of(item: &InventoryItem, info: &HashMap<u32, ItemInfo>, older: bool) -> Option<usize> {
+    if !older && info.get(&item.id).is_some_and(|info| info.costume) {
         return Some(4);
     }
     match item.kind {
@@ -250,9 +280,11 @@ fn tab_of(item: &InventoryItem, info: &HashMap<u32, ItemInfo>) -> Option<usize> 
     }
 }
 
-/// The tab under a point in the window: eight bands of 29 px down the strip.
-fn tab_at(local: [f32; 2]) -> Option<usize> {
-    contains(TABS_AT, TABS_SIZE, local).then(|| (((local[1] - TABS_AT[1]) / TAB_HEIGHT) as usize).min(TABS - 1))
+/// The tab under a point in the window: bands of 29 px down the strip, the last one to its end.
+fn tab_at(local: [f32; 2], older: bool) -> Option<usize> {
+    let (at, size) = STRIPS[usize::from(older)];
+    let tabs = strip_tabs(older);
+    contains(at, size, local).then(|| tabs[(((local[1] - at[1]) / TAB_HEIGHT) as usize).min(tabs.len() - 1)])
 }
 
 /// A category window's size for the size its grip asks: 140 to 300 wide in 32 px steps, 145 to 305 tall in steps of
@@ -446,7 +478,7 @@ impl Default for Storage {
             scroll: 0,
             search: String::new(),
             typing: false,
-            rows: LEAST_ROWS,
+            rows: least_rows(),
             grip: window::Grip::default(),
             thumb: window::Thumb::default(),
             resized: false,
@@ -476,7 +508,7 @@ impl Storage {
             rows: self.rows,
             name,
             loading: true,
-            resized: self.rows != LEAST_ROWS,
+            resized: self.rows != least_rows(),
             ..Self::default()
         };
         self.frame.open = true;
@@ -580,7 +612,7 @@ impl Storage {
     pub fn list<'s>(&'s self, which: List, info: &HashMap<u32, ItemInfo>, (messages, cards, makers): Names) -> Vec<&'s InventoryItem> {
         let name = |item: &InventoryItem| inventory::full_name_maker(info, cards, messages, makers, item, false).0;
         let named = self.items.iter().filter_map(|item| match which {
-            List::Tab(tab) => (tab_of(item, info) == Some(tab)).then(|| (item, if self.order == Order::Base { String::new() } else { name(item) })),
+            List::Tab(tab) => (tab_of(item, info, older()) == Some(tab)).then(|| (item, if self.order == Order::Base { String::new() } else { name(item) })),
             List::Search => {
                 let full = name(item);
                 matches_search(&full, &self.search_text).then_some((item, full))
@@ -628,7 +660,9 @@ impl Storage {
             let [x, y] = self.frame.at(local);
             [x, y, size[0], size[1]]
         };
-        let tabs = (0..TABS).map(|tab| (format!("storage_tab:{tab}"), place([TABS_AT[0], TABS_AT[1] + tab as f32 * TAB_HEIGHT], [SIDE, TAB_HEIGHT])));
+        let ([x, y], _) = STRIPS[usize::from(assets.plain())];
+        let tabs = strip_tabs(assets.plain()).iter().enumerate();
+        let tabs = tabs.map(|(band, tab)| (format!("storage_tab:{tab}"), place([x, y + band as f32 * TAB_HEIGHT], [SIDE, TAB_HEIGHT])));
         let mut boxes: Vec<_> = tabs.collect();
         boxes.extend(self.boxes(assets.plain()).into_iter().map(|(tab, at, size)| (format!("storage_box:{tab}"), place(at, [size; 2]))));
         // The older footer's Sort/Back is `storage_sort` too.
@@ -693,7 +727,7 @@ impl Storage {
     fn boxes(&self, plain: bool) -> Vec<(usize, [f32; 2], f32)> {
         if plain {
             let [x, step] = CHECK_X[usize::from(self.resized)];
-            CHECKS.iter().enumerate().map(|(n, &tab)| (tab, self.footer_at([x + n as f32 * step, CHECK_UP]), CHECK_SIZE)).collect()
+            OLDER_TABS.iter().enumerate().map(|(n, &tab)| (tab, self.footer_at([x + n as f32 * step, CHECK_UP]), CHECK_SIZE)).collect()
         } else {
             (0..TABS).map(|tab| (tab, self.footer_at([BOX_AT[0] + tab as f32 * BOX_STEP, BOX_AT[1]]), BOX_SIZE)).collect()
         }
@@ -731,7 +765,7 @@ impl Storage {
 
     /// Takes `rows` as far as the grip would go at this screen size.
     pub fn set_rows(&mut self, rows: usize) {
-        self.rows = rows.clamp(LEAST_ROWS, most_rows(crate::screen()[1]));
+        self.rows = rows.clamp(least_rows(), most_rows(crate::screen()[1]));
     }
 
     /// The corner grip on screen while the window is open (for the test driver).
@@ -755,7 +789,7 @@ impl Storage {
     pub fn resize_to(&mut self, cursor: [f32; 2]) -> bool {
         let Some([_, asked]) = self.grip.asked(cursor) else { return false };
         let rows = self.rows;
-        self.set_rows(LEAST_ROWS + window::steps(asked, height(LEAST_ROWS), CELL, usize::MAX));
+        self.set_rows(least_rows() + window::steps(asked, height(least_rows()), CELL, usize::MAX));
         self.resized |= self.rows != rows;
         true
     }
@@ -778,7 +812,7 @@ impl Storage {
             Some(hit) => return Some(Hit::Title(hit)),
             None => {}
         }
-        if let Some(tab) = tab_at(local) {
+        if let Some(tab) = tab_at(local, assets.plain()) {
             return Some(Hit::Tab(tab));
         }
         if let Some((tab, ..)) = self.boxes(assets.plain()).into_iter().find(|&(_, at, size)| contains(at, [size; 2], local)) {
@@ -902,6 +936,7 @@ impl Storage {
     /// Typing while the search field has the caret: the list doesn't filter (the search button does).
     pub fn type_text(&mut self, text: &str) {
         self.search.extend(text.chars().filter(|character| !character.is_control()));
+        self.search.truncate(crate::chat::capped(&self.search, SEARCH_BYTES).len());
     }
 
     /// A key while the search field has the caret (Esc goes to the Esc order first): Enter is the search button and the
@@ -959,8 +994,9 @@ impl Storage {
             layer.sprites.push((left, at([0.0, y]), left.size));
             layer.sprites.push((right, at([WIDTH - SIDE, y]), right.size));
         }
-        if let Some(strip) = assets.tabs.get(self.tab) {
-            layer.sprites.push((strip, at(TABS_AT), strip.size));
+        let band = strip_tabs(assets.plain()).iter().position(|&tab| tab == self.tab);
+        if let Some(strip) = band.and_then(|band| assets.tabs.get(band)) {
+            layer.sprites.push((strip, at(STRIPS[usize::from(assets.plain())].0), strip.size));
         }
         layer.sprites.push((&chrome.white, at([SIDE, TITLE_HEIGHT]), [STRIP_WHITE, h - 38.0]));
         let rows = if self.loading { 0 } else { self.rows };
@@ -1186,8 +1222,10 @@ mod tests {
         // h = 74 + 32 a row: 458, 490, 522; up to 0.7 of the screen, only 12 under 700.
         assert_eq!([12, 13, 14].map(height), [458.0, 490.0, 522.0]);
         assert_eq!([600.0, 699.0, 768.0, 1080.0].map(most_rows), [12, 12, 14, 21]);
+        // The older window: 8 rows at 330, then the same 32 px steps.
+        assert_eq!((height(LEAST_ROWS[1]), [600.0, 768.0].map(|screen| most_rows_from(LEAST_ROWS[1], screen))), (330.0, [10, 14]));
         let mut storage = Storage::default();
-        assert_eq!((storage.rows(), storage.frame.position), (LEAST_ROWS, [360.0, 200.0]));
+        assert_eq!((storage.rows(), storage.frame.position), (LEAST_ROWS[0], [360.0, 200.0]));
         storage.open(String::new());
         assert!(!storage.resized);
         let corner = storage.frame.at([WIDTH - 5.0, storage.height() - 5.0]);
@@ -1200,16 +1238,16 @@ mod tests {
         storage.resize_to([corner[0], corner[1] + 64.0]);
         assert_eq!(storage.rows(), most_rows(crate::screen()[1]).min(14));
         storage.resize_to([corner[0], corner[1] - 500.0]);
-        assert_eq!(storage.rows(), LEAST_ROWS);
+        assert_eq!(storage.rows(), LEAST_ROWS[0]);
         assert!(storage.stop_resize() && !storage.resize_to(corner));
-        if most_rows(crate::screen()[1]) > LEAST_ROWS {
+        if most_rows(crate::screen()[1]) > LEAST_ROWS[0] {
             assert_eq!(storage.search_at(), [77.0, 458.0 - 23.0]);
         }
         // Kept rows survive the next opening, which counts as changed; a kept value out of range is clamped.
         storage.set_rows(13);
         storage.open("Guild Storage".into());
         assert_eq!(storage.rows(), 13.min(most_rows(crate::screen()[1])));
-        assert_eq!(storage.resized, storage.rows() != LEAST_ROWS);
+        assert_eq!(storage.resized, storage.rows() != LEAST_ROWS[0]);
         storage.set_rows(99);
         assert_eq!(storage.rows(), most_rows(crate::screen()[1]));
     }
@@ -1223,7 +1261,7 @@ mod tests {
     #[test]
     fn sorts_into_the_clients_tabs() {
         let none = HashMap::new();
-        let tab = |kind: u8| tab_of(&item(1, kind, 0), &none);
+        let tab = |kind: u8| tab_of(&item(1, kind, 0), &none, false);
         // Use, Cash, Armors, Weapons, (Costumes), Ammo, Card, Etc by the type byte; others nowhere.
         assert_eq!([0, 1, 2].map(tab), [Some(0); 3]);
         assert_eq!(tab(18), Some(1));
@@ -1234,14 +1272,18 @@ mod tests {
         assert_eq!([20, 99].map(tab), [None; 2]);
         // A costume by iteminfo, whatever its type (not by where it's worn).
         let costume = HashMap::from([(2220, ItemInfo { costume: true, ..Default::default() })]);
-        assert_eq!(tab_of(&item(1, 4, 0x400), &costume), Some(4));
-        assert_eq!(tab_of(&item(1, 4, 0x400), &none), Some(2));
+        assert_eq!(tab_of(&item(1, 4, 0x400), &costume, false), Some(4));
+        assert_eq!(tab_of(&item(1, 4, 0x400), &none, false), Some(2));
+        assert_eq!(tab_of(&item(1, 4, 0x400), &costume, true), Some(2), "the older window lists it as armour");
     }
 
     #[test]
     fn picks_tabs_in_29_px_bands() {
-        assert_eq!([18.0, 46.0, 47.0, 252.0].map(|y| tab_at([10.0, y])), [Some(0), Some(0), Some(1), Some(7)]);
-        assert_eq!((tab_at([20.0, 30.0]), tab_at([5.0, 253.0])), (None, None));
+        assert_eq!([18.0, 46.0, 47.0, 252.0].map(|y| tab_at([10.0, y], false)), [Some(0), Some(0), Some(1), Some(7)]);
+        assert_eq!((tab_at([20.0, 30.0], false), tab_at([5.0, 253.0], false)), (None, None));
+        // The older window's seven from y 17, Costumes left out: the fifth band is Ammo, the last runs to 226.
+        assert_eq!([17.0, 45.0, 46.0, 133.0, 225.0].map(|y| tab_at([10.0, y], true)), [0, 0, 1, 5, 7].map(Some));
+        assert_eq!(tab_at([10.0, 226.0], true), None);
     }
 
     #[test]
@@ -1273,7 +1315,7 @@ mod tests {
         for (extra, bottom) in [(0, 0), (1, 1)] {
             let mut storage = Storage::default();
             storage.open(String::new());
-            storage.extend((0..LEAST_ROWS as u16 + extra).map(|index| item(index, 0, 0)).collect());
+            storage.extend((0..LEAST_ROWS[0] as u16 + extra).map(|index| item(index, 0, 0)).collect());
             for _ in 0..3 {
                 storage.scroll_by(1, &none, names);
                 assert_eq!(storage.scroll(), bottom);
@@ -1458,6 +1500,14 @@ mod tests {
     }
 
     #[test]
+    fn the_box_takes_20_bytes() {
+        let mut storage = Storage::default();
+        storage.type_text(&"a".repeat(19));
+        storage.type_text("bc");
+        assert_eq!(storage.search, format!("{}b", "a".repeat(19)));
+    }
+
+    #[test]
     fn the_older_footer_has_seven_checkboxes_and_one_sort_button() {
         let info = named();
         let (cards, makers) = (CardNames::default(), HashMap::new());
@@ -1565,6 +1615,6 @@ mod tests {
             .map(|(id, text)| if id == TITLE_MESSAGE { "Storage".to_owned() } else { text })
             .collect::<Vec<_>>();
         assert_eq!((title("", &messages), title("Guild Storage", &messages)), ("Storage", "Guild Storage"));
-        assert_eq!(WHEEL_ROWS.min(LEAST_ROWS - 1), 3);
+        assert_eq!(WHEEL_ROWS.min(LEAST_ROWS[0] - 1), 3);
     }
 }
