@@ -1800,8 +1800,8 @@ impl App {
                         Some(party::Hit::Button(button)) if !game.party_window.takes(button) => {}
                         Some(party::Hit::Button(party::Button::Lock(locked))) => game.party_window.locked = !locked,
                         Some(party::Hit::Button(party::Button::Sort)) => game.member_windows.sort(&party::Grid::new(screen())),
-                        // ponytail: the agency does nothing yet.
-                        Some(party::Hit::Button(party::Button::Agency)) => {}
+                        // The agency opens the party board, or closes it.
+                        Some(party::Hit::Button(party::Button::Agency)) => game.toggle_booking(),
                         Some(party::Hit::Button(party::Button::Create)) => game.toggle_party_dialog(party::DialogKind::Create),
                         // The leader's press opens or closes the invite window; anyone else is told only the leader invites.
                         Some(party::Hit::Button(party::Button::Invite)) => {
