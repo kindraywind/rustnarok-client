@@ -2149,6 +2149,8 @@ fn game_state(app: &App, game: &Game) -> Value {
         "chat_log_first": game.chat.tab_lines(game.chat.tab).first().map(|(text, ..)| crate::links::split(text).0),
         "chat_log_last": game.chat.tab_lines(game.chat.tab).iter().rev().take(2).rev().map(|(text, ..)| crate::links::split(text).0).collect::<Vec<_>>(),
         "chat_scroll": game.chat.scroll(),
+        // The tab settings window's picked row (boxed), by its kind.
+        "chat_settings_picked": game.chat.settings.as_ref().and_then(|settings| settings.picked).map(crate::chat::Kind::name),
         "chat_whisper": game.chat.whisper,
         "chat_names": game.chat.recent,
         "block_names": game.blocked.iter().collect::<std::collections::BTreeSet<_>>(),
@@ -2647,6 +2649,7 @@ const FIELD_GRADES: &[(&str, Grade)] = {
         ("chat_mode_icon", Fair),
         ("chat_names", Fair),
         ("chat_scroll", Fair),
+        ("chat_settings_picked", Fair),
         ("chat_send_to", Fair),
         ("chat_last_kind", Fair),
         ("chat_last_color", Fair),

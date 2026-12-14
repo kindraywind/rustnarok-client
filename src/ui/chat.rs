@@ -862,8 +862,9 @@ pub struct Assets {
     selection: Texture,
     /// Battle mode's icon: the line open, closed.
     mode_icon: [Texture; 2],
-    /// The tab settings window's rows, on and off, and its "all on" box, off and on.
+    /// The tab settings window's rows, on and off, and its "all on" box, off and on; the box around its picked row.
     shown_kind: [Texture; 2],
+    row_box: Texture,
     pub all_box: [Texture; 2],
 }
 
@@ -899,6 +900,9 @@ impl Assets {
             selection: gpu.solid([0xA8, 0xC8, 0xF0, 0xFF]),
             mode_icon: [image("chatmode_on"), image("chatmode_off")],
             shown_kind: [image("grp_online"), image("grp_offline")],
+            row_box: gpu.solid(row_box_color(
+                crate::render::load_image(grf, &format!("{UI}colorchip.bmp")).ok().and_then(|chip| chip.get_pixel_checked(6, 2).map(|pixel| pixel.0)),
+            )),
             all_box: ["checkbox_0", "checkbox_1"].map(|name| gpu.load_texture(grf, &format!("{UI}{name}.bmp"), false)),
         }
     }
@@ -2475,6 +2479,8 @@ pub struct Settings {
     pub tab: usize,
     /// The first row shown of `SETTINGS_KINDS`.
     first: usize,
+    /// The row the pointer last rested on or pressed, boxed while it shows (whatever tab the window is for).
+    pub picked: Option<Kind>,
 }
 
 const SETTINGS_WIDTH: f32 = 280.0;
@@ -2485,6 +2491,10 @@ const SETTINGS_SHOWN: usize = 8;
 const SETTINGS_ARROW: f32 = 12.0;
 /// The "all on" box: ticked when every option is on, and a press sets all.
 const SETTINGS_ALL: ([f32; 2], [f32; 2]) = ([20.0, SETTINGS_HEIGHT - 16.0], [70.0, 12.0]);
+/// The picked row's box from its text's top left: 1 px in colorchip.bmp's pixel (6, 2) (#709FED without it) around
+/// white, as wide as the window less 40.
+const ROW_BOX: [f32; 4] = [25.0, -3.0, SETTINGS_WIDTH - 40.0, 20.0];
+const ROW_BOX_COLOR: [u8; 4] = [0x70, 0x9F, 0xED, 0xFF];
 /// The message after the tab's name in the title.
 const SETTINGS_TITLE: usize = 1777;
 /// The kinds the settings window lists, in the game's order. Party search stays a kind; the game skips that row.
@@ -2532,7 +2542,7 @@ impl Settings {
         let [width, height] = screen();
         let mut frame = Frame::new([(width - 640.0) / 2.0 + 400.0, 200.0 * height / 480.0], SETTINGS_WIDTH);
         frame.open = true;
-        Self { frame, tab, first: 0 }
+        Self { frame, tab, first: 0, picked: None }
     }
 
     /// The rows on screen: their place in the window and their kind.
@@ -2565,11 +2575,27 @@ impl Settings {
         if on(self.arrow(true)) {
             return Some(SettingsHit::ScrollDown);
         }
-        let row = ((local[1] - SETTINGS_TOP) / SETTINGS_ROW).floor();
+        // A row takes the 20 px from 5 over its text.
+        let row = ((local[1] - TITLE_HEIGHT) / SETTINGS_ROW).floor();
         Some(match self.rows().nth(row.max(0.0) as usize) {
-            Some((_, kind)) if local[1] >= SETTINGS_TOP && local[0] < SETTINGS_WIDTH - 17.0 => SettingsHit::Kind(kind),
+            Some((_, kind)) if local[1] >= TITLE_HEIGHT && local[0] < SETTINGS_WIDTH - 17.0 => SettingsHit::Kind(kind),
             _ => SettingsHit::Window,
         })
+    }
+
+    /// The pointer resting at `cursor` over the window: the row there is picked; off the rows (the title bar, under
+    /// them) none is. Its buttons, scroll arrows and column and the "all on" box keep the one picked.
+    pub fn rest(&mut self, cursor: [f32; 2]) {
+        match self.hit(cursor) {
+            Some(SettingsHit::Kind(kind)) => self.picked = Some(kind),
+            Some(SettingsHit::Title(TitleHit::Title)) => self.picked = None,
+            Some(SettingsHit::Window) if self.frame.local(cursor, SETTINGS_HEIGHT).is_some_and(|local| !Self::in_scroll_column(local)) => self.picked = None,
+            _ => {}
+        }
+    }
+
+    fn in_scroll_column(local: [f32; 2]) -> bool {
+        local[0] >= SETTINGS_WIDTH - 17.0 && (TITLE_HEIGHT..SETTINGS_TOP + SETTINGS_SHOWN as f32 * SETTINGS_ROW).contains(&local[1])
     }
 
     /// Each kind's row on screen (for the test driver), named "tab_<kind>", and the scroll arrows and the all box.
@@ -2580,7 +2606,7 @@ impl Settings {
         };
         let mut boxes: Vec<_> = self
             .rows()
-            .map(|(row, kind)| boxed(format!("tab_{}", kind.name()), [8.0, SETTINGS_TOP + row as f32 * SETTINGS_ROW], [SETTINGS_WIDTH - 26.0, SETTINGS_ROW]))
+            .map(|(row, kind)| boxed(format!("tab_{}", kind.name()), [8.0, TITLE_HEIGHT + row as f32 * SETTINGS_ROW], [SETTINGS_WIDTH - 26.0, SETTINGS_ROW]))
             .collect();
         for (name, (at, size)) in [("tab_all", SETTINGS_ALL), ("tab_scroll_up", self.arrow(false)), ("tab_scroll_down", self.arrow(true))] {
             boxes.push(boxed(name.to_owned(), at, size));
@@ -2601,9 +2627,14 @@ impl Settings {
             layer.sprites.push((&chrome.border, at([x, TITLE_HEIGHT]), [1.0, SETTINGS_HEIGHT - TITLE_HEIGHT]));
         }
         layer.sprites.push((&chrome.border, at([0.0, SETTINGS_HEIGHT - 1.0]), [SETTINGS_WIDTH, 1.0]));
-        // Each row: the on or off icon at x 27, its label at x 50.
+        // Each row: the picked one's box, the on or off icon at x 27, its label at x 50.
         for (row, kind) in self.rows() {
             let y = SETTINGS_TOP + row as f32 * SETTINGS_ROW;
+            if self.picked == Some(kind) {
+                let [x, top, width, height] = ROW_BOX;
+                layer.sprites.push((&assets.row_box, at([x, y + top]), [width, height]));
+                layer.sprites.push((&chrome.white, at([x + 1.0, y + top + 1.0]), [width - 2.0, height - 2.0]));
+            }
             let icon = &assets.shown_kind[usize::from(!kinds.contains(&kind))];
             layer.sprites.push((icon, at([27.0, y]), icon.size));
             layer.texts.push((kind.label(messages), at([50.0, y]), [0, 0, 0]));
@@ -2620,6 +2651,11 @@ impl Settings {
         // ponytail: the box's label is ours.
         layer.texts.push(("All".into(), at([SETTINGS_ALL.0[0] + check.size[0] + 4.0, SETTINGS_ALL.0[1] - 1.0]), [0, 0, 0]));
     }
+}
+
+/// The picked row's box colour, given colorchip.bmp's pixel when there is one.
+fn row_box_color(chip: Option<[u8; 4]>) -> [u8; 4] {
+    chip.map_or(ROW_BOX_COLOR, |[red, green, blue, _]| [red, green, blue, 255])
 }
 
 /// The "all on" box's press: all on, or all off when they were.
@@ -3497,6 +3533,36 @@ mod tests {
         chat.drop_stale();
         assert_eq!(chat.input, "");
         assert!(Settings::new(0).button_boxes().iter().all(|(name, _)| name != "tab_party_search"));
+    }
+
+    #[test]
+    fn boxes_the_row_the_pointer_rests_on() {
+        let mut settings = Settings::new(0);
+        let at = |settings: &Settings, local: [f32; 2]| settings.frame.at(local);
+        // Rows are 20 px from the title bar's bottom (17): 17..37 is the first, its text at 22, its box at 19.
+        settings.rest(at(&settings, [100.0, 17.0]));
+        assert_eq!(settings.picked, Some(Kind::General));
+        settings.rest(at(&settings, [100.0, 36.0]));
+        assert_eq!(settings.picked, Some(Kind::General));
+        settings.rest(at(&settings, [100.0, 37.0 + 20.0 * 3.0]));
+        assert_eq!(settings.picked, Some(Kind::Guild));
+        // The scroll column, the all box and a pointer off the window keep it; it moves with the list.
+        for local in [[SETTINGS_WIDTH - 10.0, 100.0], [SETTINGS_ALL.0[0] + 5.0, SETTINGS_ALL.0[1] + 5.0], [-20.0, 100.0]] {
+            settings.rest(at(&settings, local));
+        }
+        assert_eq!(settings.picked, Some(Kind::Guild));
+        settings.scroll(2);
+        assert_eq!(settings.rows().find(|(_, kind)| settings.picked == Some(*kind)).map(|(row, _)| row), Some(2));
+        // The title bar and the room under the rows drop it.
+        settings.rest(at(&settings, [100.0, 8.0]));
+        assert_eq!(settings.picked, None);
+        settings.picked = Some(Kind::Party);
+        settings.rest(at(&settings, [150.0, SETTINGS_HEIGHT - 10.0]));
+        assert_eq!(settings.picked, None);
+        // The box's colour is the skin's, else #709FED.
+        assert_eq!(row_box_color(None), [0x70, 0x9F, 0xED, 0xFF]);
+        assert_eq!(row_box_color(Some([1, 2, 3, 0])), [1, 2, 3, 255]);
+        assert_eq!(ROW_BOX, [25.0, -3.0, 240.0, 20.0]);
     }
 
     #[test]
