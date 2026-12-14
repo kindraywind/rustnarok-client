@@ -1,6 +1,8 @@
 //! Chat rooms: the sign over a room owner's head (title and how full), the room window once inside (talk on the left,
 //! who's there on the right), and the window that makes one (Alt+C).
 
+use std::path::{Path, PathBuf};
+
 use rustnarok_client::grf::Grf;
 use rustnarok_client::text::Font;
 
@@ -44,6 +46,8 @@ pub const OWN_LINE: [u8; 3] = [0x31, 0x59, 0x37];
 pub const JOIN_LINE: [u8; 3] = [0x41, 0x6D, 0x6C];
 pub const LEAVE_LINE: [u8; 3] = [0x48, 0x1B, 0x22];
 const OWNER: [u8; 3] = [0x36, 0x71, 0x6D];
+// ponytail: the member list's picked row is drawn as the friends list's; the game's list look isn't read.
+const PICKED: [u8; 4] = [0x73, 0x9C, 0xEF, 0xFF];
 const MAKE_SIZE: [f32; 2] = [280.0, 120.0];
 const MAKE_FOOTER: f32 = 27.0;
 const BUTTON: [f32; 2] = [42.0, 20.0];
@@ -111,6 +115,8 @@ pub struct Assets {
     drop: [Texture; 3],
     /// The room window's box to type in.
     typed: Texture,
+    /// The member list's picked row.
+    member_picked: Texture,
 }
 
 impl Assets {
@@ -128,6 +134,7 @@ impl Assets {
             radio: [image("radiobtn_off"), image("radiobtn_on")],
             drop: ["a", "b", "c"].map(|look| image(&format!("basic_interface\\txtbox_btn_{look}"))),
             typed: gpu.solid(TYPED_FILL),
+            member_picked: gpu.solid(PICKED),
         }
     }
 }
@@ -224,9 +231,69 @@ pub struct Room {
     pub lines: Vec<(String, [u8; 3])>,
     /// What's typed into its line.
     pub input: String,
+    /// The member row picked by the last left click: the line goes to them as a whisper, and the right-click menu is
+    /// about them. A change to the list unpicks it.
+    pub picked: Option<usize>,
     /// Its size, and the corner grip while held.
     pub size: [f32; 2],
     grip: window::Grip,
+}
+
+/// The member list's right-click choices, each with its words' message.
+#[derive(Debug, PartialEq, Clone, Copy)]
+pub enum RoomChoice {
+    Kick,
+    HandOver,
+    /// "View Information": the game only says it isn't there yet (box 191).
+    Information,
+    Friend,
+    Setup,
+    /// Save the room's talk to a text file.
+    Save,
+}
+
+impl RoomChoice {
+    pub fn message(self) -> usize {
+        match self {
+            Self::Kick => 127,
+            Self::HandOver => 128,
+            Self::Information => 129,
+            Self::Friend => 358,
+            Self::Setup => ROOM_SETUP,
+            Self::Save => 312,
+        }
+    }
+}
+
+/// "This is not implemented yet.": View Information's box.
+pub const NOT_YET: usize = 191;
+/// Where Save Chat as Text File puts the room's talk, next to the client.
+pub const SAVE_FOLDER: &str = "Chat";
+
+/// The file a room titled `title` saves its talk to: `<folder>/<title>.txt`, the title's \ / : * ? " < > | made _,
+/// numbered 001, 002, ... while the name is taken.
+pub fn save_path(folder: &Path, title: &str, taken: impl Fn(&Path) -> bool) -> PathBuf {
+    let name: String = title.chars().map(|character| if "\\/:*?\"<>|".contains(character) { '_' } else { character }).collect();
+    let first = folder.join(format!("{name}.txt"));
+    if !taken(&first) {
+        return first;
+    }
+    (1..).map(|number| folder.join(format!("{name}{number:03}.txt"))).find(|path| !taken(path)).unwrap()
+}
+
+impl Room {
+    /// Saves the room's talk, one line each in the data's code page, and gives the file.
+    pub fn save(&self, folder: &Path) -> std::io::Result<PathBuf> {
+        std::fs::create_dir_all(folder)?;
+        let path = save_path(folder, &self.sign.title, Path::exists);
+        let mut bytes = Vec::new();
+        for (line, _) in &self.lines {
+            bytes.extend(rustnarok_client::net::encode_text(line));
+            bytes.extend(b"\r\n");
+        }
+        std::fs::write(&path, bytes)?;
+        Ok(path)
+    }
 }
 
 #[derive(Debug, PartialEq, Clone, Copy)]
@@ -248,7 +315,7 @@ impl Room {
     pub fn new(sign: Sign, members: Vec<(String, bool)>, size: [f32; 2]) -> Self {
         let mut frame = Frame::new(ROOM_POSITION, size[0]);
         frame.open = true;
-        Self { frame, sign, members, lines: Vec::new(), input: String::new(), size, grip: window::Grip::default() }
+        Self { frame, sign, members, lines: Vec::new(), input: String::new(), picked: None, size, grip: window::Grip::default() }
     }
 
     pub fn height(&self) -> f32 {
@@ -279,6 +346,37 @@ impl Room {
             return Some(RoomHit::Members((row >= 0.0 && (row as usize) < self.members.len()).then_some(row as usize)));
         }
         Some(RoomHit::Window)
+    }
+
+    /// The picked member's name.
+    pub fn picked_name(&self) -> Option<&str> {
+        self.members.get(self.picked?).map(|(name, _)| name.as_str())
+    }
+
+    /// Who a line typed in the room goes to: the picked member as a whisper, unless it's us or a / command.
+    pub fn whisper_to(&self, me: &str, line: &str) -> Option<String> {
+        self.picked_name().filter(|name| *name != me && !line.starts_with('/')).map(str::to_owned)
+    }
+
+    /// The right-click menu in the member list, by our role and the picked row: with no row the owner's Room Setup and
+    /// everyone's save; on a row the owner's kick and hand over (not on us), the information, register as a friend (not
+    /// us, not a friend already), and the owner's Room Setup.
+    pub fn menu(&self, me: &str, friend: impl Fn(&str) -> bool) -> Vec<RoomChoice> {
+        let owner = self.owned_by(me);
+        let Some(name) = self.picked_name() else {
+            return [owner.then_some(RoomChoice::Setup), Some(RoomChoice::Save)].into_iter().flatten().collect();
+        };
+        let others = name != me;
+        [
+            (owner && others).then_some(RoomChoice::Kick),
+            (owner && others).then_some(RoomChoice::HandOver),
+            Some(RoomChoice::Information),
+            (others && !friend(name)).then_some(RoomChoice::Friend),
+            owner.then_some(RoomChoice::Setup),
+        ]
+        .into_iter()
+        .flatten()
+        .collect()
     }
 
     /// The owner's choices for member `row`: kick, hand over (none for the owner's own name or a non-owner).
@@ -341,6 +439,9 @@ impl Room {
             layer.texts.push((line.clone(), at([4.0, TITLE_HEIGHT + 5.0 + row as f32 * LINE]), *color));
         }
         for (row, (name, owner)) in self.members.iter().enumerate().take(rows) {
+            if self.picked == Some(row) {
+                layer.sprites.push((&assets.member_picked, at([divider + 2.0, TITLE_HEIGHT + 5.0 + row as f32 * LINE]), [width - divider - 4.0, LINE]));
+            }
             let name = window::fit(font, name, width - divider - 6.0);
             layer.texts.push((name, at([divider + 4.0, TITLE_HEIGHT + 5.0 + row as f32 * LINE]), if *owner { OWNER } else { [0, 0, 0] }));
         }
@@ -667,6 +768,40 @@ mod tests {
         assert_eq!(make.settings(), kept);
         assert_eq!(kept.sign(), Sign { id: 0, users: 1, ..sign.clone() });
         assert_eq!(Settings::from_sign(&sign), Settings { password: String::new(), ..kept });
+    }
+
+    #[test]
+    fn picks_a_member_for_whispers_and_the_menu() {
+        use RoomChoice::*;
+        let sign = Sign { id: 7, limit: 20, users: 3, kind: 1, title: "QA room".into() };
+        let mut room = Room::new(sign, vec![("Owner".into(), true), ("Guest".into(), false), ("Pal".into(), false)], ROOM_SIZE);
+        let friend = |name: &str| name == "Pal";
+        // No row picked: the owner's Room Setup and everyone's save; lines go to the room.
+        assert_eq!((room.menu("Owner", friend), room.menu("Guest", friend)), (vec![Setup, Save], vec![Save]));
+        assert_eq!(room.whisper_to("Guest", "hi"), None);
+        // The owner picks a guest: kick, hand over, information, friend, Room Setup; a friend already isn't offered again.
+        room.picked = Some(1);
+        assert_eq!(room.menu("Owner", friend), vec![Kick, HandOver, Information, Friend, Setup]);
+        room.picked = Some(2);
+        assert_eq!(room.menu("Owner", friend), vec![Kick, HandOver, Information, Setup]);
+        // A member on another member, and anyone on their own row.
+        assert_eq!(room.menu("Guest", friend), vec![Information]);
+        room.picked = Some(0);
+        assert_eq!((room.menu("Guest", friend), room.menu("Owner", friend)), (vec![Information, Friend], vec![Information, Setup]));
+        // A picked member gets the line as a whisper, unless it's us or a / command.
+        assert_eq!(room.whisper_to("Guest", "hi"), Some("Owner".into()));
+        assert_eq!([room.whisper_to("Owner", "hi"), room.whisper_to("Guest", "/q")], [None, None]);
+        assert_eq!([Kick, HandOver, Information, Friend, Setup, Save].map(RoomChoice::message), [127, 128, 129, 358, 126, 312]);
+    }
+
+    #[test]
+    fn names_the_saved_talk_after_the_room() {
+        let folder = Path::new("Chat");
+        assert_eq!(save_path(folder, "QA room", |_| false), folder.join("QA room.txt"));
+        // Characters a file name can't hold become _, and a taken name is numbered.
+        assert_eq!(save_path(folder, "a/b:c*?\"<>|\\", |_| false), folder.join("a_b_c_______.txt"));
+        let taken = [folder.join("QA.txt"), folder.join("QA001.txt")];
+        assert_eq!(save_path(folder, "QA", |path| taken.iter().any(|taken| taken == path)), folder.join("QA002.txt"));
     }
 
     #[test]

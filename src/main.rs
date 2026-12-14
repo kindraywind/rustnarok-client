@@ -821,9 +821,6 @@ const CAST_SQUARE_LIFT: f32 = 0.2;
 const GROUND_CURSOR_TINT: [f32; 4] = [0.0, 1.0, 170.0 / 255.0, 102.0 / 255.0];
 /// Routes the player starts may use the Kafra and the airship, not scrolls.
 const NAVI_SERVICES: u8 = 101;
-/// The room owner's menu: "Give Master Authority", "Kick Character Out".
-const ROOM_HAND_OVER: usize = 128;
-const ROOM_KICK: usize = 127;
 /// Words over a head stay this long.
 const SPEECH_TIME: Duration = Duration::from_secs(5);
 /// Spirit spheres and coins: how far from the body they circle, how high, how fast (radians a second), and how
@@ -2441,6 +2438,10 @@ enum Choice {
     RoomSetup,
     /// The room maker's size, picked from its drop-down.
     RoomLimit(u16),
+    /// The member list's View Information, register the member (by row) as a friend, and save the room's talk.
+    RoomInformation,
+    RoomFriend(usize),
+    RoomSave,
     /// A tracked quest: its details in the quest window, or put it aside.
     QuestInfo(u32),
     QuestAside(u32),

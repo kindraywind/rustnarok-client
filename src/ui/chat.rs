@@ -2542,6 +2542,9 @@ pub enum Command {
     // ponytail: the commands' names are ours.
     CashShop,
     BattleQueue,
+    /// /q: leave the chat room we're in. /chat: the room maker, as Alt+C opens it.
+    LeaveRoom,
+    MakeRoom,
 }
 
 /// Where a sent line goes, in the game's order.
@@ -2668,6 +2671,8 @@ pub fn command(text: &str) -> Option<Command> {
         "/away" => Command::Away,
         "/cashshop" => Command::CashShop,
         "/battleground" => Command::BattleQueue,
+        "/q" | "/ㅂ" => Command::LeaveRoom,
+        "/chat" | "/채팅방" | "/coxldqkd" | "/촘ㅅ" => Command::MakeRoom,
         _ => return None,
     })
 }
@@ -3581,6 +3586,13 @@ mod tests {
         for text in ["/h", "/help"] {
             assert_eq!(command(text), Some(Command::Help));
         }
+        for text in ["/q", "/ㅂ"] {
+            assert_eq!(command(text), Some(Command::LeaveRoom));
+        }
+        for text in ["/chat", "/채팅방", "/coxldqkd", "/촘ㅅ"] {
+            assert_eq!(command(text), Some(Command::MakeRoom));
+        }
+        assert_eq!([command("/quit"), command("/chatroom")], [None, None]);
         for text in ["/w", "/who", "/player"] {
             assert_eq!(command(text), Some(Command::Who));
         }

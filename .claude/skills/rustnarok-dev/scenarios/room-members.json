@@ -1,0 +1,268 @@
+{
+  "about": "The room's member list (issue #1513): the second joins the first's room. With no row picked the right click offers Save Chat as Text File; a left click closes that menu and the next picks the first's row, and the right click is about them: View Information (box 191) and Register as a Friend. With the row picked, a line typed in the room goes to the first as a whisper, not into the room. The owner's Save Chat as Text File writes the room's talk to Chat/<title>.txt. The second leaves with /q typed in the room's line; the owner's /chat there opens the room maker; the owner leaves by the close button.",
+  "account": "",
+  "slot": 0,
+  "second": {
+    "account": "2",
+    "slot": 0
+  },
+  "steps": [
+    {
+      "say": "@warp alberta 138 128"
+    },
+    {
+      "settle": 1500
+    },
+    {
+      "as": "second",
+      "say": "@warp alberta 141 128"
+    },
+    {
+      "as": "second",
+      "settle": 2000
+    },
+    {
+      "key": "Alt+C"
+    },
+    {
+      "wait": 400
+    },
+    {
+      "type": "QA members"
+    },
+    {
+      "key": "Enter"
+    },
+    {
+      "wait": 1500
+    },
+    {
+      "expect": {
+        "chat": "Room has been successfully created."
+      }
+    },
+    {
+      "as": "second",
+      "click_on": {
+        "button": "room_sign"
+      },
+      "count": 2
+    },
+    {
+      "wait": 1500
+    },
+    {
+      "as": "second",
+      "expect": {
+        "windows_open": [
+          "ChatRoom"
+        ],
+        "state": {
+          "room.members": 2,
+          "room.picked": null
+        }
+      }
+    },
+    {
+      "as": "second",
+      "type": "hello room"
+    },
+    {
+      "as": "second",
+      "key": "Enter"
+    },
+    {
+      "wait": 800
+    },
+    {
+      "as": "second",
+      "click_on": {
+        "button": "room_member_{first}"
+      },
+      "button": "right"
+    },
+    {
+      "wait": 300
+    },
+    {
+      "as": "second",
+      "shot": "no-row-menu",
+      "threshold": 5
+    },
+    {
+      "as": "second",
+      "click_on": {
+        "button": "room_member_{first}"
+      }
+    },
+    {
+      "as": "second",
+      "expect": {
+        "state": {
+          "room.picked": null
+        }
+      }
+    },
+    {
+      "as": "second",
+      "click_on": {
+        "button": "room_member_{first}"
+      }
+    },
+    {
+      "as": "second",
+      "expect": {
+        "state": {
+          "room.picked": "{first}"
+        }
+      }
+    },
+    {
+      "as": "second",
+      "click_on": {
+        "button": "room_member_{first}"
+      },
+      "button": "right"
+    },
+    {
+      "wait": 300
+    },
+    {
+      "as": "second",
+      "shot": "member-row-menu",
+      "threshold": 5
+    },
+    {
+      "as": "second",
+      "click_on": {
+        "menu_item": "View Information"
+      }
+    },
+    {
+      "wait": 300
+    },
+    {
+      "as": "second",
+      "expect": {
+        "windows_open": [
+          "Notice"
+        ]
+      }
+    },
+    {
+      "as": "second",
+      "key": "Enter"
+    },
+    {
+      "as": "second",
+      "type": "just for you"
+    },
+    {
+      "as": "second",
+      "key": "Enter"
+    },
+    {
+      "wait": 1000
+    },
+    {
+      "expect": {
+        "chat": "just for you"
+      }
+    },
+    {
+      "as": "second",
+      "move": [
+        1000,
+        740
+      ]
+    },
+    {
+      "as": "second",
+      "shot": "whispered",
+      "threshold": 5
+    },
+    {
+      "click_on": {
+        "button": "room_member_{second}"
+      },
+      "button": "right"
+    },
+    {
+      "wait": 300
+    },
+    {
+      "click_on": {
+        "menu_item": "Save Chat"
+      }
+    },
+    {
+      "wait": 300
+    },
+    {
+      "expect": {
+        "chat": "is Saved."
+      }
+    },
+    {
+      "as": "second",
+      "type": "/q"
+    },
+    {
+      "as": "second",
+      "key": "Enter"
+    },
+    {
+      "wait": 1000
+    },
+    {
+      "as": "second",
+      "expect": {
+        "windows_closed": [
+          "ChatRoom"
+        ]
+      }
+    },
+    {
+      "expect": {
+        "state": {
+          "room.members": 1
+        }
+      }
+    },
+    {
+      "type": "/chat"
+    },
+    {
+      "key": "Enter"
+    },
+    {
+      "wait": 300
+    },
+    {
+      "expect": {
+        "windows_open": [
+          "RoomMake",
+          "ChatRoom"
+        ]
+      }
+    },
+    {
+      "key": "Escape"
+    },
+    {
+      "click_on": {
+        "button": "room_close"
+      }
+    },
+    {
+      "wait": 800
+    },
+    {
+      "expect": {
+        "windows_closed": [
+          "ChatRoom"
+        ]
+      }
+    }
+  ]
+}

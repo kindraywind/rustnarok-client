@@ -571,6 +571,13 @@ impl App {
                 }
                 // The owner's Room Setup: the make window, filled from the room.
                 Some(Choice::RoomSetup) => game.room_make = game.room.is_some().then(|| chatroom::Make::setup(&game.room_settings)),
+                Some(Choice::RoomInformation) => game.question_box = Some(BoxQuestion::Notice(chatroom::NOT_YET)),
+                Some(Choice::RoomFriend(row)) => {
+                    if let Some((name, _)) = game.room.as_ref().and_then(|room| room.members.get(row)) {
+                        let _ = game.session.add_friend(&name.clone());
+                    }
+                }
+                Some(Choice::RoomSave) => game.save_room_talk(),
                 Some(Choice::RoomLimit(limit)) => {
                     if let Some(make) = &mut game.room_make {
                         make.limit = limit;
@@ -662,6 +669,8 @@ impl App {
                         let _ = game.session.leave_chat_room();
                     }
                     Some(chatroom::RoomHit::Title(title)) => room.frame.click_title(title),
+                    // A member's row: picked, for the line's whisper and the right-click menu.
+                    Some(chatroom::RoomHit::Members(Some(row))) => room.picked = Some(row),
                     _ => {}
                 }
             }
@@ -2137,23 +2146,33 @@ impl App {
         {
             select.open_menu(self.cursor, &self.font, &self.messages);
         }
-        // The room owner's right click in the member list: on another member's name kick them out or hand the room
-        // over, and anywhere in it Room Setup.
+        // A right click in the room's member list: the menu for the row the last left click picked (the right press
+        // picks none), by our role in the room.
         if let Scene::Game(game) = &mut self.scene
             && state == ElementState::Released
             && let Some((start, None)) = game.right_press
             && (start[0] - self.cursor[0]).abs() + (start[1] - self.cursor[1]).abs() < 4.0
             && let Some(room) = &game.room
-            && let Some(chatroom::RoomHit::Members(row)) = room.hit(self.cursor)
-            && room.owned_by(&game.me.name)
+            && let Some(chatroom::RoomHit::Members(_)) = room.hit(self.cursor)
         {
             game.right_press = None;
-            let label = |message: usize| self.messages.get(message).cloned().unwrap_or_default();
-            let mut choices = Vec::new();
-            if let Some(row) = row.filter(|&row| room.member_choices(row, &game.me.name).is_some()) {
-                choices.extend([Some((label(ROOM_KICK), Choice::RoomKick(row))), Some((label(ROOM_HAND_OVER), Choice::RoomOwner(row)))]);
-            }
-            choices.push(Some((label(chatroom::ROOM_SETUP), Choice::RoomSetup)));
+            let row = room.picked.unwrap_or_default();
+            let friend = |name: &str| game.friends.iter().any(|friend| friend.name == name);
+            let choices = room
+                .menu(&game.me.name, friend)
+                .into_iter()
+                .map(|choice| {
+                    let picked = match choice {
+                        chatroom::RoomChoice::Kick => Choice::RoomKick(row),
+                        chatroom::RoomChoice::HandOver => Choice::RoomOwner(row),
+                        chatroom::RoomChoice::Information => Choice::RoomInformation,
+                        chatroom::RoomChoice::Friend => Choice::RoomFriend(row),
+                        chatroom::RoomChoice::Setup => Choice::RoomSetup,
+                        chatroom::RoomChoice::Save => Choice::RoomSave,
+                    };
+                    Some((self.messages.get(choice.message()).cloned().unwrap_or_default(), picked))
+                })
+                .collect();
             game.menu = Some(menu::Menu::new(self.cursor, choices, &self.font));
             return;
         }
@@ -4194,6 +4213,8 @@ impl App {
         } else {
             event
         };
+        // A / line typed in a chat room's line, run as the chat line runs it after the match.
+        let mut room_command = None;
         match &mut self.scene {
             Scene::Login => {
                 self.blink_start = Instant::now();
@@ -4495,8 +4516,13 @@ impl App {
                 match key {
                     Key::Named(NamedKey::Enter) => {
                         let text = std::mem::take(&mut room.input);
-                        if !text.trim().is_empty() {
-                            let _ = game.session.chat(&game.me.name, text.trim());
+                        let text = text.trim();
+                        if let Some(name) = room.whisper_to(&game.me.name, text) {
+                            game.whisper_room_member(&name, text);
+                        } else if text.starts_with('/') {
+                            room_command = Some(text.to_owned());
+                        } else if !text.is_empty() {
+                            let _ = game.session.chat(&game.me.name, text);
                         }
                     }
                     Key::Named(NamedKey::Backspace) => {
@@ -4782,6 +4808,16 @@ impl App {
                 _ => {}
             },
             Scene::Waiting(..) | Scene::Quit => {}
+        }
+        // The room's line runs the chat line's commands; what's typed in the chat line stays there.
+        if let Some(text) = room_command
+            && let Scene::Game(game) = &mut self.scene
+        {
+            let kept = std::mem::replace(&mut game.chat.input, text);
+            self.send_chat_input(false, false);
+            if let Scene::Game(game) = &mut self.scene {
+                game.chat.input = kept;
+            }
         }
     }
 }
