@@ -2648,12 +2648,13 @@ impl Game {
         }
     }
 
-    /// Uploads the master's picked emblem file: refused with a box if it isn't a 24 x 24 BMP, or while one is on its
-    /// way; nothing if it can't be read.
+    /// Uploads the master's picked emblem file: refused with a box if it isn't a 24 x 24 BMP or GIF, or while one is on
+    /// its way; nothing if it can't be read.
     pub(crate) fn upload_emblem(&mut self, row: usize) {
         let (Some(guild), Some(name)) = (&self.guild, self.guild_window.emblem_files.get(row)) else { return };
+        let Some(kind) = guild::image_type(name) else { return };
         let Ok(file) = std::fs::read(std::path::Path::new(guild::EMBLEM_FOLDER).join(name)) else { return };
-        if let Some(refused) = guild::emblem_refusal(&file) {
+        if let Some(refused) = guild::emblem_refusal(&file, kind) {
             self.question_box = Some(BoxQuestion::Notice(refused));
         } else if self.emblem_upload.is_some() {
             self.question_box = Some(BoxQuestion::Notice(guild::UPLOAD_BUSY));
@@ -2661,7 +2662,7 @@ impl Game {
             let (address, auth, guild) = (self.booking_web.0.clone(), self.booking_web.1.clone(), guild.id);
             let (answer, answers) = std::sync::mpsc::channel();
             self.emblem_upload = Some(answers);
-            std::thread::spawn(move || answer.send(guild::upload_emblem(&address, &auth, guild, file)));
+            std::thread::spawn(move || answer.send(guild::upload_emblem(&address, &auth, guild, file, kind)));
         }
     }
 
