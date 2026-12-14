@@ -41,21 +41,44 @@ const ROOM_FOOTER: f32 = 21.0;
 const TYPED_BOX: [f32; 2] = [3.0, 18.0];
 const TYPED_FILL: [u8; 4] = [0xF2, 0xF2, 0xF2, 0xFF];
 const LINE: f32 = 14.0;
-const ROOM_POSITION: [f32; 2] = [100.0, 100.0];
-pub const OWN_LINE: [u8; 3] = [0x31, 0x59, 0x37];
-pub const JOIN_LINE: [u8; 3] = [0x41, 0x6D, 0x6C];
-pub const LEAVE_LINE: [u8; 3] = [0x48, 0x1B, 0x22];
-const OWNER: [u8; 3] = [0x36, 0x71, 0x6D];
+/// Where the room window first opens; after that, where it was left.
+pub const ROOM_POSITION: [f32; 2] = [500.0, 180.0];
+/// The room's colours: our talk, others' talk, "(name) has entered." and the owner's name, "has left." and
+/// "was kicked out.".
+pub const OWN_LINE: [u8; 3] = [0, 120, 0];
+pub const OTHER_LINE: [u8; 3] = [34, 34, 34];
+pub const JOIN_LINE: [u8; 3] = [0, 128, 128];
+pub const LEAVE_LINE: [u8; 3] = [128, 0, 0];
+const OWNER: [u8; 3] = [0, 128, 128];
+/// What the room's line takes, in code-page bytes.
+const LINE_BYTES: usize = 234;
 // ponytail: the member list's picked row is drawn as the friends list's; the game's list look isn't read.
 const PICKED: [u8; 4] = [0x73, 0x9C, 0xEF, 0xFF];
+/// The room maker and Room Setup: 280 x 120, its picture (labels, box outlines, footer) under the title bar, the
+/// controls over it, each a place and a size: the title (36 bytes), the limit box and its drop button, the kind box
+/// ("Chat Room", its only entry) and its button, the Public and Private radios, the password (8 bytes, always shown),
+/// OK and Cancel.
 const MAKE_SIZE: [f32; 2] = [280.0, 120.0];
-const MAKE_FOOTER: f32 = 27.0;
 const BUTTON: [f32; 2] = [42.0, 20.0];
+const MAKE_TITLE_BOX: ([f32; 2], [f32; 2]) = ([45.0, 24.0], [228.0, 16.0]);
+const MAKE_LIMIT_BOX: ([f32; 2], [f32; 2]) = ([48.0, 49.0], [68.0, 14.0]);
+const MAKE_LIMIT_DROP: [f32; 2] = [119.0, 46.0];
+const MAKE_KIND_BOX: ([f32; 2], [f32; 2]) = ([187.0, 49.0], [68.0, 14.0]);
+const MAKE_KIND_DROP: [f32; 2] = [256.0, 46.0];
+const MAKE_PUBLIC: ([f32; 2], [f32; 2]) = ([44.0, 70.0], [40.0, 12.0]);
+const MAKE_PRIVATE: ([f32; 2], [f32; 2]) = ([96.0, 70.0], [52.0, 12.0]);
+const MAKE_PASSWORD: ([f32; 2], [f32; 2]) = ([182.0, 70.0], [90.0, 16.0]);
+const MAKE_OK: [f32; 2] = [189.0, 96.0];
+const MAKE_CANCEL: [f32; 2] = [234.0, 96.0];
+const TITLE_BYTES: usize = 36;
+/// The limit's pick list opens here in the window.
+const LIMIT_LIST: [f32; 2] = [45.0, 64.0];
+/// "Chat Room", the kind box's one entry.
+const KIND: usize = 130;
 /// Room sizes the limit drop-down offers, as "N Ppl" (131); a new room starts at the last.
 pub const LIMITS: [u16; 6] = [2, 3, 5, 10, 15, 20];
 const PPL: usize = 131;
-/// The limit box and its drop button beside it.
-const LIMIT_BOX: [f32; 2] = [68.0, 16.0];
+/// The limit and kind boxes' drop buttons.
 const DROP_BUTTON: [f32; 2] = [18.0, 18.0];
 /// The password box: 176 x 46, "Please enter Password." (15) over an 8-byte line, OK at (w - 55, h - 32).
 const PASSWORD_SIZE: [f32; 2] = [176.0, 46.0];
@@ -128,6 +151,8 @@ pub struct Assets {
     member_picked: Texture,
     /// The password box's line.
     password_fill: Texture,
+    /// The room maker's picture under its title bar.
+    make_back: Texture,
 }
 
 impl Assets {
@@ -147,6 +172,7 @@ impl Assets {
             typed: gpu.solid(TYPED_FILL),
             member_picked: gpu.solid(PICKED),
             password_fill: gpu.solid(PASSWORD_FILL),
+            make_back: image("basic_interface\\chatwin0_bg"),
         }
     }
 }
@@ -251,6 +277,18 @@ pub struct Room {
     grip: window::Grip,
 }
 
+/// Adds `text` to `field`, control characters left out, while it stays within `most` bytes of the code page.
+fn type_within(field: &mut String, text: &str, most: usize) {
+    let mut bytes: usize = field.chars().map(rustnarok_client::net::text_bytes).sum();
+    for character in text.chars().filter(|character| !character.is_control()) {
+        bytes += rustnarok_client::net::text_bytes(character);
+        if bytes > most {
+            break;
+        }
+        field.push(character);
+    }
+}
+
 /// A private room's password box, asked by a double click on its board: the system box with no title bar at
 /// ((W - 640)/2 + 200, 200 H / 480), its label, the typed line shown as `*` (8 bytes at most) and OK, which asks to
 /// enter with it. Enter presses OK; Esc closes it.
@@ -271,14 +309,7 @@ impl Password {
 
     /// Adds what's typed while the line stays within 8 bytes of the code page.
     pub fn type_text(&mut self, text: &str) {
-        let mut bytes: usize = self.typed.chars().map(rustnarok_client::net::text_bytes).sum();
-        for character in text.chars().filter(|character| !character.is_control()) {
-            bytes += rustnarok_client::net::text_bytes(character);
-            if bytes > PASSWORD_BYTES {
-                break;
-            }
-            self.typed.push(character);
-        }
+        type_within(&mut self.typed, text, PASSWORD_BYTES);
     }
 
     /// Over the box: Some(true) on OK, Some(false) elsewhere on it.
@@ -536,18 +567,26 @@ impl Room {
         for (row, (line, color)) in wrapped.iter().skip(wrapped.len().saturating_sub(rows)).enumerate() {
             layer.texts.push((line.clone(), at([4.0, TITLE_HEIGHT + 5.0 + row as f32 * LINE]), *color));
         }
-        for (row, (name, owner)) in self.members.iter().enumerate().take(rows) {
-            if self.picked == Some(row) {
-                layer.sprites.push((&assets.member_picked, at([divider + 2.0, TITLE_HEIGHT + 5.0 + row as f32 * LINE]), [width - divider - 4.0, LINE]));
-            }
-            let name = window::fit(font, name, width - divider - 6.0);
-            layer.texts.push((name, at([divider + 4.0, TITLE_HEIGHT + 5.0 + row as f32 * LINE]), if *owner { OWNER } else { [0, 0, 0] }));
-        }
         let typed_box = [TYPED_BOX[0], height - TYPED_BOX[1]];
         layer.sprites.push((&assets.typed, at(typed_box), [width - 30.0, 16.0]));
         let typed = if caret { format!("{}|", self.input) } else { self.input.clone() };
         layer.texts.push((typed, at(offset(typed_box, [2.0, ((16.0 - font.line_height()) / 2.0).floor()])), [0, 0, 0]));
         layer.sprites.push((grip, at([width - window::GRIP, height - window::GRIP]), grip.size));
+        // The members, whole names cut at the list's edge (no "...").
+        let [x, y] = at([divider + 1.0, TITLE_HEIGHT]);
+        layer.clipped(Some([x, y, width - divider - 2.0, lists]));
+        for (row, (name, owner)) in self.members.iter().enumerate().take(rows) {
+            if self.picked == Some(row) {
+                layer.sprites.push((&assets.member_picked, at([divider + 2.0, TITLE_HEIGHT + 5.0 + row as f32 * LINE]), [width - divider - 4.0, LINE]));
+            }
+            layer.texts.push((name.clone(), at([divider + 4.0, TITLE_HEIGHT + 5.0 + row as f32 * LINE]), if *owner { OWNER } else { [0, 0, 0] }));
+        }
+        layer.clipped(None);
+    }
+
+    /// Typing in the room's line: 234 bytes of the code page at most.
+    pub fn type_line(&mut self, text: &str) {
+        type_within(&mut self.input, text, LINE_BYTES);
     }
 }
 
@@ -661,43 +700,32 @@ impl Make {
         }
     }
 
+    /// At ((W - 640)/2 + 185, 300 H / 480): (377, 480) at 1024 x 768.
     fn corner() -> [f32; 2] {
-        [((screen()[0] - MAKE_SIZE[0]) / 2.0).floor(), ((screen()[1] - MAKE_SIZE[1]) / 2.0).floor()]
+        let [width, height] = screen();
+        [((width - 640.0) / 2.0 + 185.0).floor(), (300.0 * height / 480.0).floor()]
     }
 
-    /// The rows: title, then the limit, then open or private and the password.
-    fn places() -> [[f32; 2]; 3] {
-        [[7.0, TITLE_HEIGHT + 6.0], [7.0, TITLE_HEIGHT + 28.0], [7.0, TITLE_HEIGHT + 50.0]]
+    /// What each place in the window is, in the window: the title bar's close and Cancel cancel.
+    fn targets() -> [(&'static str, [f32; 2], [f32; 2], MakeHit); 8] {
+        let close = Frame::new([0.0; 2], MAKE_SIZE[0]).close_button();
+        [
+            ("room_make_close", close, window::BUTTON_SIZE, MakeHit::Cancel),
+            ("room_make_ok", MAKE_OK, BUTTON, MakeHit::Ok),
+            ("room_make_cancel", MAKE_CANCEL, BUTTON, MakeHit::Cancel),
+            ("room_make_title", MAKE_TITLE_BOX.0, MAKE_TITLE_BOX.1, MakeHit::Title),
+            ("room_make_limit", MAKE_LIMIT_DROP, DROP_BUTTON, MakeHit::Limit),
+            ("room_make_public", MAKE_PUBLIC.0, MAKE_PUBLIC.1, MakeHit::Public(true)),
+            ("room_make_private", MAKE_PRIVATE.0, MAKE_PRIVATE.1, MakeHit::Public(false)),
+            ("room_make_password", MAKE_PASSWORD.0, MAKE_PASSWORD.1, MakeHit::Password),
+        ]
     }
 
     pub fn hit(&self, cursor: [f32; 2]) -> Option<MakeHit> {
         let local = offset(cursor, Self::corner().map(|value| -value));
-        if !contains([0.0; 2], MAKE_SIZE, local) {
-            return None;
-        }
-        let [title, limit, mode] = Self::places();
-        let footer = MAKE_SIZE[1] - MAKE_FOOTER;
-        // The title bar's close is Cancel.
-        let close = Frame::new([0.0; 2], MAKE_SIZE[0]).close_button();
-        Some(if contains(close, window::BUTTON_SIZE, local) {
-            MakeHit::Cancel
-        } else if contains([MAKE_SIZE[0] - 110.0, footer + 4.0], BUTTON, local) {
-            MakeHit::Ok
-        } else if contains([MAKE_SIZE[0] - 60.0, footer + 4.0], BUTTON, local) {
-            MakeHit::Cancel
-        } else if contains(offset(title, [60.0, 0.0]), [200.0, 16.0], local) {
-            MakeHit::Title
-        } else if contains(offset(limit, [60.0 + LIMIT_BOX[0], -1.0]), DROP_BUTTON, local) {
-            MakeHit::Limit
-        } else if contains(offset(mode, [60.0, 0.0]), [50.0, 16.0], local) {
-            MakeHit::Public(true)
-        } else if contains(offset(mode, [110.0, 0.0]), [50.0, 16.0], local) {
-            MakeHit::Public(false)
-        } else if contains(offset(mode, [165.0, 0.0]), [95.0, 16.0], local) && !self.public {
-            MakeHit::Password
-        } else {
-            MakeHit::Window
-        })
+        // ponytail: the kind box has one entry, so its drop button opens nothing.
+        contains([0.0; 2], MAKE_SIZE, local)
+            .then(|| Self::targets().into_iter().find(|&(_, place, size, _)| contains(place, size, local)).map_or(MakeHit::Window, |(.., hit)| hit))
     }
 
     /// A click; true when OK asks to make the room.
@@ -719,34 +747,28 @@ impl Make {
 
     /// Where the limit's pick list opens: under its box.
     pub fn limit_list() -> [f32; 2] {
-        offset(Self::corner(), offset(Self::places()[1], [60.0, LIMIT_BOX[1] + 1.0]))
+        offset(Self::corner(), LIMIT_LIST)
     }
 
     /// The window's boxes and buttons on screen (for the test driver).
     pub fn button_boxes() -> Vec<(String, [f32; 4])> {
-        let [title, limit, mode] = Self::places();
-        let footer = MAKE_SIZE[1] - MAKE_FOOTER;
-        [
-            ("room_make_title", offset(title, [60.0, 0.0]), [200.0, 16.0]),
-            ("room_make_limit", offset(limit, [60.0 + LIMIT_BOX[0], -1.0]), DROP_BUTTON),
-            ("room_make_public", offset(mode, [60.0, 0.0]), [50.0, 16.0]),
-            ("room_make_private", offset(mode, [110.0, 0.0]), [50.0, 16.0]),
-            ("room_make_password", offset(mode, [165.0, 0.0]), [95.0, 16.0]),
-            ("room_make_ok", [MAKE_SIZE[0] - 110.0, footer + 4.0], BUTTON),
-            ("room_make_cancel", [MAKE_SIZE[0] - 60.0, footer + 4.0], BUTTON),
-        ]
-        .into_iter()
-        .map(|(name, place, size)| {
-            let [x, y] = offset(Self::corner(), place);
-            (name.to_owned(), [x, y, size[0], size[1]])
-        })
-        .collect()
+        Self::targets()
+            .into_iter()
+            .skip(1)
+            .map(|(name, place, size, _)| {
+                let [x, y] = offset(Self::corner(), place);
+                (name.to_owned(), [x, y, size[0], size[1]])
+            })
+            .collect()
     }
 
+    /// Typing: the title takes 36 bytes of the code page, the password 8.
     pub fn type_text(&mut self, text: &str) {
-        let (field, most) = if self.on_password { (&mut self.password, 8) } else { (&mut self.title, 32) };
-        let room = most - field.chars().count().min(most);
-        field.extend(text.chars().filter(|character| !character.is_control()).take(room));
+        if self.on_password {
+            type_within(&mut self.password, text, PASSWORD_BYTES);
+        } else {
+            type_within(&mut self.title, text, TITLE_BYTES);
+        }
     }
 
     pub fn backspace(&mut self) {
@@ -767,39 +789,29 @@ impl Make {
             frame
         };
         frame.draw_title(layer, chrome, message(if self.editing { ROOM_SETUP } else { MAKE_TITLE }), pointer.0);
-        chrome.draw_body(layer, corner, MAKE_SIZE);
-        let [title, limit, mode] = Self::places();
-        let field = |layer: &mut Layer<'a>, place: [f32; 2], width: f32, text: String| {
-            layer.sprites.push((&chrome.border, at(offset(place, [-1.0, -1.0])), [width + 2.0, 18.0]));
-            layer.sprites.push((&chrome.white, at(place), [width, 16.0]));
-            layer.texts.push((text, at(offset(place, [3.0, 1.0])), [0, 0, 0]));
-        };
-        let typed = |text: &str, on: bool| if on && caret { format!("{text}|") } else { text.to_owned() };
-        layer.texts.push(("Title :".to_owned(), at(offset(title, [0.0, 1.0])), [0, 0, 0]));
-        field(layer, offset(title, [60.0, 0.0]), 200.0, typed(&self.title, !self.on_password));
-        layer.texts.push(("Limit :".to_owned(), at(offset(limit, [0.0, 1.0])), [0, 0, 0]));
-        // ponytail: the limit box and its button stand where this window's own rows put them, not the game's places.
-        field(layer, offset(limit, [60.0, 0.0]), LIMIT_BOX[0], limit_label(self.limit, messages));
-        let drop = offset(limit, [60.0 + LIMIT_BOX[0], -1.0]);
-        let look = if self.hit(pointer.0) == Some(MakeHit::Limit) { 1 + usize::from(pointer.1) } else { 0 };
-        layer.sprites.push((&assets.drop[look], at(drop), DROP_BUTTON));
-        layer.texts.push((message(130).to_owned(), at(offset(limit, [160.0, 1.0])), [0, 0, 0]));
-        for (public, x, label) in [(true, 60.0, PUBLIC), (false, 110.0, PRIVATE)] {
-            let radio = &assets.radio[usize::from(self.public == public)];
-            layer.sprites.push((radio, at(offset(mode, [x, 2.0])), radio.size));
-            layer.texts.push((message(label).to_owned(), at(offset(mode, [x + 15.0, 1.0])), [0, 0, 0]));
+        layer.sprites.push((&assets.make_back, at([0.0, TITLE_HEIGHT]), assets.make_back.size));
+        let typed = |text: String, on: bool| if on && caret { format!("{text}|") } else { text };
+        let stars = "*".repeat(self.password.chars().count());
+        for ((place, size), text) in [
+            (MAKE_TITLE_BOX, typed(self.title.clone(), !self.on_password)),
+            (MAKE_LIMIT_BOX, limit_label(self.limit, messages)),
+            (MAKE_KIND_BOX, message(KIND).to_owned()),
+            (MAKE_PASSWORD, typed(stars, self.on_password)),
+        ] {
+            layer.sprites.push((&assets.typed, at(place), size));
+            layer.texts.push((text, at(offset(place, [3.0, size[1] - 15.0])), [0, 0, 0]));
         }
-        if !self.public {
-            field(layer, offset(mode, [165.0, 0.0]), 90.0, typed(&"*".repeat(self.password.chars().count()), self.on_password));
-        }
-        let footer = MAKE_SIZE[1] - MAKE_FOOTER;
-        chrome.draw_footer(layer, at([0.0, MAKE_SIZE[1]]), MAKE_SIZE[0], MAKE_FOOTER);
         let hit = self.hit(pointer.0);
-        for (images, place, target) in
-            [(&assets.ok, [MAKE_SIZE[0] - 110.0, footer + 4.0], MakeHit::Ok), (&assets.cancel, [MAKE_SIZE[0] - 60.0, footer + 4.0], MakeHit::Cancel)]
-        {
-            let look = if hit == Some(target) { 1 + usize::from(pointer.1) } else { 0 };
-            layer.sprites.push((&images[look], at(place), BUTTON));
+        let look = |target: MakeHit| if hit == Some(target) { 1 + usize::from(pointer.1) } else { 0 };
+        layer.sprites.push((&assets.drop[look(MakeHit::Limit)], at(MAKE_LIMIT_DROP), DROP_BUTTON));
+        layer.sprites.push((&assets.drop[0], at(MAKE_KIND_DROP), DROP_BUTTON));
+        for ((place, _), public, label) in [(MAKE_PUBLIC, true, PUBLIC), (MAKE_PRIVATE, false, PRIVATE)] {
+            let radio = &assets.radio[usize::from(self.public == public)];
+            layer.sprites.push((radio, at(place), radio.size));
+            layer.texts.push((message(label).to_owned(), at(offset(place, [radio.size[0] + 2.0, -1.0])), [0, 0, 0]));
+        }
+        for (images, place, target) in [(&assets.ok, MAKE_OK, MakeHit::Ok), (&assets.cancel, MAKE_CANCEL, MakeHit::Cancel)] {
+            layer.sprites.push((&images[look(target)], at(place), BUTTON));
         }
     }
 }
@@ -882,6 +894,15 @@ mod tests {
     }
 
     #[test]
+    fn takes_a_room_line_of_234_bytes() {
+        let mut room = Room::new(Sign { id: 1, limit: 20, users: 1, kind: 1, title: "Hi".into() }, Vec::new(), ROOM_SIZE);
+        assert_eq!(room.frame.position, ROOM_POSITION);
+        room.type_line(&"y".repeat(230));
+        room.type_line("z\rzzzzzz");
+        assert_eq!((room.input.len(), room.input.ends_with("zzzz")), (234, true));
+    }
+
+    #[test]
     fn titles_the_window_public_or_private() {
         let messages: Vec<String> = (0..=90)
             .map(|id| match id {
@@ -953,8 +974,18 @@ mod tests {
         let drop = boxes.iter().find(|(name, _)| name == "room_make_limit").unwrap().1;
         assert_eq!(make.hit([drop[0] + 9.0, drop[1] + 9.0]), Some(MakeHit::Limit));
         assert_eq!(make.hit([drop[0] - 9.0, drop[1] + 9.0]), Some(MakeHit::Window));
-        // The pick list opens under the limit box.
-        assert_eq!(Make::limit_list(), [drop[0] - LIMIT_BOX[0], drop[1] + 1.0 + LIMIT_BOX[1] + 1.0]);
+        // At 1024 x 768 the window is at (377, 480); the pick list opens under the limit box.
+        assert_eq!(Make::corner(), [377.0, 480.0]);
+        assert_eq!(drop, [377.0 + 119.0, 480.0 + 46.0, 18.0, 18.0]);
+        assert_eq!(Make::limit_list(), [377.0 + 45.0, 480.0 + 64.0]);
+        // The password box is there for a public room too; the kind box's button opens nothing.
+        assert_eq!(make.hit([377.0 + 183.0, 480.0 + 71.0]), Some(MakeHit::Password));
+        assert_eq!(make.hit([377.0 + 260.0, 480.0 + 50.0]), Some(MakeHit::Window));
+        assert_eq!(make.hit([377.0 + 46.0, 480.0 + 25.0]), Some(MakeHit::Title));
+        // The title takes 36 bytes.
+        make.type_text(&"x".repeat(40));
+        assert_eq!(make.title.len(), 36);
+        make.title = "Trade room".into();
         make.click(MakeHit::Public(false));
         make.type_text("123456789");
         assert_eq!(make.password, "12345678");

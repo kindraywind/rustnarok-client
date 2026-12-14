@@ -1096,6 +1096,9 @@ impl Game {
         if let Some(shop) = &self.shop {
             shop.keep_places(&mut self.shop_places);
         }
+        if let Some(room) = &self.room {
+            self.room_place = room.frame.position;
+        }
         if control::driven() {
             return;
         }
@@ -1115,6 +1118,7 @@ impl Game {
         places += &size_lines(self.inventory.size(), self.cart.size(), self.storage.rows(), self.shop_sizes);
         places += &format!("{STORAGE_CATEGORIES} 0 {} 0\n", self.storage.mask);
         places += &format!("{ROOM_SIZE} {} {} 0\n", self.room_size[0], self.room_size[1]);
+        places += &format!("{ROOM_PLACE} {} {} 0\n", self.room_place[0], self.room_place[1]);
         places += &format!("{VEND_SIZE} {} {} 0\n{SKILL_LIST_SIZE} 0 {} 0\n", self.vend_size.width, self.vend_size.rows, self.skill_window.list_rows());
         places += &format!("{ITEM_PLACE} {} {} 0\n{CARD_PLACE} {} {} 0\n", self.item_place[0], self.item_place[1], self.card_place[0], self.card_place[1]);
         places += &format!("{COMPANION_SKILLS_SIZE} {} {} 0\n", self.homunculus_skill_list.height(), self.mercenary_skill_list.height());
@@ -1218,6 +1222,12 @@ impl Game {
         }
         if let Some(&(size, _)) = saved.get(ROOM_SIZE) {
             self.room_size = chatroom::room_size(size);
+        }
+        if let Some(&([x, y], _)) = saved.get(ROOM_PLACE)
+            && (0.0..screen()[0]).contains(&x)
+            && (0.0..screen()[1]).contains(&y)
+        {
+            self.room_place = [x, y];
         }
         if let Some(&([width, rows], _)) = saved.get(VEND_SIZE) {
             self.vend_size = vend::GridSize::clamped(width, rows as usize);
@@ -3277,6 +3287,7 @@ impl Game {
             || self.mail.typing()
             || self.macro_window.as_ref().is_some_and(|window| window.editing.is_some())
             || self.room_make.is_some()
+            || self.room_password.is_some()
             || self.room.is_some()
             || self.cashshop.as_ref().is_some_and(|shop| shop.typing)
             || self.bank.as_ref().is_some_and(|bank| bank.typing)
@@ -3710,8 +3721,17 @@ impl Game {
 
     /// The room window, made from the kept settings when the server talks of our room and none is open.
     pub(crate) fn room_window(&mut self) -> &mut chatroom::Room {
-        let (sign, size) = (self.room_settings.sign(), self.room_size);
-        self.room.get_or_insert_with(|| chatroom::Room::new(sign, Vec::new(), size))
+        if self.room.is_none() {
+            self.room = Some(self.room_at_place(self.room_settings.sign(), Vec::new()));
+        }
+        self.room.as_mut().unwrap()
+    }
+
+    /// A room window at the size and place the last one was left at.
+    pub(crate) fn room_at_place(&self, sign: chatroom::Sign, members: Vec<(String, bool)>) -> chatroom::Room {
+        let mut room = chatroom::Room::new(sign, members, self.room_size);
+        room.frame.position = self.room_place;
+        room
     }
 
     /// Locks our side of the deal in, with the zeny typed (no more than carried; 0 too).
