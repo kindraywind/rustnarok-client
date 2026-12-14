@@ -392,6 +392,7 @@ pub fn left_alone(id: WindowId) -> bool {
             | Memorial
             | SellHistory
             | AwayMessage
+            | Whisper
             | PartyInvite
             | GuildInvite
             | FriendAsked
@@ -769,6 +770,7 @@ mod tests {
             Memorial,
             SellHistory,
             AwayMessage,
+            Whisper,
             PartyInvite,
             GuildInvite,
             FriendAsked,
@@ -777,9 +779,7 @@ mod tests {
         ] {
             assert!(left_alone(id), "{id:?}");
         }
-        for id in
-            [Inventory, Shop, Stylist, Bank, CashShop, VendSetup, DealChoice, GameMenu, QuestNotice, ChatSettings, PartyBooking, Navigation, Whisper, RoomMake]
-        {
+        for id in [Inventory, Shop, Stylist, Bank, CashShop, VendSetup, DealChoice, GameMenu, QuestNotice, ChatSettings, PartyBooking, Navigation, RoomMake] {
             assert!(!left_alone(id), "{id:?}");
         }
     }

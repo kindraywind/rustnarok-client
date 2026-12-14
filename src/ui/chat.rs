@@ -793,10 +793,10 @@ pub struct Assets {
     tab_settings: [Texture; 2],
     /// A torn-off window's "put back" button and its resize grip.
     attach: [Texture; 2],
-    grip: Texture,
+    pub grip: Texture,
     /// The lock at the strip's right: locked and not.
     lock: [Texture; 2],
-    dark: Texture,
+    pub dark: Texture,
     tab_dark: Texture,
     darker: Texture,
     white: Texture,
@@ -816,7 +816,7 @@ pub struct Assets {
     mode_icon: [Texture; 2],
     /// The tab settings window's rows, on and off, and its "all on" box, off and on.
     shown_kind: [Texture; 2],
-    all_box: [Texture; 2],
+    pub all_box: [Texture; 2],
 }
 
 impl Assets {

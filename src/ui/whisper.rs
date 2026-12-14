@@ -8,12 +8,13 @@ use std::path::{Path, PathBuf};
 use rustnarok_client::text::Font;
 
 use crate::line_edit::{Caret, History, Move};
-use crate::window::{Chrome, Frame, TITLE_HEIGHT, TitleHit};
+use crate::render::Texture;
+use crate::window::{self, Chrome, Frame, TITLE_HEIGHT, TitleHit};
 use crate::{Layer, contains, screen};
 
 /// "Save Chat as Text File", "Register as a Friend".
-const SAVE_MESSAGE: usize = 312;
-const FRIEND_MESSAGE: usize = 358;
+pub const SAVE_MESSAGE: usize = 312;
+pub const FRIEND_MESSAGE: usize = 358;
 /// "Open 1:1 Chat between Friends", "…between Strangers".
 const FRIENDS_MESSAGE: usize = 359;
 const STRANGERS_MESSAGE: usize = 361;
@@ -89,8 +90,18 @@ pub const NEW_WINDOW_SOUND: &str = "Msg_NewMsg.wav";
 /// Every whisper line, in or out, goes to the 1:1 windows first (`Talks::offer` with `line`). When a window takes it the
 /// chat window shows nothing, but the chat's full log still keeps `record`: the control socket's `chat` and `chat_recent`
 /// list every whisper there for the scripts that read them. Otherwise `record` is a chat line as before.
-pub fn route(talks: &mut Talks, chat: &mut crate::chat::Chat, name: &str, line: String, record: String, opens: bool, kind: crate::chat::Kind) -> Offer {
-    let offer = talks.offer(name, line, opens);
+#[allow(clippy::too_many_arguments)]
+pub fn route(
+    talks: &mut Talks,
+    chat: &mut crate::chat::Chat,
+    name: &str,
+    line: String,
+    own: bool,
+    record: String,
+    opens: bool,
+    kind: crate::chat::Kind,
+) -> Offer {
+    let offer = talks.offer(name, line, own, opens);
     if offer.taken {
         chat.record(record, crate::WHISPER_COLOR, kind);
     } else {
@@ -159,43 +170,39 @@ impl Away {
     }
 }
 
-// ponytail: 220×168, starting at (160, 140) and stepped 24px so a second window stays visible. The menu is two
-// text rows under a "Menu" button; the client's own frame and menu art would replace this.
-const WIDTH: f32 = 220.0;
-const HEIGHT: f32 = 168.0;
+/// The 1:1 window, as the game's: 280×120 at first; its corner grip takes it 280–504 wide and 120–376 high, 32 px a
+/// step. Under the title the log, (w − 2)×(h − 38) at (1, 17), over the 21-px footer with the input, (w − 30)×16 at
+/// (3, h − 18).
+pub const TALK_SIZE: [f32; 2] = [280.0, 120.0];
+const TALK_STEP: f32 = 32.0;
+const TALK_STEPS: [usize; 2] = [7, 8];
+/// The place and size the next window takes, until one is moved or resized: (0, 347), 280×120.
+pub const TALK_PLACE: [f32; 4] = [0.0, 347.0, TALK_SIZE[0], TALK_SIZE[1]];
+/// Each further window is this far down and right.
+const CASCADE: f32 = 17.0;
 const LINE: f32 = 14.0;
-const MENU_BUTTON: [f32; 2] = [WIDTH - 48.0, TITLE_HEIGHT + 3.0];
-const MENU_BUTTON_SIZE: [f32; 2] = [42.0, 14.0];
-const MENU_ROW: f32 = TITLE_HEIGHT + 20.0;
-const INPUT_BOX: ([f32; 2], [f32; 2]) = ([4.0, HEIGHT - 22.0], [WIDTH - 8.0, 16.0]);
-const LOG_TOP: f32 = TITLE_HEIGHT + 22.0;
-const LOG_BOTTOM: f32 = HEIGHT - 26.0;
+const LOG_AT: [f32; 2] = [1.0, TITLE_HEIGHT];
+const LOG_UNDER: f32 = 38.0;
+const INPUT_AT: [f32; 2] = [3.0, 18.0];
+const FOOTER: f32 = 21.0;
 const LINE_CAP: usize = 200;
-/// The log's text width and its rows.
-const LOG_WIDTH: f32 = WIDTH - 12.0;
-const LOG_ROWS: usize = ((LOG_BOTTOM - LOG_TOP) / LINE) as usize;
+/// Our own lines and the partner's.
+pub const OWN_LINE: [u8; 3] = [255, 255, 0];
+pub const PARTNER_LINE: [u8; 3] = [182, 221, 232];
 
 #[derive(Debug, PartialEq)]
 pub enum TalkHit {
     Title(TitleHit),
     Input,
-    Menu,
-    Save,
-    Friend,
+    /// The corner grip.
+    Resize,
     Window,
-}
-
-#[derive(Debug, PartialEq)]
-pub enum TalkClick {
-    Closed,
-    Save(String, Vec<String>),
-    Friend(String),
-    None,
 }
 
 struct Talk {
     partner: String,
-    lines: Vec<String>,
+    /// Each line, and whether it's ours.
+    lines: Vec<(String, bool)>,
     /// The input, edited like the chat line, with its own lines sent for Up / Down.
     input: String,
     caret: Caret,
@@ -203,14 +210,61 @@ struct Talk {
     /// The log's rows scrolled back from the newest.
     scroll: usize,
     typing: bool,
-    menu: bool,
     frame: Frame,
+    size: [f32; 2],
+    grip: window::Grip,
 }
 
-/// The open 1:1 windows. The last one is the front (Esc closes it).
-#[derive(Default)]
+impl Talk {
+    fn input_box(&self) -> ([f32; 2], [f32; 2]) {
+        ([INPUT_AT[0], self.size[1] - INPUT_AT[1]], [self.size[0] - 30.0, 16.0])
+    }
+
+    /// The log's text width and its rows.
+    fn log_width(&self) -> f32 {
+        self.size[0] - LOG_AT[0] * 2.0 - 8.0
+    }
+
+    fn log_rows(&self) -> usize {
+        ((self.size[1] - LOG_UNDER - 4.0) / LINE) as usize
+    }
+
+    /// Its place and size, as the next window takes them.
+    fn place(&self) -> [f32; 4] {
+        [self.frame.position[0], self.frame.position[1], self.size[0], self.size[1]]
+    }
+}
+
+/// A 1:1 window's size as far as the grip would take it.
+pub fn talk_size(asked: [f32; 2]) -> [f32; 2] {
+    [0, 1].map(|axis| TALK_SIZE[axis] + TALK_STEP * window::steps(asked[axis], TALK_SIZE[axis], TALK_STEP, TALK_STEPS[axis]) as f32)
+}
+
+/// Where a new 1:1 window goes with `open` already open: `place`'s corner 17 px down and right per open window while that
+/// stays 17 px inside the screen, else (17, 17) per open window while that does, else `place`'s corner.
+pub fn talk_place([x, y, width, height]: [f32; 4], open: usize, screen: [f32; 2]) -> [f32; 2] {
+    let step = CASCADE * open as f32;
+    let fits = |left: f32, top: f32| left > 0.0 && top > 0.0 && left + width < screen[0] - CASCADE && top + height < screen[1] - CASCADE;
+    if fits(x + step, y + step) {
+        [x + step, y + step]
+    } else if fits(step, step) {
+        [step, step]
+    } else {
+        [x, y]
+    }
+}
+
+/// The open 1:1 windows. The last one is the front.
 pub struct Talks {
     windows: Vec<Talk>,
+    /// Where the next window goes and its size: the last one moved or resized (saved with the window places).
+    pub place: [f32; 4],
+}
+
+impl Default for Talks {
+    fn default() -> Self {
+        Self { windows: Vec::new(), place: TALK_PLACE }
+    }
 }
 
 impl Talks {
@@ -233,14 +287,21 @@ impl Talks {
         self.windows.iter().filter(|talk| talk.frame.open).map(|talk| format!("Whisper:{}", talk.partner)).collect()
     }
 
-    /// Each window's partner, lines, input and whether the input has the caret, the front one last.
-    pub fn logs(&self) -> impl Iterator<Item = (&str, &[String], &str, bool)> {
-        self.windows.iter().map(|talk| (talk.partner.as_str(), talk.lines.as_slice(), talk.input.as_str(), talk.typing))
+    /// Each window's partner, lines, input, whether the input has the caret, and its place and size, the front one last.
+    pub fn logs(&self) -> impl Iterator<Item = (&str, Vec<&str>, &str, bool, [f32; 4])> {
+        self.windows
+            .iter()
+            .map(|talk| (talk.partner.as_str(), talk.lines.iter().map(|(line, _)| line.as_str()).collect(), talk.input.as_str(), talk.typing, talk.place()))
     }
 
     /// `partner`'s log, if their window is open.
     pub fn log_of(&self, partner: &str) -> Vec<String> {
-        self.index_of(partner).map(|index| self.windows[index].lines.clone()).unwrap_or_default()
+        self.index_of(partner).map(|index| self.windows[index].lines.iter().map(|(line, _)| line.clone()).collect()).unwrap_or_default()
+    }
+
+    /// The front window's partner.
+    pub fn front(&self) -> Option<&str> {
+        self.windows.last().map(|talk| talk.partner.as_str())
     }
 
     /// Opens that partner's window, or brings the open one to the front.
@@ -251,13 +312,11 @@ impl Talks {
         }
         if let Some(index) = self.index_of(partner) {
             self.bring_to_front(index);
-            let talk = self.windows.last_mut().unwrap();
-            talk.frame.open = true;
-            talk.frame.minimized = false;
+            self.windows.last_mut().unwrap().frame.open = true;
             return;
         }
-        let step = self.windows.len() as f32;
-        let mut frame = Frame::new([160.0 + step * 24.0, 140.0 + step * 24.0], WIDTH);
+        let size = talk_size([self.place[2], self.place[3]]);
+        let mut frame = Frame::new(talk_place([self.place[0], self.place[1], size[0], size[1]], self.windows.len(), screen()), size[0]);
         frame.open = true;
         self.windows.push(Talk {
             partner: partner.to_owned(),
@@ -267,21 +326,22 @@ impl Talks {
             history: History::default(),
             scroll: 0,
             typing: false,
-            menu: false,
             frame,
+            size,
+            grip: window::Grip::default(),
         });
     }
 
-    /// A whisper line for `name`'s window: an open one takes it and comes to the front; with none, one opens for it when
-    /// `opens` (the Friend Setup box for the sender's kind).
-    pub fn offer(&mut self, name: &str, line: String, opens: bool) -> Offer {
+    /// A whisper line for `name`'s window (`own`: ours): an open one takes it and comes to the front; with none, one opens
+    /// for it when `opens` (the Friend Setup box for the sender's kind).
+    pub fn offer(&mut self, name: &str, line: String, own: bool, opens: bool) -> Offer {
         let name = name.trim();
         let open = self.index_of(name).is_some();
         if name.is_empty() || !(open || opens) {
             return Offer::default();
         }
         self.ensure(name);
-        self.push_line(name, line);
+        self.push_line(name, line, own);
         Offer { taken: true, opened: !open }
     }
 
@@ -294,18 +354,14 @@ impl Talks {
         }
     }
 
-    pub fn push_line(&mut self, partner: &str, line: String) {
+    pub fn push_line(&mut self, partner: &str, line: String, own: bool) {
         let Some(talk) = self.windows.iter_mut().find(|talk| talk.partner.eq_ignore_ascii_case(partner)) else { return };
-        talk.lines.push(line);
+        talk.lines.push((line, own));
         talk.scroll = 0;
         if talk.lines.len() > LINE_CAP {
             let extra = talk.lines.len() - LINE_CAP;
             talk.lines.drain(0..extra);
         }
-    }
-
-    pub fn close_front(&mut self) {
-        self.windows.pop();
     }
 
     /// Closes `partner`'s window (`/q` typed in it).
@@ -319,8 +375,8 @@ impl Talks {
     pub fn wheel(&mut self, cursor: [f32; 2], rows: i32, font: &Font) -> bool {
         let Some((index, _)) = self.hit(cursor) else { return false };
         let talk = &mut self.windows[index];
-        let total = log_rows(&talk.lines, LOG_WIDTH, &|text| font.width(text)).len();
-        talk.scroll = scrolled(talk.scroll, rows, total, LOG_ROWS);
+        let total = log_rows(&talk.lines, talk.log_width(), &|text| font.width(text)).len();
+        talk.scroll = scrolled(talk.scroll, rows, total, talk.log_rows());
         true
     }
 
@@ -328,47 +384,46 @@ impl Talks {
         self.windows.iter().enumerate().rev().find_map(|(index, talk)| talk.hit(cursor).map(|hit| (index, hit)))
     }
 
-    pub fn click(&mut self, index: usize, hit: TalkHit, cursor: [f32; 2]) -> TalkClick {
+    /// Brings window `index` to the front.
+    pub fn raise(&mut self, index: usize) {
+        self.bring_to_front(index);
+    }
+
+    /// The button going down on window `index`: it comes to the front, and its title bar grabs it or its grip sizes it.
+    pub fn press(&mut self, index: usize, hit: TalkHit, cursor: [f32; 2]) {
         if index >= self.windows.len() {
-            return TalkClick::None;
+            return;
+        }
+        self.bring_to_front(index);
+        let talk = self.windows.last_mut().unwrap();
+        match hit {
+            TalkHit::Title(TitleHit::Title) => talk.frame.start_drag(cursor),
+            TalkHit::Resize => talk.grip.start(cursor, talk.size),
+            _ => {}
+        }
+    }
+
+    /// A click (the button let go) on window `index`: its close button closes it, its input takes the caret. Whether
+    /// it closed.
+    pub fn click(&mut self, index: usize, hit: TalkHit) -> bool {
+        if index >= self.windows.len() {
+            return false;
         }
         self.bring_to_front(index);
         let last = self.windows.len() - 1;
         match hit {
             TalkHit::Title(TitleHit::Close) => {
                 self.windows.remove(last);
-                TalkClick::Closed
-            }
-            TalkHit::Title(TitleHit::Title) => {
-                self.windows[last].frame.start_drag(cursor);
-                TalkClick::None
-            }
-            TalkHit::Title(TitleHit::Minimize) => {
-                self.windows[last].frame.minimized = !self.windows[last].frame.minimized;
-                TalkClick::None
+                return true;
             }
             TalkHit::Input => {
                 for (place, talk) in self.windows.iter_mut().enumerate() {
                     talk.typing = place == last;
                 }
-                TalkClick::None
             }
-            TalkHit::Menu => {
-                self.windows[last].menu = !self.windows[last].menu;
-                TalkClick::None
-            }
-            TalkHit::Save => {
-                let talk = &mut self.windows[last];
-                talk.menu = false;
-                TalkClick::Save(talk.partner.clone(), talk.lines.clone())
-            }
-            TalkHit::Friend => {
-                let partner = self.windows[last].partner.clone();
-                self.windows[last].menu = false;
-                TalkClick::Friend(partner)
-            }
-            TalkHit::Window => TalkClick::None,
+            _ => {}
         }
+        false
     }
 
     fn focused(&mut self) -> Option<&mut Talk> {
@@ -441,65 +496,76 @@ impl Talks {
 
     pub fn drag_to(&mut self, cursor: [f32; 2]) {
         for talk in &mut self.windows {
-            talk.frame.drag_to(cursor, HEIGHT);
+            talk.frame.drag_to(cursor, talk.size[1]);
         }
     }
 
+    /// Lets go of a held window; the next one opens where it was left.
     pub fn drop_drag(&mut self) -> bool {
-        self.windows.iter_mut().fold(false, |dragged, talk| talk.frame.drop_drag() | dragged)
+        let dropped = self.windows.iter_mut().find_map(|talk| talk.frame.drop_drag().then(|| talk.place()));
+        if let Some(place) = dropped {
+            self.place = place;
+        }
+        dropped.is_some()
+    }
+
+    /// While a grip is held, the window takes the size the pointer asks for; whether one is held.
+    pub fn resize_to(&mut self, cursor: [f32; 2]) -> bool {
+        let Some(talk) = self.windows.iter_mut().find(|talk| talk.grip.asked(cursor).is_some()) else { return false };
+        talk.size = talk_size(talk.grip.asked(cursor).unwrap());
+        talk.frame.set_width(talk.size[0]);
+        true
+    }
+
+    /// Lets go of a grip; the next window takes that size.
+    pub fn stop_resize(&mut self) -> bool {
+        let stopped = self.windows.iter_mut().find_map(|talk| talk.grip.stop().then(|| talk.place()));
+        if let Some(place) = stopped {
+            self.place = place;
+        }
+        stopped.is_some()
     }
 
     pub fn button_boxes(&self) -> Vec<(String, [f32; 4])> {
         let mut boxes = Vec::new();
-        for talk in &self.windows {
-            if !talk.frame.open || talk.frame.minimized {
-                continue;
-            }
+        for talk in self.windows.iter().filter(|talk| talk.frame.open) {
             let place = |at: [f32; 2], size: [f32; 2]| {
                 let [x, y] = talk.frame.at(at);
                 [x, y, size[0], size[1]]
             };
-            boxes.push((format!("whisper_input:{}", talk.partner), place(INPUT_BOX.0, INPUT_BOX.1)));
+            let (corner, size) = talk.input_box();
+            boxes.push((format!("whisper_input:{}", talk.partner), place(corner, size)));
             boxes.push((format!("whisper_close:{}", talk.partner), place(talk.frame.close_button(), crate::window::BUTTON_SIZE)));
-            boxes.push((format!("whisper_menu:{}", talk.partner), place(MENU_BUTTON, MENU_BUTTON_SIZE)));
-            if talk.menu {
-                boxes.push((format!("whisper_save:{}", talk.partner), place([4.0, MENU_ROW], [WIDTH - 8.0, LINE])));
-                boxes.push((format!("whisper_friend:{}", talk.partner), place([4.0, MENU_ROW + LINE], [WIDTH - 8.0, LINE])));
-            }
+            boxes.push((format!("whisper_grip:{}", talk.partner), place([talk.size[0] - window::GRIP, talk.size[1] - window::GRIP], [window::GRIP; 2])));
+            boxes.push((format!("whisper_log:{}", talk.partner), place(LOG_AT, [talk.size[0] - 2.0, talk.size[1] - LOG_UNDER])));
         }
         boxes
     }
 
-    /// Each window over the ones before it, its menu over its log; `caret` when the caret blinks on.
-    pub fn draw<'a>(&self, layer: &mut Layer<'a>, chrome: &'a Chrome, font: &Font, messages: &[String], pointer: ([f32; 2], bool), caret: bool) {
-        let label = |id: usize, fallback: &str| messages.get(id).filter(|text| !text.is_empty()).cloned().unwrap_or_else(|| fallback.to_owned());
+    /// Each window over the ones before it; `caret` when the caret blinks on.
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw<'a>(&self, layer: &mut Layer<'a>, chrome: &'a Chrome, assets: &'a crate::chat::Assets, font: &Font, pointer: ([f32; 2], bool), caret: bool) {
         let measure = |text: &str| font.width(text);
-        for talk in &self.windows {
-            if !talk.frame.open {
-                continue;
-            }
+        for talk in self.windows.iter().filter(|talk| talk.frame.open) {
             layer.esc(crate::escape::WindowId::Whisper);
-            talk.frame.draw_title(layer, chrome, &talk.partner, pointer.0);
-            if talk.frame.minimized {
-                continue;
-            }
             let at = |local: [f32; 2]| talk.frame.at(local);
-            layer.sprites.push((&chrome.white, at([0.0, TITLE_HEIGHT]), [WIDTH, HEIGHT - TITLE_HEIGHT]));
-            for x in [0.0, WIDTH - 1.0] {
-                layer.sprites.push((&chrome.border, at([x, TITLE_HEIGHT]), [1.0, HEIGHT - TITLE_HEIGHT]));
+            let [width, height] = talk.size;
+            talk.frame.draw_title_no_minimize(layer, chrome, &talk.partner, pointer.0);
+            // The log on the chat's see-through dark between grey edges, over the footer: the newest rows that fit,
+            // scrolled back from the newest.
+            let log = [width - 2.0, height - LOG_UNDER];
+            layer.sprites.push((&assets.dark, at(LOG_AT), log));
+            for x in [0.0, width - 1.0] {
+                layer.sprites.push((&chrome.border, at([x, LOG_AT[1]]), [1.0, log[1]]));
             }
-            layer.sprites.push((&chrome.border, at([0.0, HEIGHT - 1.0]), [WIDTH, 1.0]));
-            layer.sprites.push((&chrome.border, at(MENU_BUTTON), MENU_BUTTON_SIZE));
-            layer.texts.push(("Menu".to_owned(), at([MENU_BUTTON[0] + 6.0, MENU_BUTTON[1] + 1.0]), [0, 0, 0]));
-            // The log wrapped to its width, scrolled back from the newest.
-            let rows = log_rows(&talk.lines, LOG_WIDTH, &measure);
+            chrome.draw_footer(layer, at([0.0, height]), width, FOOTER);
+            let rows = log_rows(&talk.lines, talk.log_width(), &measure);
             let end = rows.len() - talk.scroll.min(rows.len());
-            for (row, text) in rows[end.saturating_sub(LOG_ROWS)..end].iter().enumerate() {
-                // ponytail: black on the white window. The chat's yellow would vanish there.
-                layer.texts.push((text.clone(), at([6.0, LOG_TOP + row as f32 * LINE]), [0, 0, 0]));
+            for (row, (text, own)) in rows[end.saturating_sub(talk.log_rows())..end].iter().enumerate() {
+                layer.texts.push((text.clone(), at([LOG_AT[0] + 4.0, LOG_AT[1] + 2.0 + row as f32 * LINE]), if *own { OWN_LINE } else { PARTNER_LINE }));
             }
             // The input: a white box in a grey line, the part around the caret that fits, the selection and the caret.
-            let (corner, size) = INPUT_BOX;
+            let (corner, size) = talk.input_box();
             layer.sprites.push((&chrome.border, at(corner), size));
             layer.sprites.push((&chrome.white, at([corner[0] + 1.0, corner[1] + 1.0]), [size[0] - 2.0, size[1] - 2.0]));
             let text = &talk.input;
@@ -514,16 +580,7 @@ impl Talks {
             if talk.typing && caret {
                 layer.sprites.push((&chrome.caret, at([x + measure(&text[shown.start..caret_at]), y + 1.0]), [1.0, font.line_height() - 2.0]));
             }
-            if talk.menu {
-                // Over the log, text included.
-                layer.esc(crate::escape::WindowId::Whisper);
-                let save = label(SAVE_MESSAGE, "Save Chat as Text File");
-                let friend = label(FRIEND_MESSAGE, "Register as a Friend");
-                layer.sprites.push((&chrome.border, at([4.0, MENU_ROW]), [WIDTH - 8.0, LINE]));
-                layer.sprites.push((&chrome.border, at([4.0, MENU_ROW + LINE]), [WIDTH - 8.0, LINE]));
-                layer.texts.push((save, at([8.0, MENU_ROW]), [0, 0, 0]));
-                layer.texts.push((friend, at([8.0, MENU_ROW + LINE]), [0, 0, 0]));
-            }
+            layer.sprites.push((&assets.grip, at([width - window::GRIP, height - window::GRIP]), assets.grip.size));
         }
     }
 
@@ -541,26 +598,18 @@ impl Talks {
 
 impl Talk {
     fn hit(&self, cursor: [f32; 2]) -> Option<TalkHit> {
-        let local = self.frame.local(cursor, HEIGHT)?;
-        if let Some(hit) = self.frame.title_hit(local) {
-            return Some(TalkHit::Title(hit));
+        let local = self.frame.local(cursor, self.size[1])?;
+        // No minimize button: that corner of the title bar is the title.
+        match self.frame.title_hit(local) {
+            Some(TitleHit::Close) => return Some(TalkHit::Title(TitleHit::Close)),
+            Some(_) => return Some(TalkHit::Title(TitleHit::Title)),
+            None => {}
         }
-        if self.frame.minimized {
-            return Some(TalkHit::Window);
+        if window::on_grip(self.size, local) {
+            return Some(TalkHit::Resize);
         }
-        if self.menu && contains([4.0, MENU_ROW], [WIDTH - 8.0, LINE], local) {
-            return Some(TalkHit::Save);
-        }
-        if self.menu && contains([4.0, MENU_ROW + LINE], [WIDTH - 8.0, LINE], local) {
-            return Some(TalkHit::Friend);
-        }
-        if contains(MENU_BUTTON, MENU_BUTTON_SIZE, local) {
-            return Some(TalkHit::Menu);
-        }
-        if contains(INPUT_BOX.0, INPUT_BOX.1, local) {
-            return Some(TalkHit::Input);
-        }
-        Some(TalkHit::Window)
+        let (corner, size) = self.input_box();
+        Some(if contains(corner, size, local) { TalkHit::Input } else { TalkHit::Window })
     }
 }
 
@@ -584,8 +633,8 @@ pub fn talk_line(text: &str) -> TalkLine<'_> {
 }
 
 /// The log's rows: each line wrapped to `width` as the chat wraps, oldest first.
-fn log_rows(lines: &[String], width: f32, measure: &dyn Fn(&str) -> f32) -> Vec<String> {
-    lines.iter().flat_map(|line| crate::chat::wrap(line, width, measure)).collect()
+fn log_rows(lines: &[(String, bool)], width: f32, measure: &dyn Fn(&str) -> f32) -> Vec<(String, bool)> {
+    lines.iter().flat_map(|(line, own)| crate::chat::wrap(line, width, measure).into_iter().map(move |row| (row, *own))).collect()
 }
 
 /// The scroll after the wheel moved `rows` (back is negative, as the chat's), kept between the newest row and the
@@ -602,19 +651,31 @@ fn shown_part(text: &str, caret: usize, width: f32, measure: &dyn Fn(&str) -> f3
     from..end
 }
 
-/// Writes the log next to the screenshots (`ScreenShot/whisper-<name>.txt`).
+/// The folder a 1:1 window's log is saved to.
+pub const SAVE_FOLDER: &str = "Whisper";
+
+/// Writes the log to `folder/<name>.txt`, or `<name>001.txt` and on when that is taken.
 pub fn save_log(folder: &Path, partner: &str, lines: &[String]) -> std::io::Result<PathBuf> {
     std::fs::create_dir_all(folder)?;
     let safe: String = partner.chars().filter(|character| !matches!(character, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|')).collect();
-    let path = folder.join(format!("whisper-{safe}.txt"));
+    let path = std::iter::once(folder.join(format!("{safe}.txt")))
+        .chain((1..1000).map(|number| folder.join(format!("{safe}{number:03}.txt"))))
+        .find(|path| !path.exists())
+        .unwrap_or_else(|| folder.join(format!("{safe}999.txt")));
     std::fs::write(&path, lines.join("\n"))?;
     Ok(path)
 }
 
-// ponytail: 280 wide, just left of the party window. Checkboxes are bordered squares; the client's checkbox art would replace them.
-const SETUP_W: f32 = 280.0;
-const SETUP_H: f32 = TITLE_HEIGHT + 74.0;
-const SETUP_ROW: f32 = 22.0;
+/// Friend Setup, as the game's: 213×90 at ((W − 640) / 2 + 200, 120·H / 480), titled "Friend Setup", its three boxes
+/// at x 6, y 21 / 37 / 53 over the footer.
+const SETUP_W: f32 = 213.0;
+const SETUP_H: f32 = 90.0;
+const SETUP_TITLE: usize = 355;
+const SETUP_FOOTER: f32 = 21.0;
+const SETUP_FIRST: [f32; 2] = [6.0, 21.0];
+const SETUP_ROW: f32 = 16.0;
+// ponytail: each box takes the row's width less 15; the game's ends 12 px past its words.
+const SETUP_BOX: [f32; 2] = [SETUP_W - 15.0 - SETUP_FIRST[0], 12.0];
 /// The boxes in the game's order: each one's button name, message and words when the data has none.
 const SETUP_BOXES: [(&str, usize, &str); 3] = [
     ("strangers", STRANGERS_MESSAGE, "Open 1:1 Chat between Strangers"),
@@ -642,8 +703,8 @@ pub struct FriendSetup {
 }
 
 impl FriendSetup {
-    pub fn new(settings: OpenSettings, beside: [f32; 2]) -> Self {
-        let mut frame = Frame::new([(beside[0] - SETUP_W - 8.0).max(0.0), beside[1]], SETUP_W);
+    pub fn new(settings: OpenSettings, [width, height]: [f32; 2]) -> Self {
+        let mut frame = Frame::new([((width - 640.0) / 2.0 + 200.0).floor(), (120.0 * height / 480.0).floor()], SETUP_W);
         frame.open = true;
         Self { frame, settings }
     }
@@ -653,7 +714,7 @@ impl FriendSetup {
     }
 
     fn row_at(row: usize) -> [f32; 2] {
-        [8.0, TITLE_HEIGHT + 6.0 + row as f32 * SETUP_ROW]
+        [SETUP_FIRST[0], SETUP_FIRST[1] + row as f32 * SETUP_ROW]
     }
 
     /// Box `row`'s setting.
@@ -670,7 +731,7 @@ impl FriendSetup {
         if let Some(hit) = self.frame.title_hit(local) {
             return Some(SetupHit::Title(hit));
         }
-        let row = (0..SETUP_BOXES.len()).find(|&row| contains(Self::row_at(row), [SETUP_W - 16.0, SETUP_ROW], local));
+        let row = (0..SETUP_BOXES.len()).find(|&row| contains(Self::row_at(row), SETUP_BOX, local));
         Some(row.map_or(SetupHit::Window, SetupHit::Box))
     }
 
@@ -692,35 +753,31 @@ impl FriendSetup {
         }
         let place = |row: usize| {
             let [x, y] = self.frame.at(Self::row_at(row));
-            [x, y, SETUP_W - 16.0, SETUP_ROW]
+            [x, y, SETUP_BOX[0], SETUP_BOX[1]]
         };
         SETUP_BOXES.iter().enumerate().map(|(row, (name, ..))| (*name, place(row))).collect()
     }
 
-    pub fn draw<'a>(&self, layer: &mut Layer<'a>, chrome: &'a Chrome, messages: &[String], cursor: [f32; 2]) {
+    /// The checkbox pictures, off and on.
+    pub fn draw<'a>(&self, layer: &mut Layer<'a>, chrome: &'a Chrome, checkbox: &'a [Texture; 2], messages: &[String], cursor: [f32; 2]) {
         if !self.frame.open {
             return;
         }
-        // ponytail: the window's title isn't in the spec; the checkbox strings are.
-        self.frame.draw_title(layer, chrome, "1:1 Chat", cursor);
+        let title = messages.get(SETUP_TITLE).filter(|text| !text.is_empty()).map_or("Friend Setup", String::as_str);
+        self.frame.draw_title(layer, chrome, title, cursor);
         if self.frame.minimized {
             return;
         }
         let at = |local: [f32; 2]| self.frame.at(local);
-        layer.sprites.push((&chrome.white, at([0.0, TITLE_HEIGHT]), [SETUP_W, SETUP_H - TITLE_HEIGHT]));
-        for x in [0.0, SETUP_W - 1.0] {
-            layer.sprites.push((&chrome.border, at([x, TITLE_HEIGHT]), [1.0, SETUP_H - TITLE_HEIGHT]));
-        }
-        layer.sprites.push((&chrome.border, at([0.0, SETUP_H - 1.0]), [SETUP_W, 1.0]));
+        chrome.draw_body(layer, self.frame.position, [SETUP_W, SETUP_H]);
+        chrome.draw_footer(layer, at([0.0, SETUP_H]), SETUP_W, SETUP_FOOTER);
         let ons = [self.settings.strangers, self.settings.friends, self.settings.alarm];
         for (row, ((_, id, fallback), on)) in SETUP_BOXES.iter().zip(ons).enumerate() {
             let text = messages.get(*id).filter(|text| !text.is_empty()).cloned().unwrap_or_else(|| (*fallback).to_owned());
             let corner = Self::row_at(row);
-            layer.sprites.push((&chrome.border, at(corner), [12.0, 12.0]));
-            if on {
-                layer.sprites.push((&chrome.border, at([corner[0] + 3.0, corner[1] + 3.0]), [6.0, 6.0]));
-            }
-            layer.texts.push((text, at([corner[0] + 16.0, corner[1]]), [0, 0, 0]));
+            let image = &checkbox[usize::from(on)];
+            layer.sprites.push((image, at(corner), image.size));
+            layer.texts.push((text, at([corner[0] + 14.0, corner[1] - 1.0]), [0, 0, 0]));
         }
     }
 }
@@ -852,19 +909,19 @@ mod tests {
         let mut chat = crate::chat::Chat::with_tabs(crate::chat::default_tabs());
         let shown = |chat: &crate::chat::Chat| chat.tab_lines(0).iter().map(|row| row.0.clone()).collect::<Vec<_>>();
         // No window and the box off: a chat line.
-        let offer = route(&mut talks, &mut chat, "Poring", "Poring : one".into(), received_record("Poring", "one"), false, crate::chat::Kind::Whisper);
+        let offer = route(&mut talks, &mut chat, "Poring", "Poring : one".into(), false, received_record("Poring", "one"), false, crate::chat::Kind::Whisper);
         assert_eq!(offer, Offer::default());
         assert_eq!(shown(&chat), ["( From Poring ) : one"]);
         assert!(talks.is_empty());
         // The box on: a window opens and takes it; the chat window shows nothing.
-        let offer = route(&mut talks, &mut chat, "Poring", "Poring : two".into(), received_record("Poring", "two"), true, crate::chat::Kind::Whisper);
+        let offer = route(&mut talks, &mut chat, "Poring", "Poring : two".into(), false, received_record("Poring", "two"), true, crate::chat::Kind::Whisper);
         assert_eq!(offer, Offer { taken: true, opened: true });
         assert_eq!(talks.window_names(), ["Whisper:Poring"]);
         assert_eq!(shown(&chat), ["( From Poring ) : one"]);
         // A window already open takes the line whatever the box says, and opens nothing new.
-        let offer = route(&mut talks, &mut chat, "poring", "Me : three".into(), "( To Poring ) : three".into(), false, crate::chat::Kind::Whisper);
+        let offer = route(&mut talks, &mut chat, "poring", "Me : three".into(), true, "( To Poring ) : three".into(), false, crate::chat::Kind::Whisper);
         assert_eq!(offer, Offer { taken: true, opened: false });
-        assert_eq!(talks.windows[0].lines, ["Poring : two", "Me : three"]);
+        assert_eq!(talks.windows[0].lines, [("Poring : two".to_owned(), false), ("Me : three".to_owned(), true)]);
         assert_eq!(shown(&chat), ["( From Poring ) : one"]);
     }
 
@@ -945,8 +1002,12 @@ mod tests {
     fn the_talk_log_wraps_and_scrolls() {
         // Six pixels a character.
         let measure = |text: &str| text.chars().count() as f32 * 6.0;
-        let lines = ["Poring : one two three".to_owned(), "me : hi".to_owned()];
-        assert_eq!(log_rows(&lines, 60.0, &measure), ["Poring :", "one two", "three", "me : hi"]);
+        let lines = [("Poring : one two three".to_owned(), false), ("me : hi".to_owned(), true)];
+        let rows = log_rows(&lines, 60.0, &measure);
+        assert_eq!(
+            rows.iter().map(|(row, own)| (row.as_str(), *own)).collect::<Vec<_>>(),
+            [("Poring :", false), ("one two", false), ("three", false), ("me : hi", true)]
+        );
         // Back (rows up) and forward, kept between the newest row and the oldest page.
         assert_eq!(scrolled(0, 3, 10, 7), 0);
         assert_eq!(scrolled(0, -2, 10, 7), 2);
@@ -964,7 +1025,7 @@ mod tests {
         let mut talks = Talks::default();
         assert!(OpenSettings::default().opens(false));
         talks.ensure("Poring");
-        talks.push_line("Poring", "(From Poring) : hi".into());
+        talks.push_line("Poring", "Poring : hi".into(), false);
         talks.ensure("poring");
         assert_eq!(talks.window_names(), ["Whisper:Poring"]);
         assert_eq!(talks.windows[0].lines.len(), 1);
@@ -973,14 +1034,15 @@ mod tests {
             [x + w / 2.0, y + h / 2.0]
         };
         assert_eq!(talks.hit(input).map(|(_, hit)| hit), Some(TalkHit::Input));
-        talks.click(0, TalkHit::Input, input);
+        talks.click(0, TalkHit::Input);
         talks.type_text("hello");
         assert_eq!(talks.take_input(), Some(("Poring".into(), "hello".into())));
     }
 
     #[test]
     fn friend_setup_toggles_each_box() {
-        let mut setup = FriendSetup::new(OpenSettings::default(), [400.0, 180.0]);
+        let mut setup = FriendSetup::new(OpenSettings::default(), [1024.0, 768.0]);
+        assert_eq!(setup.frame.position, [392.0, 192.0]);
         let point = |setup: &FriendSetup, name: &str| {
             let [x, y, w, h] = setup.button_boxes().into_iter().find(|(found, _)| *found == name).unwrap().1;
             [x + w / 2.0, y + h / 2.0]
@@ -1011,11 +1073,44 @@ mod tests {
     }
 
     #[test]
-    fn saves_the_log_beside_the_screenshots() {
+    fn saves_the_log_as_the_name_then_numbered() {
         let folder = std::env::temp_dir().join(format!("rustnarok-whisper-{}", std::process::id()));
-        let path = save_log(&folder, "Po/ring", &["(From Po/ring) : hi".into()]).unwrap();
-        assert_eq!(path, folder.join("whisper-Poring.txt"));
-        assert_eq!(std::fs::read_to_string(&path).unwrap(), "(From Po/ring) : hi");
+        let path = save_log(&folder, "Po/ring", &["Po/ring : hi".into()]).unwrap();
+        assert_eq!(path, folder.join("Poring.txt"));
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "Po/ring : hi");
+        assert_eq!(save_log(&folder, "Po/ring", &[]).unwrap(), folder.join("Poring001.txt"));
+        assert_eq!(save_log(&folder, "Po/ring", &[]).unwrap(), folder.join("Poring002.txt"));
         std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn a_new_talk_window_cascades_from_the_kept_place() {
+        let screen = [1024.0, 768.0];
+        // The first at the kept place; each further one 17 px down and right of it.
+        assert_eq!(talk_place(TALK_PLACE, 0, screen), [0.0, 347.0]);
+        assert_eq!(talk_place(TALK_PLACE, 1, screen), [17.0, 364.0]);
+        assert_eq!(talk_place(TALK_PLACE, 3, screen), [51.0, 398.0]);
+        // Past 17 px from the screen's bottom: (17n, 17n) instead, and the kept place when that won't do either.
+        assert_eq!(talk_place([0.0, 600.0, 280.0, 120.0], 2, screen), [34.0, 34.0]);
+        assert_eq!(talk_place([0.0, 600.0, 280.0, 120.0], 40, screen), [0.0, 600.0]);
+    }
+
+    #[test]
+    fn the_grip_sizes_a_talk_window_in_32_px_steps() {
+        assert_eq!(talk_size([100.0, 50.0]), TALK_SIZE);
+        assert_eq!(talk_size([311.0, 151.0]), [280.0, 120.0]);
+        assert_eq!(talk_size([312.0, 152.0]), [312.0, 152.0]);
+        assert_eq!(talk_size([900.0, 900.0]), [504.0, 376.0]);
+        // A grip held and moved; the next window opens at that size.
+        let mut talks = Talks::default();
+        talks.ensure("Poring");
+        let corner = [TALK_PLACE[0] + 270.0, TALK_PLACE[1] + 110.0];
+        assert_eq!(talks.hit(corner).map(|(_, hit)| hit), Some(TalkHit::Resize));
+        talks.press(0, TalkHit::Resize, corner);
+        assert!(talks.resize_to([corner[0] + 40.0, corner[1] + 70.0]));
+        assert!(talks.stop_resize());
+        assert_eq!(talks.place, [0.0, 347.0, 312.0, 184.0]);
+        talks.ensure("Drops");
+        assert_eq!(talks.logs().last().map(|(.., place)| place), Some([17.0, 364.0, 312.0, 184.0]));
     }
 }

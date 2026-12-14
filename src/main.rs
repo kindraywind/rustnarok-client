@@ -2449,6 +2449,9 @@ enum Choice {
     MercenaryStandBy,
     /// Copy their character's code (C-Code) to the clipboard.
     CopyCode(u32),
+    /// The front 1:1 window's menu: save its log, or ask its partner to be friends.
+    TalkSave,
+    TalkFriend,
 }
 
 /// Whom a still right-click opens the menu for.
@@ -3496,6 +3499,9 @@ const SKILL_LIST_SIZE: &str = "skill_list_size";
 const COMPANION_SKILLS_SIZE: &str = "companion_skills_size";
 const ITEM_PLACE: &str = "item_info";
 const QUEST_PLACE: &str = "quest";
+/// Where the next 1:1 window opens, and its size.
+const WHISPER_PLACE: &str = "whisper_place";
+const WHISPER_SIZE: &str = "whisper_size";
 const EMOTION_LIST_PLACE: &str = "emotion_list";
 const MACRO_PLACE: &str = "macros";
 const CARD_PLACE: &str = "card_info";

@@ -62,6 +62,8 @@ pub const IN_THE_LAST_ROW: usize = 3145;
 const MOST_FRIENDS: usize = 40;
 const FRIEND_ROW: f32 = 23.0;
 const FRIEND: [u8; 3] = [0x10, 0x25, 0x50];
+/// "Nameless": a friend row with no name.
+const NAMELESS: usize = 581;
 const FRIENDS_MESSAGE: usize = 102;
 const POSITION: [f32; 2] = [300.0, 200.0];
 /// "Party", "Cap", and what the buttons do.
@@ -519,6 +521,8 @@ pub struct Assets {
     picked: Texture,
     /// The corner grip.
     resize: Texture,
+    /// An online friend's mark before the name.
+    online: Texture,
 }
 
 impl Assets {
@@ -528,6 +532,7 @@ impl Assets {
         NO_SORT.store(!grf.contains(&format!("{basic}{}.bmp", Button::Sort.image())), Ordering::Relaxed);
         Self {
             bar: ["mesbtn_left", "mesbtn_mid", "mesbtn_right"].map(|name| image(format!("{basic}{name}.bmp"))),
+            online: image(format!("{basic}grp_online.bmp")),
             body_border: gpu.solid(BODY_BORDER),
             hover: gpu.solid(HOVER),
             member_count: image(format!("{UI}{PARTY_ART}bg_partymember.bmp")),
@@ -1223,14 +1228,18 @@ impl PartyWindow {
         layer.sprites.push((&chrome.white, at([1.0, TITLE_HEIGHT]), [width - 2.0, body - 1.0]));
         let row_height = self.row_height();
 
-        // Friends: each name, the picked one in blue.
+        // Friends: the online mark before an online friend's name ("Nameless" for none), the picked row in blue.
         if self.friends {
             for (row, friend) in self.shown(friends) {
                 let top = self.row_top(row);
                 if self.picked == Some(row + self.scroll) {
                     layer.sprites.push((&assets.picked, at([1.0, top]), [width - 2.0, row_height]));
                 }
-                layer.texts.push((friend.name.clone(), at([18.0, top + 5.0]), if friend.online { FRIEND } else { OFFLINE_TEXT }));
+                if friend.online {
+                    layer.sprites.push((&assets.online, at([2.0, top + 4.0]), assets.online.size));
+                }
+                let name = if friend.name.is_empty() { message(NAMELESS) } else { friend.name.as_str() };
+                layer.texts.push((name.to_owned(), at([19.0, top + 6.0]), if friend.online { FRIEND } else { OFFLINE_TEXT }));
             }
         }
         // Each member: the job icon, the crown, "Lv.N" and "Name(Map)", the HP bar where it shows, the status icon.
