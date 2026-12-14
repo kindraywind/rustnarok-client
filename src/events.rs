@@ -626,6 +626,7 @@ impl App {
                     vend_setup: None,
                     vend_size: vend::GridSize::default(),
                     room_size: chatroom::ROOM_SIZE,
+                    room_place: chatroom::ROOM_POSITION,
                     my_shop: None,
                     sell_history: None,
                     buying_setup: None,
@@ -1528,7 +1529,7 @@ impl App {
             }
             // In a chat room, talk goes to its window.
             MapEvent::Chat { id, message, .. } if game.room.is_some() => {
-                game.room.as_mut().unwrap().lines.push((message, if id.is_none() { chatroom::OWN_LINE } else { [0, 0, 0] }));
+                game.room.as_mut().unwrap().lines.push((message, if id.is_none() { chatroom::OWN_LINE } else { chatroom::OTHER_LINE }));
             }
             // Others' plain public chat stays out of the log under /notalkmsg or /notalkmsg2; the balloon shows anyway.
             MapEvent::Chat { id, message, color } => {
@@ -2424,7 +2425,7 @@ impl App {
                 match result {
                     // Made: the room window, from what was asked, with us its owner.
                     0 => {
-                        game.room = Some(chatroom::Room::new(game.room_settings.sign(), vec![(game.me.name.clone(), true)], game.room_size));
+                        game.room = Some(game.room_at_place(game.room_settings.sign(), vec![(game.me.name.clone(), true)]));
                         game.chat_line(message(64), CHAT_ITEM);
                     }
                     1 => game.chat_line(message(65), CHAT_ERROR),
@@ -2461,7 +2462,7 @@ impl App {
                         audio.play(&self.grf, BUTTON_SOUND, 1.0);
                     }
                 }
-                game.room = Some(chatroom::Room::new(chatroom::Sign { users: members.len() as u16, ..sign }, members, game.room_size));
+                game.room = Some(game.room_at_place(chatroom::Sign { users: members.len() as u16, ..sign }, members));
             }
             MapEvent::ChatRoomJoined { users, name } => {
                 let room = game.room_window();

@@ -1460,8 +1460,9 @@ struct Game {
     vend_setup: Option<vend::Setup>,
     /// The vending windows' size, kept for the next ones.
     vend_size: vend::GridSize,
-    /// The chat room window's size, as its corner grip left it.
+    /// The chat room window's size, as its corner grip left it, and where it was left.
     room_size: [f32; 2],
+    room_place: [f32; 2],
     my_shop: Option<vend::MyShop>,
     /// What our shop sold, shown where it was once it closes.
     sell_history: Option<vend::SellHistory>,
@@ -3489,6 +3490,7 @@ const PARTY_SIZE: &str = "party_size";
 const VEND_SIZE: &str = "vend_size";
 /// The chat room window's width and height.
 const ROOM_SIZE: &str = "room_size";
+const ROOM_PLACE: &str = "chat_room";
 const SKILL_LIST_SIZE: &str = "skill_list_size";
 /// The homunculus's and the mercenary's skill lists' heights.
 const COMPANION_SKILLS_SIZE: &str = "companion_skills_size";
@@ -5115,12 +5117,13 @@ impl App {
                 None if game.guild_companion.typing() => game.guild_companion.create.as_mut().unwrap().type_text(text),
                 None if game.navi_window.as_ref().is_some_and(|window| window.typing) => game.navi_window.as_mut().unwrap().type_text(text),
                 None if game.catalog.as_ref().is_some_and(|catalog| catalog.focus.is_some()) => game.catalog.as_mut().unwrap().type_text(text),
+                None if game.room_password.is_some() => game.room_password.as_mut().unwrap().type_text(text),
                 None if game.room_make.is_some() => game.room_make.as_mut().unwrap().type_text(text),
                 None if game.macro_window.as_ref().is_some_and(|window| window.editing.is_some()) => game.macro_window.as_mut().unwrap().type_text(text),
                 None if game.vend_setup.as_ref().is_some_and(vend::Setup::typing) => game.vend_setup.as_mut().unwrap().type_text(text),
                 None if game.buying_setup.as_ref().is_some_and(|setup| setup.focus.is_some()) => game.buying_setup.as_mut().unwrap().type_text(text),
                 None if game.mail.typing() => game.mail.type_text(text),
-                None if game.room.is_some() => game.room.as_mut().unwrap().input.push_str(text),
+                None if game.room.is_some() => game.room.as_mut().unwrap().type_line(text),
                 None if !game.chat_mode.chat_line_open() => {}
                 None => game.chat.type_text(&typed.collect::<String>()),
             },

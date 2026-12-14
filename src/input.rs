@@ -4555,7 +4555,7 @@ impl App {
                     }
                     Key::Named(NamedKey::Escape) => room.input.clear(),
                     _ if !self.modifiers.alt_key() && !self.modifiers.super_key() && !self.modifiers.control_key() => {
-                        room.input.extend(event.text.as_deref().unwrap_or_default().chars().filter(|character| !character.is_control()));
+                        room.type_line(event.text.as_deref().unwrap_or_default());
                     }
                     _ => {}
                 }
