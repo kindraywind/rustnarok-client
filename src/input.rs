@@ -873,7 +873,7 @@ impl App {
             }
             // The minimap's bottom row: zoom (kept with the settings), the big map, the route flag.
             // A click elsewhere on the minimap does nothing.
-            Scene::Game(game) if on(Top::SmallMinimap) => match minimap::button_at(cursor) {
+            Scene::Game(game) if on(Top::SmallMinimap) => match minimap::button_at(cursor).filter(|_| game.minimap_buttons) {
                 Some(button @ ("plus" | "minus")) => {
                     game.minimap_zoom = if button == "plus" { minimap::zoom_in(game.minimap_zoom) } else { minimap::zoom_out(game.minimap_zoom) };
                     if let Some(path) = settings_path("minimap_zoom") {

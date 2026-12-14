@@ -1580,6 +1580,12 @@ struct Game {
     no_ctrl: bool,
     /// /skillfail: the red lines for some skill failures (saved; on unless turned off).
     skill_fail: bool,
+    /// /miss: MISS over an attack that misses; /stateinfo: a status icon's description under the pointer; /minimap:
+    /// the minimap's buttons; /monsterhp: monsters' HP bars (each saved; on unless turned off).
+    show_miss: bool,
+    state_info: bool,
+    minimap_buttons: bool,
+    monster_bars: bool,
     /// /snap, /itemsnap, /skillsnap (saved; only /skillsnap on unless changed).
     snaps: Snaps,
     /// Where the cursor is drawn: the pointer, or the middle of what it snapped to.
@@ -3608,6 +3614,26 @@ pub(crate) fn settings_path(name: &str) -> Option<std::path::PathBuf> {
         std::env::var_os("XDG_CONFIG_HOME").filter(|folder| !folder.is_empty()).map(Into::into).or_else(|| Some(home()?.join(".config")))?
     };
     Some(folder.join("rustnarok-client").join(name))
+}
+
+/// An option switch kept in its own settings file as 1 or 0 (`default` when there is none yet).
+pub(crate) fn saved_switch(name: &str, default: bool) -> bool {
+    switch_value(settings_path(name).and_then(|path| std::fs::read_to_string(path).ok()).as_deref(), default)
+}
+
+/// A switch file's text: 1 on, 0 off, anything else (or none) `default`.
+fn switch_value(text: Option<&str>, default: bool) -> bool {
+    match text.map(str::trim) {
+        Some("1") => true,
+        Some("0") => false,
+        _ => default,
+    }
+}
+
+pub(crate) fn save_switch(name: &str, on: bool) {
+    if let Some(path) = settings_path(name) {
+        let _ = path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(path, if on { "1" } else { "0" }));
+    }
 }
 
 /// Where the saved login ID is kept.
@@ -6230,6 +6256,12 @@ fn ground_drop_refused(since_wear: Option<Duration>, busy: bool, equipment: bool
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reads_a_switch_file() {
+        assert_eq!([Some("1"), Some("0\n"), Some(" 1 "), Some("x"), None].map(|text| switch_value(text, false)), [true, false, true, false, false]);
+        assert_eq!([Some("0"), Some(""), None].map(|text| switch_value(text, true)), [false, true, true]);
+    }
 
     #[test]
     fn gospel_messages() {

@@ -1722,7 +1722,7 @@ fn game_state(app: &App, game: &Game) -> Value {
         .chain(
             ["plus", "minus", "mini", "viewon"]
                 .into_iter()
-                .filter(|_| game.minimap_shown())
+                .filter(|_| game.minimap_shown() && game.minimap_buttons)
                 .map(|name| json!({"kind": "button", "name": format!("minimap_{name}"), "box": crate::minimap::button_box(name)})),
         )
         .chain({
@@ -2115,6 +2115,8 @@ fn game_state(app: &App, game: &Game) -> Value {
         // The hovered player's name block: its lines and its emblem's box, or null.
         "hover_name": game.hover_block.as_ref().map(|(lines, emblem)| json!({"lines": lines, "emblem": emblem})),
         "show_emblems": game.show_emblems,
+        // The option commands' switches: /miss, /stateinfo, /minimap, /monsterhp.
+        "switches": json!({"miss": game.show_miss, "stateinfo": game.state_info, "minimap": game.minimap_buttons, "monsterhp": game.monster_bars}),
         // The name in the chat's whisper box.
         "whisper_name": game.chat.whisper,
         "chat_tabs": (0..game.chat.tabs.len()).map(|tab| game.chat.tab_lines(tab).iter().rev().take(5).rev().map(|(text, ..)| crate::links::split(text).0).collect::<Vec<_>>()).collect::<Vec<_>>(),
@@ -2771,6 +2773,7 @@ const FIELD_GRADES: &[(&str, Grade)] = {
         ("shop_points", Fair),
         ("shortcuts", Fair),
         ("show_emblems", Fair),
+        ("switches", Fair),
         ("signs", Assist),
         ("skill_areas", Assist),
         ("skill_description", Fair),

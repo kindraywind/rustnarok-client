@@ -1,0 +1,14 @@
+// Option switches (issue #1584): a Pupa (it doesn't move) at half HP on izlude 130,110, two cells east of the player,
+// so its bar shows. @switchbars kills it alone. Loaded and unloaded by scenarios/chat-display-switches.json.
+izlude,1,1,0	script	SwitchBars	-1,{
+OnInit:
+	monster "izlude", 130, 110, "Switch Pupa", 1008, 1, strnpcinfo(3) + "::OnDead";
+	setunitdata $@mobid[0], UMOB_HP, getmonsterinfo(1008, MOB_MAXHP) / 2;
+	bindatcmd "switchbars", strnpcinfo(3) + "::OnKill";
+	end;
+OnKill:
+	killmonster "izlude", strnpcinfo(3) + "::OnDead";
+	end;
+OnDead:
+	end;
+}
