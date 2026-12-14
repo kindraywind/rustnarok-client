@@ -7859,8 +7859,8 @@ mod tests {
         };
         // A stranger: equipment, a deal; 1:1 chat, friends, mail; block; the C-Code line.
         let stranger = PlayerTies { character: Some(150_004), ..PlayerTies::default() };
-        assert_eq!(labels(stranger), ["1360", "391", "-", "360", "358", "2808", "-", "3820", "-", "[C-Code] : 33338133-30"]);
-        assert!(player_choices(7, stranger, |_| String::new()).contains(&Some(("[C-Code] : 33338133-30".into(), Choice::CopyCode(150_004)))));
+        assert_eq!(labels(stranger), ["1360", "391", "-", "360", "358", "2808", "-", "3820", "-", "[C-Code] : 813-330"]);
+        assert!(player_choices(7, stranger, |_| String::new()).contains(&Some(("[C-Code] : 813-330".into(), Choice::CopyCode(150_004)))));
         // Our party's leader, adoption, the guild's invite and a master's guild entries, a friend already, blocked.
         let all = PlayerTies {
             hidden: false,

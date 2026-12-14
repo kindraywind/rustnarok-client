@@ -2146,12 +2146,14 @@ fn game_state(app: &App, game: &Game) -> Value {
         "chat_names": game.chat.recent,
         "block_names": game.blocked.iter().collect::<std::collections::BTreeSet<_>>(),
         "whisper_open": json!({"friends": game.whisper_open.friends, "strangers": game.whisper_open.strangers, "alarm": game.whisper_open.alarm}),
-        // Each 1:1 window, front last: its partner, last lines, its input and whether that has the caret, its place and size.
+        // Each 1:1 window, front last: its partner, last lines, its input and whether that has the caret, its place and
+        // size, its title and the partner's C-Code (null when unknown).
         "talks": game
             .talks
             .logs()
-            .map(|(name, lines, input, typing, place)| {
-                json!({"name": name, "lines": &lines[lines.len().saturating_sub(5)..], "input": input, "typing": typing, "box": place})
+            .zip(game.talks.titles(app.messages.get(crate::whisper::FRIEND_TAG).map_or("", String::as_str)))
+            .map(|((name, lines, input, typing, place), (title, code))| {
+                json!({"name": name, "lines": &lines[lines.len().saturating_sub(5)..], "input": input, "typing": typing, "box": place, "title": title, "code": code})
             })
             .collect::<Vec<_>>(),
         "chat_line_open": game.chat_mode.chat_line_open(),
@@ -3078,11 +3080,17 @@ mod tests {
     fn every_received_whisper_stays_in_the_chat_state() {
         // Scripts read whispers from `chat` and `chat_recent`: a whisper a 1:1 window took is listed there as one that
         // went to the chat window, though the chat window doesn't show it.
-        use crate::whisper::{Talks, received_record, route};
+        use crate::whisper::{Line, Partner, Talks, received_line, received_record, route};
         let mut chat = crate::chat::Chat::with_tabs(crate::chat::default_tabs());
         let mut talks = Talks::default();
         for (text, opens) in [("no window", false), ("opens one", true), ("window open", false)] {
-            route(&mut talks, &mut chat, "Poring", format!("Poring : {text}"), false, received_record("Poring", text), opens, crate::chat::Kind::Whisper);
+            let line = Line {
+                talk: format!("Poring : {text}"),
+                own: false,
+                shown: received_line("Poring", text, &Partner::default(), true),
+                record: received_record("Poring", text),
+            };
+            route(&mut talks, &mut chat, "Poring", line, &Partner::default(), opens, crate::chat::Kind::Whisper);
         }
         let recent = recent_chat(&chat.lines);
         for (line, text) in recent.iter().zip(["no window", "opens one", "window open"]) {

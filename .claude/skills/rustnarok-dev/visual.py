@@ -42,6 +42,7 @@ A scenario is JSON: {"account": "", "slot": "0", "start": "char_select"|"server_
               "achievements": {"200005": "completed"}, "title": 1000, "state_at_least": {"cooldowns.8": 9000},
               "no_sound": "se_prtchbell_03.wav", "log": "char connection", "no_log": "<- 0x"}}
     ("chat_line": {"text": "hold here", "kind": "party"}: one of the last 20 chat lines has that text and kind;
+    chat_shown: one of the last five rows of some chat tab, as the chat window shows it, has that text;
     state: values at dotted paths of the game state (a number picks a list's element: "head_emblems.0.name"), or of the whole control state when the game state has no such
     field — e.g. "pin" ("ask"/"new"/"change"/"none") at character select; state_at_least: numbers there at least the
     ones given; achievements: each one "completed" or "rewarded"; title: the one worn; no_sound: that wav didn't play in
@@ -321,6 +322,8 @@ def expect(wanted, state):
             failures.append(f"chat has {value!r}")
         elif key == "chat_line" and not any(value["text"] in line["text"] and line["kind"] == value["kind"] for line in game.get("chat_recent", [])):
             failures.append(f"chat_recent has no {value['kind']} line with {value['text']!r} (last: {game.get('chat_recent', [])[-3:]})")
+        elif key == "chat_shown" and not any(value in row for tab in game.get("chat_tabs", []) for row in tab):
+            failures.append(f"no chat tab shows {value!r} (last: {[tab[-1:] for tab in game.get('chat_tabs', [])]})")
         elif key == "no_sound" and value in game.get("sounds_recent", []):
             failures.append(f"{value} played in the last 5 s")
         elif key in ("log", "no_log"):
@@ -427,7 +430,7 @@ def expect(wanted, state):
                     failures.append(f"achievement {achievement} is not {want}: {have}")
         elif key == "title" and game.get("title") != value:
             failures.append(f"title {game.get('title')} != {value}")
-        elif key not in ("achievements", "title", "state", "state_at_least", "chat", "no_chat", "chat_line", "no_sound", "log", "no_log", "unit", "unit_at_least", "no_unit", "button", "no_target", "inventory_items", "hp_at_least", "map", "windows_open", "windows_closed", "units_at_least", "ground_items_at_least", "hotkeys", "identified", "unidentified", "inventory_has", "spirits", "zeny", "characters", "weather"):
+        elif key not in ("achievements", "title", "state", "state_at_least", "chat", "no_chat", "chat_line", "chat_shown", "no_sound", "log", "no_log", "unit", "unit_at_least", "no_unit", "button", "no_target", "inventory_items", "hp_at_least", "map", "windows_open", "windows_closed", "units_at_least", "ground_items_at_least", "hotkeys", "identified", "unidentified", "inventory_has", "spirits", "zeny", "characters", "weather"):
             failures.append(f"unknown expectation {key}")
     return failures
 

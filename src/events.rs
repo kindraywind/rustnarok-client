@@ -3152,8 +3152,8 @@ impl App {
             }
             // Whispers go to their 1:1 window first (one opens when that sender's box is on), else to the chat in yellow.
             // A window opened for one makes a sound.
-            MapEvent::Whisper { from, text, admin } => {
-                if game.receive_whisper(from, text, admin, &self.messages) {
+            MapEvent::Whisper { from, text, admin, sender } => {
+                if game.receive_whisper(from, text, admin, sender, &self.messages) {
                     new_talk_sound(&mut self.audio, &self.grf, game.whisper_open.alarm);
                 }
             }

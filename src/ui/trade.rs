@@ -73,11 +73,15 @@ impl Assets {
     }
 }
 
-/// The partner's C-Code: the character ID as 10 digits, each swapped through "3867012495", with "-" before the last
-/// two (so a fake name with the same look still shows another code).
+/// A character's C-Code (so a fake name with the same look still shows another code): the ID's digits, each swapped
+/// through "3867012495", without leading zeros, and "-" before the last three (150004 is "813-330"; 0 is empty).
 pub fn c_code(id: u32) -> String {
-    let digits: String = format!("{id:010}").bytes().map(|digit| char::from(b"3867012495"[usize::from(digit - b'0')])).collect();
-    format!("{}-{}", &digits[..8], &digits[8..])
+    let swap = |digits: String| digits.bytes().map(|digit| char::from(b"3867012495"[usize::from(digit - b'0')])).collect::<String>();
+    match id {
+        0 => String::new(),
+        1..1000 => swap(id.to_string()),
+        _ => format!("{}-{}", swap((id / 1000).to_string()), swap(format!("{:03}", id % 1000))),
+    }
 }
 
 /// The answer to a deal request (0x00e7): the red line it prints, if any. 3 opens the deal.
@@ -350,9 +354,12 @@ mod tests {
 
     #[test]
     fn spells_ids_and_locks_both_sides() {
-        assert_eq!(c_code(150_004), "33338133-30");
-        assert_eq!(c_code(0), "33333333-33");
-        assert_eq!(c_code(u32::MAX), "06505246-51");
+        assert_eq!(c_code(150_004), "813-330");
+        assert_eq!(c_code(150_000), "813-333");
+        assert_eq!(c_code(1_000), "8-333");
+        assert_eq!(c_code(7), "4");
+        assert_eq!(c_code(0), "");
+        assert_eq!(c_code(u32::MAX), "0650524-651");
         let mut trade = Trade::new("Trade : ".into(), "Tester2".into(), [1024.0, 768.0]);
         assert_eq!(trade.frame.position, [292.0, 160.0]);
         assert_eq!(trade.type_text("12a3"), None);
