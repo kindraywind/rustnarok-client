@@ -656,6 +656,7 @@ impl App {
                     item_links: Vec::new(),
                     room: None,
                     room_make: None,
+                    room_password: None,
                     room_settings: chatroom::Settings::default(),
                     emotion_list: None,
                     emotion_sent: None,
@@ -2446,6 +2447,12 @@ impl App {
                     title: String::new(),
                 });
                 game.room_settings = chatroom::Settings::from_sign(&sign);
+                // Each member listed who isn't the owner rings the button sound, as one joining does.
+                if let Some(audio) = &mut self.audio {
+                    for _ in members.iter().filter(|(_, owner)| !owner) {
+                        audio.play(&self.grf, BUTTON_SOUND, 1.0);
+                    }
+                }
                 game.room = Some(chatroom::Room::new(chatroom::Sign { users: members.len() as u16, ..sign }, members, game.room_size));
             }
             MapEvent::ChatRoomJoined { users, name } => {
@@ -2454,13 +2461,15 @@ impl App {
                 room.sign.users = users;
                 room.lines.push((rustnarok_client::messages::fill(self.messages.get(179).map_or("", String::as_str), &[&name]), chatroom::JOIN_LINE));
                 room.members.push((name, false));
+                if let Some(audio) = &mut self.audio {
+                    audio.play(&self.grf, BUTTON_SOUND, 1.0);
+                }
             }
             MapEvent::ChatRoomLeft { users, name, kicked } => {
+                // Our name: the room window and Room Setup close, with no line (kicked or not).
                 if name == game.me.name {
                     game.room = None;
-                    if kicked {
-                        game.chat_line(self.messages.get(68).cloned().unwrap_or_default(), CHAT_ERROR);
-                    }
+                    game.room_make = game.room_make.take().filter(|make| !make.editing);
                 } else if let Some(room) = &mut game.room {
                     room.picked = None;
                     room.sign.users = users;

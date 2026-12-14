@@ -675,8 +675,6 @@ const DROP_AMMO_WORN: usize = 657;
 /// Nothing is dropped on the ground this soon after asking to wear something.
 const WEAR_PAUSE: Duration = Duration::from_secs(2);
 const LEADER_QUESTION: usize = 1533;
-/// What a locked chat room asks ("Please enter Password.").
-const ROOM_PASSWORD: usize = 15;
 /// An item without a picture of its own shows the apple's.
 const FALLBACK_ITEM_SPRITE: &str = "사과";
 
@@ -1698,6 +1696,8 @@ struct Game {
     /// The room we're in, and the window making one.
     room: Option<chatroom::Room>,
     room_make: Option<chatroom::Make>,
+    /// A private room's password box, for that room.
+    room_password: Option<chatroom::Password>,
     /// The room's settings as last sent or found on entering: Room Setup starts from them.
     room_settings: chatroom::Settings,
     /// The emotion list (Alt+L), when open.
@@ -2369,8 +2369,6 @@ enum Asked {
     /// A stored item into the cart, and a cart item into storage.
     StoreToCart(u16),
     CartToStore(u16),
-    /// The password of a chat room, by ID.
-    RoomPassword(u32),
     /// An inventory item, into the mail being written.
     Mail(u16),
     /// An inventory item, into the material window.

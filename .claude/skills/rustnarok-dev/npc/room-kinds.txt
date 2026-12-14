@@ -1,0 +1,8 @@
+// An NPC chat room with no limit (issue #1514): rathena shows it as a kind 3 board, which a double click never
+// enters. On open ground in alberta, four cells west of 138,128. Loaded and unloaded by scenarios/room-password.json.
+alberta,134,128,4	script	No Limit Room#1514	733,{
+	end;
+OnInit:
+	waitingroom "No Limit",0;
+	end;
+}

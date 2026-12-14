@@ -2515,7 +2515,7 @@ impl App {
             shop_layer.texts.push((message(DEAL_MESSAGE).to_owned(), offset(dialog, MESSAGE_TEXT), TEXT_COLOR));
         }
         if let Some(room) = &game.room {
-            room.draw(shop_layer.esc(W::ChatRoom), &assets.chrome, &assets.chatroom, &assets.vend.resize, font, pointer.0, caret);
+            room.draw(shop_layer.esc(W::ChatRoom), &assets.chrome, &assets.chatroom, &assets.vend.resize, font, messages, pointer.0, caret);
         }
         if let Some(setup) = &game.vend_setup {
             setup.draw(
@@ -2619,6 +2619,9 @@ impl App {
         );
         if let Some(make) = &game.room_make {
             make.draw(shop_layer.esc(W::RoomMake), &assets.chrome, &assets.chatroom, messages, pointer, caret);
+        }
+        if let Some(password) = &game.room_password {
+            password.draw(shop_layer.esc(W::RoomPassword), &assets.chrome, &assets.pickup, &assets.chatroom, messages, pointer, caret);
         }
         if let Some(bank) = &game.bank {
             let carried = game.status.get(&net::STATUS_ZENY).copied().unwrap_or(0).max(0) as u32;

@@ -184,7 +184,7 @@
       "as": "second",
       "expect": {
         "windows_open": [
-          "Amount"
+          "RoomPassword"
         ]
       }
     },
