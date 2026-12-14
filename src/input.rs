@@ -3039,6 +3039,8 @@ impl App {
                         .as_mut()
                         .and_then(|dialog| dialog.menu.as_mut())
                         .is_some_and(|menu| menu.frame_mut(&mut game.npc_menu).drop_drag() | menu.thumb.stop());
+                let dropped = game.chat.dropped.take();
+                game.chat_said(dropped, &self.messages);
                 windows || item.is_some_and(|(_, _, moved)| moved) || std::mem::take(&mut game.drag_cancelled)
             }
             _ => false,

@@ -1035,6 +1035,8 @@ pub struct Chat {
     pub hidden: bool,
     /// Battle mode's icon, while battle mode is on: whether the line is open.
     pub mode_icon: Option<bool>,
+    /// What a drop said (a torn-off window too wide to go back), for the game to print.
+    pub dropped: Option<Said>,
     /// Esc closed the line with text in it: the next key no shortcut takes empties the box.
     stale: bool,
     /// Whether the chat is the window keys go to (PageUp / PageDown page its log): after the line opens or a click on
@@ -1050,7 +1052,15 @@ impl Default for Chat {
         let saved = saved.unwrap_or_else(|| Saved { tabs: default_tabs(), torn: Vec::new(), locked: false });
         let mut chat = Self::with_tabs(saved.tabs);
         chat.locked = saved.locked;
-        chat.torn = saved.torn.into_iter().enumerate().map(|(nth, (tab, rect))| Torn::new(tab, nth, Some(rect))).collect();
+        chat.torn = saved
+            .torn
+            .into_iter()
+            .enumerate()
+            .map(|(nth, (tab, [x, y, w, h]))| {
+                let [x, y] = Torn::restored_at([x, y], w, screen());
+                Torn::new(tab, nth, Some([x, y, w, h]))
+            })
+            .collect();
         let kept = crate::settings_path("chat_window").filter(|_| crate::keeps_windows()).and_then(|path| std::fs::read_to_string(path).ok());
         if let Some((corner, size, hidden)) = kept.as_deref().and_then(|text| Self::from_saved(text, screen())) {
             (chat.corner, chat.size, chat.hidden) = (corner, size, hidden);
@@ -1113,6 +1123,7 @@ impl Chat {
             mode_icon: None,
             stale: false,
             keyed: true,
+            dropped: None,
             saved: String::new(),
         }
     }
@@ -1229,6 +1240,48 @@ impl Chat {
             Some(index) => self.torn[index].hit(cursor, self.locked) != Some(Hit::Log),
             None => self.contains(cursor) && self.hit(cursor) != Some(Hit::Log),
         }
+    }
+
+    /// Whether the pointer is on the top edge's resize strip or a torn-off window's grip, or one is held: the
+    /// pointer then shows the hand.
+    pub fn on_grip(&self, cursor: [f32; 2]) -> bool {
+        if self.resize.is_some() || self.torn.iter().any(Torn::resizing) {
+            return true;
+        }
+        match self.torn_at(cursor) {
+            Some(index) => self.torn[index].hit(cursor, self.locked) == Some(Hit::Resize),
+            None => self.hit(cursor) == Some(Hit::Resize),
+        }
+    }
+
+    /// Torn-off window `index` goes over the others (last in the list); what points at the windows by place follows.
+    /// Its new place.
+    fn raise_torn(&mut self, index: usize) -> usize {
+        let last = self.torn.len() - 1;
+        if index == last {
+            return index;
+        }
+        let window = self.torn.remove(index);
+        self.torn.push(window);
+        let moved = |old: usize| {
+            if old == index {
+                last
+            } else if old > index {
+                old - 1
+            } else {
+                old
+            }
+        };
+        let base = self.tabs.len();
+        if let Some(settings) = &mut self.settings
+            && settings.tab >= base
+        {
+            settings.tab = base + moved(settings.tab - base);
+        }
+        if let Some(Rename { target: Renamed::Torn(at), .. }) = &mut self.rename {
+            *at = moved(*at);
+        }
+        last
     }
 
     /// The topmost torn-off window under `cursor`.
@@ -1355,20 +1408,23 @@ impl Chat {
         boxes
     }
 
-    /// The tooltip for the input bar button under `cursor`.
-    pub fn tooltip(&self, cursor: [f32; 2]) -> Option<usize> {
-        match self.hit(cursor)? {
-            Hit::List => Some(TOOLTIPS[0]),
-            Hit::SendTo => Some(TOOLTIPS[1]),
-            Hit::Size => Some(TOOLTIPS[2]),
-            _ => None,
-        }
+    /// The tooltip for the input bar button under `cursor`, and its corner: 20 px over the button's.
+    pub fn tooltip(&self, cursor: [f32; 2]) -> Option<(usize, [f32; 2])> {
+        let (id, local) = match self.hit(cursor)? {
+            Hit::List => (TOOLTIPS[0], LIST_BUTTON),
+            Hit::SendTo => (TOOLTIPS[1], SEND_TO_BUTTON),
+            Hit::Size => (TOOLTIPS[2], SIZE_BUTTON),
+            _ => return None,
+        };
+        let [x, y] = self.at([local[0], self.height() - INPUT_HEIGHT + local[1]]);
+        Some((id, [x, y - 20.0]))
     }
 
     /// A press: on the top edge's strip it starts resizing (locked or not); on the bare window outside the top row
     /// it focuses the message box and grabs the window, which goes half see-through and, unlocked, follows the pointer.
     pub fn press(&mut self, cursor: [f32; 2]) -> bool {
         if let Some(index) = self.torn_at(cursor) {
+            let index = self.raise_torn(index);
             let hit = self.torn[index].hit(cursor, self.locked);
             // Grabbed with the tab settings window open, that window switches to it.
             if !self.locked
@@ -1465,9 +1521,9 @@ impl Chat {
                 put_back = Some(index);
             }
         }
-        // ponytail: a window dropped back whose name is too wide stays out without the message the button gives.
+        // Dropped back with a name too wide, it stays out and says so, as the button does.
         if let Some(index) = put_back {
-            self.attach(index);
+            self.dropped = self.attach(index);
         } else if moved {
             self.save_tabs();
         }
@@ -1764,9 +1820,10 @@ impl Chat {
             Some(Hit::AddTab) if !self.locked => return self.add_tab().err().map(Said::Notice),
             Some(Hit::RemoveTab) if !self.locked => self.remove_tab(),
             Some(Hit::Stick) if !self.locked => drop(self.tear_off()),
-            // The same button again closes it; the MCP tab has none.
+            // It opens the settings for the tab shown (a torn-off window's give way); open for that tab, it closes them.
+            // The MCP tab has none.
             Some(Hit::Options) => {
-                self.settings = (self.settings.is_none() && !self.on_mcp_tab()).then(|| Settings::new(self.tab));
+                self.settings = (self.settings.as_ref().map(|settings| settings.tab) != Some(self.tab) && !self.on_mcp_tab()).then(|| Settings::new(self.tab));
             }
             Some(Hit::Lock) => {
                 self.locked = !self.locked;
@@ -2263,22 +2320,25 @@ impl Chat {
             let lock = &assets.lock[usize::from(!self.locked)];
             layer.sprites.push((lock, at(LOCK_AT), lock.size));
 
-            // The log: translucent black between white edges, newest line at the bottom.
-            let corner = at(LOG_BOX);
+            // The log: translucent black from (4, 17) to the window's bottom (behind the input bar too, seen when
+            // battle mode closes the line), newest line at the bottom. White down x 3 and along y 16 from the tabs'
+            // end to w - 7, then a grey cut corner and grey down x w - 4.
+            let height = self.height();
             let tabs_end = self.tab_corner(self.tabs.len())[0];
-            let size = [LOG_WIDTH, self.height() - LOG_UNDER];
-            layer.sprites.push((&assets.dark, corner, size));
-            layer.sprites.push((&assets.white, corner, [1.0, size[1]]));
-            layer.sprites.push((&assets.white, [corner[0] + size[0] - 1.0, corner[1]], [1.0, size[1]]));
-            layer.sprites.push((&assets.white, at([tabs_end, LOG_BOX[1]]), [LOG_BOX[0] + size[0] - tabs_end, 1.0]));
+            layer.sprites.push((&assets.dark, at([4.0, 17.0]), [WIDTH - 8.0, height - 17.0]));
+            layer.sprites.push((&assets.white, at([3.0, 16.0]), [1.0, height - 16.0]));
+            layer.sprites.push((&assets.white, at([tabs_end, 16.0]), [WIDTH - 7.0 - tabs_end, 1.0]));
+            layer.sprites.push((&assets.frame_line, at([WIDTH - 6.0, 16.0]), [1.0, 1.0]));
+            layer.sprites.push((&assets.frame_line, at([WIDTH - 5.0, 17.0]), [1.0, 1.0]));
+            layer.sprites.push((&assets.frame_line, at([WIDTH - 4.0, 18.0]), [1.0, height - 18.0]));
             // The rows from the top down, then the scrollbar at the right.
             self.tabs[self.tab].draw(layer, assets, font, self.log_box(), name_of, &mut link_boxes);
-            // The line over the input bar.
-            layer.sprites.push((&assets.frame_line, at([4.0, self.height() - INPUT_HEIGHT]), [592.0, 1.0]));
             if self.rename.as_ref().is_some_and(|rename| matches!(rename.target, Renamed::Tab(_))) {
                 self.draw_rename(layer, assets, font, caret);
             }
         }
+        // The grey line over the input bar, whatever the size, the line open or not.
+        layer.sprites.push((&assets.frame_line, at([4.0, self.height() - INPUT_HEIGHT]), [WIDTH - 8.0, 1.0]));
         if !open {
             return link_boxes;
         }
@@ -2944,7 +3004,9 @@ mod tests {
         chat.click([300.0, screen()[1] - 12.0]);
         assert!(!chat.naming);
         assert_eq!(chat.focus(), "message");
-        assert_eq!(chat.tooltip([576.0, screen()[1] - 12.0]), Some(3188));
+        // Its tooltip sits 20 px over the button's corner.
+        let send_to = chat.button_boxes().into_iter().find(|(name, _)| *name == "chat_send_to").unwrap().1;
+        assert_eq!(chat.tooltip([576.0, screen()[1] - 12.0]), Some((3188, [send_to[0], send_to[1] - 20.0])));
         chat.click([576.0, screen()[1] - 12.0]);
         assert!(chat.groups_open);
         chat.click([590.0, screen()[1] - 12.0]);
@@ -3478,7 +3540,10 @@ mod tests {
         chat.corner = None;
         let edge = [300.0, top(&chat) + 18.0];
         assert_eq!(chat.hit(edge), Some(Hit::Resize));
+        // The pointer shows the hand there, and while it's held anywhere.
+        assert!(chat.on_grip(edge) && !chat.on_grip([300.0, top(&chat) + 40.0]));
         assert!(chat.press(edge));
+        assert!(chat.on_grip([0.0, 0.0]));
         chat.drag_to([300.0, edge[1] - 56.0]);
         assert_eq!((chat.size, chat.height()), (6, 166.0));
         chat.drag_to([300.0, edge[1] - 1000.0]);
@@ -3575,6 +3640,31 @@ mod tests {
     }
 
     #[test]
+    fn a_pressed_torn_window_comes_up_and_one_dropped_back_too_wide_says_so() {
+        let mut chat = fresh();
+        let tab = |name: &str| Tab::new(Label::Text(name.into()), HashSet::new());
+        chat.torn = vec![Torn::new(tab("A"), 0, None), Torn::new(tab("B"), 1, None)];
+        chat.measure_tabs(&labels(), &six_px);
+        // A press on the lower one's uncovered corner brings it over the other; a rename follows its window.
+        chat.rename = Some(Rename { target: Renamed::Torn(1), text: String::new(), caret: Caret::default() });
+        chat.press([102.0, 102.0]);
+        chat.drop_drag();
+        assert_eq!(chat.torn.iter().map(|window| window.tab.label.clone()).collect::<Vec<_>>(), [Label::Text("B".into()), Label::Text("A".into())]);
+        assert!(matches!(chat.rename, Some(Rename { target: Renamed::Torn(0), .. })));
+        assert!(chat.dropped.is_none());
+        // Let go with its corner on the chat window and a name too wide for one more tab, it stays out and says so.
+        chat.torn[1].measure(&labels(), &|_| 300.0);
+        let (title, [x, y, _, h]) = (torn_box(&chat, "torn_1_title"), chat.torn[1].rect());
+        let to = [50.0 - x, top(&chat) + 30.0 - (y + h)];
+        chat.press(title);
+        chat.drag_to([title[0] + to[0], title[1] + to[1]]);
+        chat.drop_drag();
+        assert_eq!((chat.torn.len(), chat.dropped.take()), (2, Some(Said::Line(CANNOT_PUT_BACK))));
+        // The grip shows the hand.
+        assert!(chat.on_grip(torn_box(&chat, "torn_1_grip")) && !chat.on_grip(torn_box(&chat, "torn_1_title")));
+    }
+
+    #[test]
     fn tears_tabs_off_and_puts_them_back() {
         let mut chat = fresh();
         chat.add_tab().unwrap();
@@ -3611,6 +3701,11 @@ mod tests {
         assert_eq!(chat.settings.as_ref().map(|settings| settings.tab), Some(2));
         chat.toggle_kind(Kind::Whisper);
         assert!(chat.torn[0].tab.kinds.contains(&Kind::Whisper) && !chat.tabs[0].kinds.is_empty());
+        // The chat's own settings button switches them to the tab shown; again, it closes them.
+        chat.click(middle_of(&chat, "chat_options"));
+        assert_eq!(chat.settings.as_ref().map(|settings| settings.tab), Some(chat.tab));
+        chat.click(middle_of(&chat, "chat_options"));
+        assert!(chat.settings.is_none());
         // Grabbed by its name it follows the pointer; the grip resizes it in 32-px steps from 280×74.
         let title = torn_box(&chat, "torn_0_title");
         assert!(chat.press(title));
