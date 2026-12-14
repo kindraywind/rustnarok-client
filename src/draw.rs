@@ -2595,10 +2595,13 @@ impl App {
             window.draw(shop_layer.esc(W::Roulette), &mut tooltip, &assets.chrome, &assets.roulette, icons, items, font, messages, control::now(), pointer);
         }
         if let Some(list) = &game.emotion_list {
-            list.draw(shop_layer.esc(W::EmotionList), &assets.chrome, font, messages, game.emotion_sprite.as_ref(), &emotion_icons, pointer.0);
+            list.draw(shop_layer.esc(W::EmotionList), &assets.chrome, &assets.emotion_list, messages, game.emotion_sprite.as_ref(), &emotion_icons, pointer.0);
         }
         if let Some(window) = &game.macro_window {
-            window.draw(shop_layer.esc(W::Macros), &assets.chrome, font, messages, pointer.0, caret);
+            // Each row's label is the key that sends its line, "Alt + 1" while none does.
+            let labels =
+                std::array::from_fn(|n| self.keybinds.keys_for(shortcuts::Action::Macro(n as u8)).unwrap_or_else(|| format!("Alt + {}", (n + 1) % 10)));
+            window.draw(shop_layer.esc(W::Macros), &assets.chrome, &assets.emotion_list, font, messages, &labels, pointer.0, caret);
         }
         game.mail.draw(
             shop_layer.esc(W::Mailbox),

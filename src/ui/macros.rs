@@ -6,8 +6,8 @@ use std::path::{Path, PathBuf};
 
 use rustnarok_client::text::Font;
 
-use crate::window::{Chrome, Frame, TITLE_HEIGHT, TitleHit};
-use crate::{Layer, contains, offset, screen};
+use crate::window::{Chrome, Frame, TitleHit};
+use crate::{Layer, contains, offset};
 
 pub const COUNT: usize = 10;
 
@@ -40,31 +40,42 @@ pub fn save(path: Option<&Path>, lines: &[String; COUNT]) {
     let _ = path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(path, text));
 }
 
-// ponytail: ten rows on the window chrome (data.grf has no bitmaps for this window); place it against the real client.
-const WIDTH: f32 = 300.0;
-const ROW: f32 = 20.0;
-const LABEL: f32 = 46.0;
-const SIDE: f32 = 7.0;
-const HEIGHT: f32 = TITLE_HEIGHT + 6.0 + COUNT as f32 * ROW + 6.0;
-const TITLE: usize = 2351;
+pub const SIZE: [f32; 2] = [375.0, 260.0];
+/// Where the window first opens, and where a saved place that isn't wholly on screen goes back to.
+pub const HOME: [f32; 2] = [200.0, 150.0];
+const TITLE: usize = 574;
+/// Row n's label at (20, 23 + 21·n), its box 3 px higher at x 83.
+const LABEL_X: f32 = 20.0;
+const BOX: [f32; 2] = [270.0, 16.0];
+const BOX_X: f32 = 83.0;
+/// View: opens or closes the emotion list.
+const VIEW: [f32; 4] = [325.0, 235.0, 42.0, 20.0];
+
+fn row_y(line: usize) -> f32 {
+    23.0 + 21.0 * line as f32
+}
 
 #[derive(Debug, PartialEq, Clone, Copy)]
 pub enum Hit {
     Title(TitleHit),
-    /// A line's field, 0 for Alt+1 to 9 for Alt+0.
+    /// A line's box, 0 for Alt+1 to 9 for Alt+0.
     Line(usize),
+    View,
     Window,
 }
 
 /// The macro window: its boxes (the lines as they were when it opened) and which one is being typed in, if one is.
 pub struct Window {
+    pub frame: Frame,
     pub editing: Option<usize>,
     boxes: [String; COUNT],
 }
 
 impl Window {
-    pub fn new(lines: &[String; COUNT]) -> Self {
-        Self { editing: None, boxes: lines.clone() }
+    pub fn new(lines: &[String; COUNT], place: [f32; 2]) -> Self {
+        let mut frame = Frame::new(place, SIZE[0]);
+        frame.open = true;
+        Self { frame, editing: None, boxes: lines.clone() }
     }
 
     /// The window closes: each box with text becomes its line; a box left empty keeps the old line.
@@ -76,24 +87,30 @@ impl Window {
         }
     }
 
-    fn frame() -> Frame {
-        let mut frame = Frame::new([((screen()[0] - WIDTH) / 2.0).floor(), ((screen()[1] - HEIGHT) / 2.0).floor()], WIDTH);
-        frame.open = true;
-        frame
-    }
-
-    fn field(line: usize) -> [f32; 2] {
-        [SIDE + LABEL, TITLE_HEIGHT + 6.0 + line as f32 * ROW]
+    fn box_corner(line: usize) -> [f32; 2] {
+        [BOX_X, row_y(line) - 3.0]
     }
 
     pub fn hit(&self, cursor: [f32; 2]) -> Option<Hit> {
-        let frame = Self::frame();
-        let local = frame.local(cursor, HEIGHT)?;
-        if let Some(hit) = frame.title_hit(local) {
+        let local = self.frame.local(cursor, SIZE[1])?;
+        if let Some(hit) = self.frame.title_hit(local) {
             return Some(Hit::Title(hit));
         }
-        let width = WIDTH - SIDE * 2.0 - LABEL;
-        Some((0..COUNT).find(|&line| contains(Self::field(line), [width, ROW - 3.0], local)).map_or(Hit::Window, Hit::Line))
+        if contains([VIEW[0], VIEW[1]], [VIEW[2], VIEW[3]], local) {
+            return Some(Hit::View);
+        }
+        Some((0..COUNT).find(|&line| contains(Self::box_corner(line), BOX, local)).map_or(Hit::Window, Hit::Line))
+    }
+
+    /// For the test driver: `macro_line:<n>` (1 for Alt+1 … 10 for Alt+0) and `macro_view`.
+    pub fn button_boxes(&self) -> Vec<(String, [f32; 4])> {
+        let place = |[x, y]: [f32; 2], [width, height]: [f32; 2]| {
+            let [x, y] = self.frame.at([x, y]);
+            [x, y, width, height]
+        };
+        let mut boxes: Vec<(String, [f32; 4])> = (0..COUNT).map(|line| (format!("macro_line:{}", line + 1), place(Self::box_corner(line), BOX))).collect();
+        boxes.push(("macro_view".into(), place([VIEW[0], VIEW[1]], [VIEW[2], VIEW[3]])));
+        boxes
     }
 
     /// Types into the box being edited, up to MOST bytes.
@@ -116,21 +133,33 @@ impl Window {
         }
     }
 
-    pub fn draw<'a>(&self, layer: &mut Layer<'a>, chrome: &'a Chrome, font: &Font, messages: &[String], pointer: [f32; 2], caret: bool) {
-        let frame = Self::frame();
-        frame.draw_title(layer, chrome, messages.get(TITLE).map_or("", String::as_str), pointer);
-        layer.sprites.push((&chrome.white, frame.at([0.0, TITLE_HEIGHT]), [WIDTH, HEIGHT - TITLE_HEIGHT]));
-        let width = WIDTH - SIDE * 2.0 - LABEL;
-        for (n, line) in self.boxes.iter().enumerate() {
-            let field = Self::field(n);
-            // Alt+1 … Alt+9, Alt+0.
-            layer.texts.push((format!("Alt+{}", (n + 1) % 10), frame.at([SIDE, field[1] + 1.0]), [0, 0, 0]));
-            layer.sprites.push((&chrome.border, frame.at(offset(field, [-1.0, -1.0])), [width + 2.0, ROW - 1.0]));
-            layer.sprites.push((&chrome.white, frame.at(field), [width, ROW - 3.0]));
-            let shown = crate::window::fit(font, line, width - 8.0);
+    /// The frame (title, body, footer), each row's label (`labels`: the key that sends it) and box, and View.
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw<'a>(
+        &self,
+        layer: &mut Layer<'a>,
+        chrome: &'a Chrome,
+        images: &'a crate::emotion_list::Images,
+        font: &Font,
+        messages: &[String],
+        labels: &[String; COUNT],
+        pointer: [f32; 2],
+        caret: bool,
+    ) {
+        let frame = &self.frame;
+        chrome.draw_body(layer, frame.position, SIZE);
+        chrome.draw_footer(layer, frame.at([0.0, SIZE[1]]), SIZE[0], 29.0);
+        frame.draw_title_no_minimize(layer, chrome, messages.get(TITLE).map_or("", String::as_str), pointer);
+        for (n, (line, label)) in self.boxes.iter().zip(labels).enumerate() {
+            layer.texts.push((label.clone(), frame.at([LABEL_X, row_y(n)]), [0, 0, 0]));
+            let corner = Self::box_corner(n);
+            layer.sprites.push((&images.box_fill, frame.at(corner), BOX));
+            let shown = crate::window::fit(font, line, BOX[0] - 8.0);
             let text = if self.editing == Some(n) && caret { format!("{shown}|") } else { shown };
-            layer.texts.push((text, frame.at(offset(field, [3.0, 1.0])), [0, 0, 0]));
+            layer.texts.push((text, frame.at(offset(corner, [3.0, 1.0])), [0, 0, 0]));
         }
+        let image = &images.view[usize::from(contains(frame.at([VIEW[0], VIEW[1]]), [VIEW[2], VIEW[3]], pointer))];
+        layer.sprites.push((image, frame.at([VIEW[0], VIEW[1]]), image.size));
     }
 }
 
@@ -172,10 +201,14 @@ mod tests {
     #[test]
     fn edits_the_boxes_and_stores_them_on_close() {
         let mut lines = load(None, &english());
-        let mut window = Window::new(&lines);
+        let mut window = Window::new(&lines, HOME);
         window.type_text("ignored");
-        let at = |line: usize| offset(Window::frame().at(Window::field(line)), [10.0, 5.0]);
-        assert_eq!(window.hit(at(3)), Some(Hit::Line(3)));
+        // Row n's box: 270 x 16 at (83, 20 + 21n); its label left of it is no box; View at (325, 235).
+        assert_eq!(window.hit([200.0 + 83.0 + 5.0, 150.0 + 20.0 + 63.0 + 5.0]), Some(Hit::Line(3)));
+        assert_eq!(window.hit([200.0 + 83.0 + 269.0, 150.0 + 20.0 + 189.0 + 15.0]), Some(Hit::Line(9)));
+        assert_eq!(window.hit([200.0 + 30.0, 150.0 + 20.0 + 63.0 + 5.0]), Some(Hit::Window));
+        assert_eq!(window.hit([200.0 + 330.0, 150.0 + 240.0]), Some(Hit::View));
+        assert_eq!(window.hit([200.0 + 370.0, 150.0 + 255.0]), Some(Hit::Window));
         window.editing = Some(3);
         window.backspace();
         window.type_text("2\u{8}");
@@ -196,7 +229,7 @@ mod tests {
 
     #[test]
     fn holds_fifty_bytes_and_refuses_link_tags() {
-        let mut window = Window::new(&load(None, &english()));
+        let mut window = Window::new(&load(None, &english()), HOME);
         window.editing = Some(9);
         window.backspace();
         window.backspace();
