@@ -685,11 +685,11 @@ impl MapSession {
         self.stream.write_all(&encode_emote(kind, packetver()))
     }
 
-    /// Puts a status point into a stat (STATUS_STR and on).
-    pub fn raise_stat(&mut self, stat: u16) -> io::Result<()> {
+    /// Puts `amount` status points into a stat (STATUS_STR and on).
+    pub fn raise_stat(&mut self, stat: u16, amount: u8) -> io::Result<()> {
         let mut packet = CZ_STATUS_CHANGE.to_le_bytes().to_vec();
         packet.extend_from_slice(&stat.to_le_bytes());
-        packet.push(1);
+        packet.push(amount);
         self.stream.write_all(&packet)
     }
 

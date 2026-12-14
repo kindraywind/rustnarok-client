@@ -3025,6 +3025,8 @@ impl Game {
                 self.open_dressroom();
                 Ok(())
             }
+            chat::Command::ShowEquipment => self.session.show_equipment(!self.equipment.shown),
+            chat::Command::RaiseStat { stat, amount } => self.session.raise_stat(stat, amount),
             chat::Command::CashShop => {
                 let _ = self.session.open_cashshop(0);
                 Ok(())

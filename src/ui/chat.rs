@@ -2604,6 +2604,13 @@ pub enum Command {
     /// elsewhere than the menu.
     // ponytail: the commands' names are ours.
     CashShop,
+    /// /eqopen: whether others may see our equipment, flipped (as the equipment window's box).
+    ShowEquipment,
+    /// /str+ N and the other stats: put N status points into `stat` (13 STR to 18 LUK).
+    RaiseStat {
+        stat: u16,
+        amount: u8,
+    },
     BattleQueue,
     /// /q: leave the chat room we're in. /chat: the room maker, as Alt+C opens it.
     LeaveRoom,
@@ -2783,6 +2790,13 @@ pub fn command(text: &str) -> Option<Command> {
         "/pk" if name.is_empty() => Command::Ranking(3),
         "/am" | "/automsg" | "/자동응답" => Command::Away,
         "/cashshop" => Command::CashShop,
+        "/eqopen" | "/장비공개" | "/wkdqlrhdro" => Command::ShowEquipment,
+        // A number must follow (only its leading digits count, the low byte is sent); alone it isn't the command.
+        "/str+" | "/agi+" | "/vit+" | "/int+" | "/dex+" | "/luk+" if !name.is_empty() => {
+            let stat = ["/str+", "/agi+", "/vit+", "/int+", "/dex+", "/luk+"].iter().position(|each| *each == command).unwrap_or(0) as u16 + 13;
+            let digits: String = first_word(name).chars().take_while(char::is_ascii_digit).collect();
+            Command::RaiseStat { stat, amount: digits.parse::<u64>().map_or(0, |amount| amount as u8) }
+        }
         "/battleground" => Command::BattleQueue,
         "/q" | "/ㅂ" => Command::LeaveRoom,
         "/chat" | "/채팅방" | "/coxldqkd" | "/촘ㅅ" => Command::MakeRoom,
@@ -3840,6 +3854,13 @@ mod tests {
         assert_eq!(command("/fog"), Some(Command::Fog));
         assert_eq!(command("/mable"), Some(Command::Mable));
         assert_eq!(command("/emo"), Some(Command::EmotionList));
+        assert_eq!([command("/eqopen"), command("/장비공개")], [Some(Command::ShowEquipment), Some(Command::ShowEquipment)]);
+        assert_eq!(command("/str+ 5"), Some(Command::RaiseStat { stat: 13, amount: 5 }));
+        assert_eq!(command("/luk+ 3 more"), Some(Command::RaiseStat { stat: 18, amount: 3 }));
+        assert_eq!(command("/dex+ 2x"), Some(Command::RaiseStat { stat: 17, amount: 2 }));
+        assert_eq!(command("/int+ 300"), Some(Command::RaiseStat { stat: 16, amount: 44 }), "the low byte");
+        assert_eq!(command("/vit+ x"), Some(Command::RaiseStat { stat: 15, amount: 0 }));
+        assert_eq!(command("/agi+"), None, "no number: not the command");
         assert_eq!(command("/achievement"), Some(Command::Achievements));
         assert_eq!([command("/emotion"), command("/이모션")], [Some(Command::EmotionHelp), Some(Command::EmotionHelp)]);
         assert_eq!(command("/ㅗ"), Some(Command::Help));
