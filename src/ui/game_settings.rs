@@ -604,7 +604,8 @@ impl GameSettings {
         // and the one under the pointer filled.
         // ponytail: more than 5 rows scroll by the wheel alone; the game also has a 13 px scroll bar at the list's right.
         if self.tab == BASIC && self.list.is_some() {
-            let layer = layer.window();
+            // Its own segment at this window's place: `window()` would take the shared layer's, above every window.
+            let layer = layer.esc(crate::escape::WindowId::GameSettings);
             let shown = self.shown_rows().count() as f32;
             outlined(layer, page([COMBO[0], COMBO[1] + LIST_TOP]), [LIST_WIDTH, shown * LIST_ROW + 2.0], &assets.edge, &chrome.white);
             let in_use = self.in_use(graphics);
