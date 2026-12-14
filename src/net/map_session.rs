@@ -693,9 +693,9 @@ impl MapSession {
         self.stream.write_all(&packet)
     }
 
-    /// Puts one trait point into a 4th job's trait (rathena's SP_POW and on).
-    pub fn raise_trait(&mut self, trait_id: u16) -> io::Result<()> {
-        self.stream.write_all(&encode_trait_raise(trait_id))
+    /// Puts `amount` trait points into a 4th job's trait (rathena's SP_POW and on).
+    pub fn raise_trait(&mut self, trait_id: u16, amount: u16) -> io::Result<()> {
+        self.stream.write_all(&encode_trait_raise(trait_id, amount))
     }
 
     /// Back to the save point (after dying), or to character select.

@@ -287,8 +287,9 @@ fn writes_a_hotkey_bar_rotation() {
 
 #[test]
 fn writes_a_trait_raise() {
-    let packet = encode_trait_raise(219);
+    let packet = encode_trait_raise(219, 1);
     assert_eq!(packet, [0x24, 0x0B, 219, 0, 1, 0]);
+    assert_eq!(encode_trait_raise(224, 300), [0x24, 0x0B, 224, 0, 0x2C, 1]);
     assert_eq!(packet.len(), packet_length(CZ_ADVANCED_STATUS_CHANGE).unwrap() as usize);
 }
 
