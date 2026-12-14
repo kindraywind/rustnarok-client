@@ -187,6 +187,9 @@ def launch(binary, scenario):
     if os.path.basename(previous).startswith("rustnarok-settings-"):
         shutil.rmtree(previous, ignore_errors=True)
     os.environ["RUSTNAROK_CLIENT_SETTINGS"] = tempfile.mkdtemp(prefix="rustnarok-settings-")
+    # Battle mode is on when nothing is saved; scenarios type into an open line unless they turn it on (/bm).
+    with open(os.path.join(os.environ["RUSTNAROK_CLIENT_SETTINGS"], "chatmode"), "w") as saved:
+        saved.write("0")
     LAUNCHED[:] = [binary, scenario]
     drive.use("first")
     names = {"first": player_name(launch_one(binary, scenario))}

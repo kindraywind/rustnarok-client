@@ -60,9 +60,9 @@ impl Mode {
         self.on.then_some(self.line_open)
     }
 
-    /// Routes a key that no other window took. `line_empty`: the box holds nothing at all (spaces are text).
-    /// `naming`: Enter is in the whisper-name box, so it sends from there instead of closing the line.
-    pub fn take_key(&mut self, key: KeyKind, line_empty: bool, naming: bool) -> Take {
+    /// Routes a key that no other window took. `line_empty`: the message box holds nothing at all (spaces are text);
+    /// only that box counts, so Enter in the whisper-name box with no message closes the line too.
+    pub fn take_key(&mut self, key: KeyKind, line_empty: bool) -> Take {
         if !self.on {
             return Take::Type;
         }
@@ -72,9 +72,6 @@ impl Mode {
                 return Take::Opened;
             }
             return Take::Shortcut;
-        }
-        if key == KeyKind::Enter && naming {
-            return Take::Type;
         }
         if key == KeyKind::Enter && line_empty {
             self.line_open = false;
@@ -98,7 +95,8 @@ impl Mode {
     }
 
     pub fn load_from(path: &Path) -> Self {
-        let on = std::fs::read_to_string(path).is_ok_and(|text| text.trim() == "1");
+        // Nothing saved: on, as the game starts.
+        let on = std::fs::read_to_string(path).map_or(true, |text| text.trim() == "1");
         Self { on, line_open: false }
     }
 
@@ -172,11 +170,11 @@ impl Bindings {
 /// Routes one key. `window_wants` is a dialog or other box that already took it.
 /// ponytail: #177 owns the real shortcut table (hotkey_v2.lub and UserKeys). `bindings` is the stand-in the tests use.
 #[cfg(test)]
-fn press(mode: &mut Mode, key: KeyKind, line_empty: bool, naming: bool, window_wants: bool, bindings: &Bindings) -> Delivery {
+fn press(mode: &mut Mode, key: KeyKind, line_empty: bool, window_wants: bool, bindings: &Bindings) -> Delivery {
     if window_wants {
         return Delivery::Window;
     }
-    match mode.take_key(key, line_empty, naming) {
+    match mode.take_key(key, line_empty) {
         Take::Type => Delivery::Typed,
         Take::Opened => Delivery::Opened,
         Take::Closed => Delivery::Closed,
@@ -189,8 +187,8 @@ fn press(mode: &mut Mode, key: KeyKind, line_empty: bool, naming: bool, window_w
 
 /// Applies `press` to the draft on the chat line. Only `Typed` letters are appended, so a fired shortcut cannot land there too.
 #[cfg(test)]
-fn apply_draft(mode: &mut Mode, draft: &mut String, key: KeyKind, naming: bool, window_wants: bool, bindings: &Bindings) -> Delivery {
-    let delivery = press(mode, key, draft.is_empty(), naming, window_wants, bindings);
+fn apply_draft(mode: &mut Mode, draft: &mut String, key: KeyKind, window_wants: bool, bindings: &Bindings) -> Delivery {
+    let delivery = press(mode, key, draft.is_empty(), window_wants, bindings);
     if let (Delivery::Typed, KeyKind::Char(character)) = (delivery, key) {
         draft.push(character);
     }
@@ -229,10 +227,10 @@ mod tests {
         assert!(!mode.enabled());
         assert!(mode.chat_line_open());
         let mut draft = String::new();
-        assert_eq!(apply_draft(&mut mode, &mut draft, KeyKind::Char('q'), false, false, &bindings), Delivery::Typed);
+        assert_eq!(apply_draft(&mut mode, &mut draft, KeyKind::Char('q'), false, &bindings), Delivery::Typed);
         assert_eq!(draft, "q");
         assert!(mode.chat_line_open());
-        assert_eq!(press(&mut mode, KeyKind::Enter, true, false, false, &bindings), Delivery::Typed);
+        assert_eq!(press(&mut mode, KeyKind::Enter, true, false, &bindings), Delivery::Typed);
         assert!(mode.chat_line_open());
     }
 
@@ -244,7 +242,7 @@ mod tests {
         assert!(mode.enabled() && mode.battle_line_open());
         assert_eq!(mode.icon(), Some(true));
         // The next Enter on the empty box closes it.
-        assert_eq!(mode.take_key(KeyKind::Enter, true, false), Take::Closed);
+        assert_eq!(mode.take_key(KeyKind::Enter, true), Take::Closed);
         assert_eq!(mode.icon(), Some(false));
         assert_eq!(mode.toggle(), OFF_MESSAGE);
         assert!(!mode.enabled());
@@ -271,18 +269,18 @@ mod tests {
         let bindings = q_bindings();
         let mut draft = String::new();
         // Q is bound: it fires and does not type.
-        assert_eq!(apply_draft(&mut mode, &mut draft, KeyKind::Char('q'), false, false, &bindings), Delivery::Fired(ROW2_SLOT1));
+        assert_eq!(apply_draft(&mut mode, &mut draft, KeyKind::Char('q'), false, &bindings), Delivery::Fired(ROW2_SLOT1));
         assert!(draft.is_empty());
         assert!(!mode.chat_line_open());
         // Enter opens. Typing goes to the line. Enter with text is the send. Enter on the empty line closes.
-        assert_eq!(apply_draft(&mut mode, &mut draft, KeyKind::Enter, false, false, &bindings), Delivery::Opened);
+        assert_eq!(apply_draft(&mut mode, &mut draft, KeyKind::Enter, false, &bindings), Delivery::Opened);
         assert!(mode.chat_line_open());
-        assert_eq!(apply_draft(&mut mode, &mut draft, KeyKind::Char('h'), false, false, &bindings), Delivery::Typed);
-        assert_eq!(apply_draft(&mut mode, &mut draft, KeyKind::Char('i'), false, false, &bindings), Delivery::Typed);
+        assert_eq!(apply_draft(&mut mode, &mut draft, KeyKind::Char('h'), false, &bindings), Delivery::Typed);
+        assert_eq!(apply_draft(&mut mode, &mut draft, KeyKind::Char('i'), false, &bindings), Delivery::Typed);
         assert_eq!(draft, "hi");
-        assert_eq!(apply_draft(&mut mode, &mut draft, KeyKind::Enter, false, false, &bindings), Delivery::Typed);
+        assert_eq!(apply_draft(&mut mode, &mut draft, KeyKind::Enter, false, &bindings), Delivery::Typed);
         draft.clear();
-        assert_eq!(apply_draft(&mut mode, &mut draft, KeyKind::Enter, false, false, &bindings), Delivery::Closed);
+        assert_eq!(apply_draft(&mut mode, &mut draft, KeyKind::Enter, false, &bindings), Delivery::Closed);
         assert!(!mode.chat_line_open());
         assert!(draft.is_empty());
     }
@@ -292,12 +290,12 @@ mod tests {
         let mut mode = closed();
         let bindings = q_bindings();
         let mut draft = String::new();
-        let delivery = apply_draft(&mut mode, &mut draft, KeyKind::Char('Q'), false, false, &bindings);
+        let delivery = apply_draft(&mut mode, &mut draft, KeyKind::Char('Q'), false, &bindings);
         assert_eq!(delivery, Delivery::Fired(ROW2_SLOT1));
         assert!(draft.is_empty());
         // The same key types once the line is open, and does not fire.
-        apply_draft(&mut mode, &mut draft, KeyKind::Enter, false, false, &bindings);
-        assert_eq!(apply_draft(&mut mode, &mut draft, KeyKind::Char('q'), false, false, &bindings), Delivery::Typed);
+        apply_draft(&mut mode, &mut draft, KeyKind::Enter, false, &bindings);
+        assert_eq!(apply_draft(&mut mode, &mut draft, KeyKind::Char('q'), false, &bindings), Delivery::Typed);
         assert_eq!(draft, "q");
     }
 
@@ -307,8 +305,8 @@ mod tests {
         let mut bindings = Bindings::default();
         bindings.bind('2', 10);
         let mut draft = String::new();
-        assert_eq!(apply_draft(&mut mode, &mut draft, KeyKind::Char('w'), false, false, &bindings), Delivery::Ignored);
-        assert_eq!(apply_draft(&mut mode, &mut draft, KeyKind::Char('2'), false, false, &bindings), Delivery::Fired(10));
+        assert_eq!(apply_draft(&mut mode, &mut draft, KeyKind::Char('w'), false, &bindings), Delivery::Ignored);
+        assert_eq!(apply_draft(&mut mode, &mut draft, KeyKind::Char('2'), false, &bindings), Delivery::Fired(10));
         assert!(draft.is_empty());
         assert!(!mode.chat_line_open());
     }
@@ -317,7 +315,7 @@ mod tests {
     fn enter_does_not_open_when_another_window_wants_it() {
         let mut mode = closed();
         let bindings = Bindings::default();
-        assert_eq!(press(&mut mode, KeyKind::Enter, true, false, true, &bindings), Delivery::Window);
+        assert_eq!(press(&mut mode, KeyKind::Enter, true, true, &bindings), Delivery::Window);
         assert!(!mode.chat_line_open());
     }
 
@@ -343,28 +341,31 @@ mod tests {
         let draft = String::from("hi");
         mode.toggle_line();
         assert!(mode.chat_line_open());
-        assert_eq!(press(&mut mode, KeyKind::Escape, false, false, false, &bindings), Delivery::Closed);
+        assert_eq!(press(&mut mode, KeyKind::Escape, false, false, &bindings), Delivery::Closed);
         assert!(!mode.chat_line_open());
         assert_eq!(draft, "hi");
         // A window that wants Esc keeps the line open. The next Esc closes it.
         mode.toggle_line();
-        assert_eq!(press(&mut mode, KeyKind::Escape, false, false, true, &bindings), Delivery::Window);
+        assert_eq!(press(&mut mode, KeyKind::Escape, false, true, &bindings), Delivery::Window);
         assert!(mode.chat_line_open());
-        assert_eq!(mode.take_key(KeyKind::Escape, false, false), Take::Closed);
+        assert_eq!(mode.take_key(KeyKind::Escape, false), Take::Closed);
         assert!(!mode.chat_line_open());
         // Esc while closed is a shortcut key (the quit menu), not another close.
-        assert_eq!(mode.take_key(KeyKind::Escape, true, false), Take::Shortcut);
-        assert_eq!(press(&mut mode, KeyKind::Escape, true, false, false, &bindings), Delivery::Ignored);
+        assert_eq!(mode.take_key(KeyKind::Escape, true), Take::Shortcut);
+        assert_eq!(press(&mut mode, KeyKind::Escape, true, false, &bindings), Delivery::Ignored);
         assert!(!mode.chat_line_open());
     }
 
     #[test]
-    fn enter_in_the_name_box_does_not_close_an_empty_line() {
+    fn enter_with_no_message_closes_the_line_whichever_box_has_the_caret() {
         let mut mode = Mode::default();
         mode.toggle();
         let bindings = Bindings::default();
-        assert_eq!(press(&mut mode, KeyKind::Enter, true, true, false, &bindings), Delivery::Typed);
-        assert!(mode.chat_line_open());
+        // A message to send: Enter sends it (from the name box too).
+        assert_eq!(press(&mut mode, KeyKind::Enter, false, false, &bindings), Delivery::Typed);
+        // No message, whatever the name box holds: Enter closes.
+        assert_eq!(press(&mut mode, KeyKind::Enter, true, false, &bindings), Delivery::Closed);
+        assert!(!mode.chat_line_open());
     }
 
     #[test]
@@ -373,10 +374,10 @@ mod tests {
         mode.toggle();
         let bindings = Bindings::default();
         let mut draft = String::from("  ");
-        assert_eq!(apply_draft(&mut mode, &mut draft, KeyKind::Enter, false, false, &bindings), Delivery::Typed);
+        assert_eq!(apply_draft(&mut mode, &mut draft, KeyKind::Enter, false, &bindings), Delivery::Typed);
         assert!(mode.chat_line_open(), "sent, and the line stays open");
         draft.clear();
-        assert_eq!(apply_draft(&mut mode, &mut draft, KeyKind::Enter, false, false, &bindings), Delivery::Closed);
+        assert_eq!(apply_draft(&mut mode, &mut draft, KeyKind::Enter, false, &bindings), Delivery::Closed);
         assert!(!mode.chat_line_open());
     }
 
@@ -384,8 +385,9 @@ mod tests {
     fn the_option_round_trips_and_starts_closed() {
         let path = temp_path("round");
         let _ = std::fs::remove_file(&path);
-        assert!(!Mode::load_from(&path).enabled());
-        assert!(Mode::load_from(&path).chat_line_open());
+        // Nothing saved: on, with the line closed.
+        assert!(Mode::load_from(&path).enabled());
+        assert!(!Mode::load_from(&path).chat_line_open());
         let mut mode = Mode::default();
         mode.toggle();
         mode.save_to(&path);

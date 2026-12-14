@@ -30,6 +30,12 @@ impl App {
             if let Some(bank) = &mut game.bank {
                 bank.typing = false;
             }
+            // A click on the chat makes it the window keys go to; one on another window takes that away.
+            game.chat.keyed = match top {
+                Some(Top::Chat) => true,
+                Some(_) => false,
+                None => game.chat.keyed || game.chat.contains(cursor),
+            };
             // A double click on a speaker's line in the log: whisper them (the click still reaches the world), not
             // through a window over it.
             if top.is_none()
@@ -1870,6 +1876,7 @@ impl App {
                 if game.chat.hit(cursor) == Some(chat::Hit::ModeIcon) {
                     game.chat_mode.toggle_line();
                     game.chat.mode_icon = game.chat_mode.icon();
+                    game.chat.line_toggled(game.chat_mode.chat_line_open());
                 } else {
                     // The chat's boxes take the typing back from a 1:1 window.
                     game.talks.blur();
@@ -4035,6 +4042,7 @@ impl App {
                 }
             }
             shortcuts::Action::FriendSetup => game.open_friend_setup(),
+            shortcuts::Action::PartySetup => game.toggle_party_dialog(if game.party.is_some() { party::DialogKind::Setup } else { party::DialogKind::Create }),
             shortcuts::Action::Party => {
                 game.party_window.frame.toggle();
                 game.raise(Panel::Party);
@@ -4779,7 +4787,7 @@ impl App {
             Scene::Game(game) => {
                 let kind = battle_key(key);
                 // Only a box with nothing in it is empty: spaces are text.
-                let take = game.chat_mode.take_key(kind, game.chat.input.is_empty(), game.chat.naming);
+                let take = game.chat_mode.take_key(kind, game.chat.input.is_empty());
                 match take {
                     battle_mode::Take::Opened => game.chat.reopened(),
                     battle_mode::Take::Closed => game.chat.close_battle_line(),
@@ -4825,7 +4833,7 @@ impl App {
                                 }
                                 Key::Named(NamedKey::Delete) if typing => game.chat.delete(),
                                 // PageUp / PageDown page the log; with Ctrl, to its top or bottom.
-                                Key::Named(key @ (NamedKey::PageUp | NamedKey::PageDown)) if game.chat_mode.chat_line_open() => {
+                                Key::Named(key @ (NamedKey::PageUp | NamedKey::PageDown)) if game.chat.keyed => {
                                     game.chat.page(*key == NamedKey::PageDown, self.modifiers.control_key());
                                 }
                                 // Enter names a tab being renamed, else sends from either box.
