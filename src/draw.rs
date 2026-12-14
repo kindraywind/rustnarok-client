@@ -1972,7 +1972,7 @@ impl App {
         }
         game.basic_info.save_if_changed();
         game.chat.save_if_changed();
-        game.chat.layout(&|text| font.width(text));
+        game.chat.layout(&|text| font.width(text), &name_of);
         game.chat.measure_tabs(messages, &|text| font.width(text));
         game.chat.mode_icon = game.chat_mode.icon();
         game.chat_links = game.chat.draw(&mut chat_window, &assets.chat, font, messages, open, caret, &name_of);

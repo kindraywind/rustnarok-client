@@ -213,17 +213,23 @@ pub fn marked(words: &str, target: &Target) -> String {
     format!("{START}{}{WORDS}{words}{END}", target.encode())
 }
 
-/// Whether the text holds an item or navigation link (the chat keeps such a line whole).
+/// Whether the text holds an item or navigation link (the chat never cuts such a line into 94-byte pieces).
 pub fn has_links(text: &str) -> bool {
     ["<ITEMLINK>", "<ITEML>", "<ITEM>", "<NAVI>", "<NAVIL>"].iter().any(|tag| text.contains(tag))
 }
 
 /// The text with its item and navigation links made into marked runs, items named by `name_of` where the link carries
-/// no words (`<ITEML>`).
+/// no words (`<ITEML>`). Runs already marked stay as they are (a shared place's target holds its `<NAVIL>` tag).
 pub fn mark(text: &str, name_of: &dyn Fn(&ItemLink) -> String) -> String {
     let mut shown = String::new();
     let mut rest = text;
     'scan: while let Some(open) = rest.find('<') {
+        if let Some(start) = rest[..open].find(START) {
+            let end = rest[start..].find(END).map_or(rest.len(), |end| start + end + END.len_utf8());
+            shown.push_str(&rest[..end]);
+            rest = &rest[end..];
+            continue;
+        }
         for tag in ["ITEMLINK", "ITEML", "ITEM", "NAVI", "NAVIL", "URL", "QUEST", "TIPBOX"] {
             let start = format!("<{tag}>");
             let end = format!("</{tag}>");

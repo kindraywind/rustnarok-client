@@ -1,0 +1,24 @@
+{
+  "about": "Item-link rows wrap like other rows (issue #1586): a public line whose Apple link is longer than a row wraps in the 576-px log, the link underlined on every row; torn off, it wraps again to the torn window's log, and a click on the link's second row opens the Apple's information. Put back, it takes the main log's width again.",
+  "account": "",
+  "slot": 0,
+  "steps": [
+    {"say": "@warp payon 160 230"}, {"settle": 1500},
+    {"move": [1000, 300]},
+    {"type": "QA1586 <ITEM>[apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple]<INFO>512</INFO></ITEM> end"}, {"key": "Enter"}, {"wait": 500},
+    {"expect": {"chat": "QA1586", "chat_shown": "QA1586"}},
+    {"move": [1000, 300]},
+    {"shot": "main-wrapped", "crop": [0, 560, 620, 208], "threshold": 5},
+    {"click_on": {"button": "chat_stick"}}, {"wait": 300},
+    {"expect": {"state": {"chat_torn.0.name": "Public", "chat_torn.0.box": [100, 100, 300, 95]}}},
+    {"move": [1000, 300]},
+    {"shot": "torn-wrapped", "crop": [90, 90, 320, 115], "threshold": 5},
+    {"click_on": {"item_link": 512, "offset": [0, 14]}}, {"wait": 300},
+    {"expect": {"state": {"item_window": 512}}},
+    {"key": "Escape"}, {"wait": 200},
+    {"click_on": {"button": "torn_0_attach"}}, {"wait": 300},
+    {"expect": {"state": {"chat_torn": []}}},
+    {"move": [1000, 300]},
+    {"shot": "put-back", "crop": [0, 560, 620, 208], "threshold": 5}
+  ]
+}
