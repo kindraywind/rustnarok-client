@@ -600,9 +600,11 @@ impl GameSettings {
             }
             _ => {}
         }
-        // The open skin list, over the page: the row in use and the one under the pointer filled.
+        // The open skin list, over the page and its text (the sound rows' labels and volumes under it): the row in use
+        // and the one under the pointer filled.
         // ponytail: more than 5 rows scroll by the wheel alone; the game also has a 13 px scroll bar at the list's right.
         if self.tab == BASIC && self.list.is_some() {
+            let layer = layer.window();
             let shown = self.shown_rows().count() as f32;
             outlined(layer, page([COMBO[0], COMBO[1] + LIST_TOP]), [LIST_WIDTH, shown * LIST_ROW + 2.0], &assets.edge, &chrome.white);
             let in_use = self.in_use(graphics);
