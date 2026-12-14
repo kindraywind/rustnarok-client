@@ -543,7 +543,7 @@ impl App {
                 Some(Choice::CopyCode(character)) => set_clipboard(&trade::c_code(character)),
                 Some(Choice::Invite(id)) => {
                     if let Some(actor) = game.units.get(&id) {
-                        let _ = game.session.invite_to_party(&actor.name.clone());
+                        game.invite_to_party(&actor.name.clone(), &self.messages);
                     }
                 }
                 Some(Choice::Adopt(id)) => {
@@ -569,7 +569,7 @@ impl App {
                 }
                 Some(Choice::Pet(command)) => game.pet_command(command),
                 Some(Choice::Member(choice, account)) => game.member_choice(choice, account, &self.messages),
-                Some(Choice::Friend(choice, account, character)) => game.friend_choice(choice, account, character),
+                Some(Choice::Friend(choice, account, character)) => game.friend_choice(choice, account, character, &self.messages),
                 Some(Choice::RoomOwner(row)) => {
                     if let Some(name) = game.room.as_ref().and_then(|room| room.member_choices(row, &game.me.name)) {
                         let _ = game.session.hand_over_chat_room(&name);
@@ -624,7 +624,7 @@ impl App {
                                 game.question_box = Some(BoxQuestion::GuildLeader { account: member.account, character: member.character, name: member.name })
                             }
                             guild::MemberChoice::PartyInvite => {
-                                let _ = game.session.invite_to_party(&member.name);
+                                game.invite_to_party(&member.name, &self.messages);
                             }
                             guild::MemberChoice::Whisper => game.whisper_member(&member.name),
                             guild::MemberChoice::Mail => {
@@ -3758,7 +3758,9 @@ impl App {
                                 game.whisper_member(&name);
                             }
                         } else {
-                            game.member_windows.press_row(account);
+                            let online =
+                                game.party.as_ref().and_then(|party| party.members.iter().find(|m| m.info.account == account)).is_some_and(|m| m.info.online);
+                            game.member_windows.press_row(account, online);
                         }
                     }
                 }
