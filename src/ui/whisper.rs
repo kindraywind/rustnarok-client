@@ -100,13 +100,14 @@ pub struct Line {
 }
 
 /// Every whisper line, in or out, goes to the 1:1 windows first (`Talks::offer`; a new one is `partner`'s). When a
-/// window takes it the chat window shows nothing; otherwise it shows `line.shown`. The full log keeps `line.record`.
+/// window takes it the chat window shows nothing; otherwise it shows `line.shown` as `kind`. The full log keeps
+/// `line.record` as a whisper, an administrator's too.
 pub fn route(talks: &mut Talks, chat: &mut crate::chat::Chat, name: &str, line: Line, partner: &Partner, opens: bool, kind: crate::chat::Kind) -> Offer {
     let offer = talks.offer(name, line.talk, line.own, opens, partner);
     if !offer.taken {
         chat.show(&line.shown, crate::WHISPER_COLOR, kind);
     }
-    chat.record(line.record, crate::WHISPER_COLOR, kind);
+    chat.record(line.record, crate::WHISPER_COLOR, crate::chat::Kind::Whisper);
     offer
 }
 
