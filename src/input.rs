@@ -4633,6 +4633,8 @@ impl App {
                     Key::Named(NamedKey::Backspace) => {
                         trade.typed.pop();
                     }
+                    // A letter with Option (Alt) held isn't typed.
+                    _ if self.modifiers.alt_key() => {}
                     _ => {
                         if let Some(id) = trade.type_text(event.text.as_deref().unwrap_or_default()) {
                             game.question_box = Some(BoxQuestion::Notice(id));
