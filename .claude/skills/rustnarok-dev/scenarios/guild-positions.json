@@ -1,5 +1,5 @@
 {
-  "about": "Guild positions (issue #103): the first makes guild PosTest and invites the second (RUSTNAROK_CLIENT_GUILD=accept). On the members page the master picks 'Position 2' from the second's drop-down and presses OK (issue #516); both windows follow and the title under the second's name follows (ZC_GUILD_POSITION). On the positions page (issue #519: the cell grid, edits in place, one OK) the master ticks Invite on positions 1 and 2, renames 1 'Officer' and sets its tax to 10, and OK sends them in one packet; the member sees the page read-only; the master writes the notice on the Announcement tab and Send gives the second '[ Hi ]' and '[ Welcome ]'; the second's window and the title follow. The second leaves from their own row on the members page (asked first); the first sees them go. @breakguild ends it. Both characters must start without a guild or clan. If a run stops between the invitation and leaving, the second stays in PosTest and the next run fails at the invitation: log in as the second, leave from the members page, then @breakguild as the first (the scenario reset can't take a member out of a guild).",
+  "about": "Guild positions (issue #103): the first makes guild PosTest and invites the second (RUSTNAROK_CLIENT_GUILD=accept). On the members page the master picks 'Position 2' from the second's drop-down and presses OK (issue #516); both windows follow and the title under the second's name follows (ZC_GUILD_POSITION). On the positions page (issue #519: the cell grid, edits in place, one OK) the master ticks Invite on positions 1 and 2, renames 1 'Officer' and sets its tax to 10, and OK sends them in one packet; the member sees the page read-only; the master writes the notice on the Announcement tab and Send gives the second '[ Hi ]' and '[ Welcome ]'; the second's window and the title follow. Alt+G opens the window again on its last tab: the master's Announcement asks for nothing, the second's Position asks for the positions (0x0160). The second leaves from their own row on the members page (asked first); the first sees them go. @breakguild ends it. Both characters must start without a guild or clan. If a run stops between the invitation and leaving, the second stays in PosTest and the next run fails at the invitation: log in as the second, leave from the members page, then @breakguild as the first (the scenario reset can't take a member out of a guild).",
   "account": "",
   "slot": 0,
   "second": {
@@ -11,7 +11,7 @@
   },
   "steps": [
     {
-      "say": "@warp prontera 156 180"
+      "say": "@warp prontera 100 300"
     },
     {
       "settle": 1500
@@ -46,7 +46,7 @@
       }
     },
     {
-      "say": "@warp prontera 156 177"
+      "say": "@warp prontera 100 297"
     },
     {
       "settle": 1500
@@ -457,12 +457,17 @@
     },
     {
       "wait_for": {
-        "packet": "0x014c",
-        "ms": 5000
-      }
+        "sent": "0x014f",
+        "ms": 1000
+      },
+      "none": true
     },
     {
-      "wait": 300
+      "expect": {
+        "windows_open": [
+          "Guild"
+        ]
+      }
     },
     {
       "as": "second",
@@ -471,7 +476,7 @@
     {
       "as": "second",
       "wait_for": {
-        "packet": "0x014c",
+        "packet": "0x0160",
         "ms": 5000
       }
     },

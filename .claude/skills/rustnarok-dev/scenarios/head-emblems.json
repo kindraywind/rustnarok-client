@@ -1,5 +1,5 @@
 {
-  "about": "Guild emblems over heads on siege maps (issue #141): on guild_vs1 the second's guild emblem shows over their head for the first, and @gvgoff takes it away (put back with @gvgon). The two characters need guilds with emblems (fixtures; e.g. their own guild each, emblem set on the server).",
+  "about": "Guild emblems over heads on siege maps (issue #141): on guild_vs1 (50 50) the second's guild emblem shows over their head for the first, and @gvgoff takes it away (put back with @gvgon). The second makes a guild for the run (\"Hem{stamp}\") and uploads a 24 x 24 BMP emblem from the Guild Info tab (as guild-emblem-upload does), then breaks the guild at the end; the first needs no guild. Needs rathena's web server running. The emblem's row in the web server's table stays for the broken guild's id.",
   "account": "",
   "slot": 0,
   "second": {
@@ -8,10 +8,114 @@
   },
   "steps": [
     {
-      "say": "@warp guild_vs1"
+      "say": "@warp guild_vs1 50 50"
     },
     {
       "settle": 1500
+    },
+    {
+      "as": "second",
+      "settle": 2000
+    },
+    {
+      "as": "second",
+      "say": "@warp prontera 100 297"
+    },
+    {
+      "as": "second",
+      "settle": 1500
+    },
+    {
+      "as": "second",
+      "say": "@guild Hem{stamp}"
+    },
+    {
+      "as": "second",
+      "wait_for": {
+        "event": "GuildMade",
+        "ms": 5000
+      }
+    },
+    {
+      "as": "second",
+      "wait": 1000
+    },
+    {
+      "bmp": {
+        "path": "emblem/head{stamp}.bmp",
+        "size": [
+          24,
+          24
+        ]
+      }
+    },
+    {
+      "as": "second",
+      "key": "Alt+G"
+    },
+    {
+      "as": "second",
+      "wait": 800
+    },
+    {
+      "as": "second",
+      "expect": {
+        "windows_open": [
+          "Guild"
+        ],
+        "state": {
+          "guild.master": true
+        }
+      }
+    },
+    {
+      "as": "second",
+      "click_on": {
+        "button": "guild_emblem_edit"
+      }
+    },
+    {
+      "as": "second",
+      "wait": 400
+    },
+    {
+      "as": "second",
+      "click_on": {
+        "menu_item": "head{stamp}.bmp"
+      }
+    },
+    {
+      "as": "second",
+      "wait_for": {
+        "sent": "0x0b46",
+        "ms": 5000
+      }
+    },
+    {
+      "as": "second",
+      "wait_for": {
+        "packet": "0x0b47",
+        "ms": 5000
+      }
+    },
+    {
+      "as": "second",
+      "wait": 1500
+    },
+    {
+      "as": "second",
+      "expect": {
+        "state": {
+          "guild.emblem_loaded": true
+        }
+      }
+    },
+    {
+      "remove": "emblem/head{stamp}.bmp"
+    },
+    {
+      "as": "second",
+      "key": "Alt+G"
     },
     {
       "say": "@recall {second}"
@@ -56,18 +160,45 @@
       "wait": 800
     },
     {
-      "say": "@warp prontera 156 180"
+      "say": "@warp prontera 100 300"
     },
     {
       "settle": 1500
     },
     {
       "as": "second",
-      "say": "@warp prontera 156 180"
+      "say": "@warp prontera 100 297"
     },
     {
       "as": "second",
       "settle": 1500
+    },
+    {
+      "as": "second",
+      "type": "/breakguild Hem{stamp}"
+    },
+    {
+      "as": "second",
+      "key": "Enter"
+    },
+    {
+      "as": "second",
+      "wait_for": {
+        "packet": "0x015e",
+        "ms": 5000
+      }
+    },
+    {
+      "as": "second",
+      "wait": 1000
+    },
+    {
+      "as": "second",
+      "expect": {
+        "state": {
+          "guild": null
+        }
+      }
     }
   ]
 }

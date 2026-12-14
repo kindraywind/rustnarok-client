@@ -1,5 +1,5 @@
 {
-  "about": "Party extras (issue #105): /refuse and /accept, a member's pickup shown to the party, the setup window (item settings change for everyone, an even EXP share refused between levels 99 and 1), and handing over the leader from the party window. The refusal is saved on the character: RUSTNAROK_CLIENT_SCENARIO_RESET should set char.disable_partyinvite to 0 for both characters.",
+  "about": "Party extras (issue #105): /refuse and /accept, a member's pickup shown to the party, the setup window (item settings change for everyone, an even EXP share refused for a level gap: the first goes up 19 base levels (@blvl 19, to 20) before the party is made, the second stays at 1, and rathena's party_share_level is 15; @blvl -19 takes the levels and their status points back at the end), and handing over the leader from the party window. The refusal is saved on the character: RUSTNAROK_CLIENT_SCENARIO_RESET should set char.disable_partyinvite to 0 for both characters.",
   "account": "",
   "slot": 0,
   "second": {
@@ -11,10 +11,16 @@
   },
   "steps": [
     {
-      "say": "@warp prontera 156 180"
+      "say": "@warp prontera 100 300"
     },
     {
       "settle": 1500
+    },
+    {
+      "say": "@blvl 19"
+    },
+    {
+      "wait": 500
     },
     {
       "type": "/leave"
@@ -455,6 +461,12 @@
     },
     {
       "wait": 1000
+    },
+    {
+      "say": "@blvl -19"
+    },
+    {
+      "wait": 500
     }
   ]
 }

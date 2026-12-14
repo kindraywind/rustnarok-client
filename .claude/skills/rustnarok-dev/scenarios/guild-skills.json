@@ -1,10 +1,10 @@
 {
-  "about": "Guild Skill tab (issue #518): the master of a new guild (raised 5 levels for skill points) sees the guild skills in one column with level up buttons at x 78 and \"SkillPoint : n\"; levelling Guild Extension's Approval shows \"Lv : 1\" and \"Passive\"; the right click's \"View Skill Info\" opens the description; Close closes the window.",
+  "about": "Guild Skill tab (issue #518): the master of a new guild (raised 5 levels for skill points) sees the guild skills in one column with level up buttons at x 78 and \"SkillPoint : n\"; levelling Guild Extension's Approval shows \"Lv : 1\" and \"Passive\"; the right click's \"View Skill Info\" opens the description; Close closes the window. The window opens at (0, 34) on Guild Info; the Guild Skill tab is the fourth, x 199 to 262 and y 52 to 74.",
   "account": "",
   "slot": 0,
   "steps": [
     {
-      "say": "@warp prontera 156 120"
+      "say": "@warp prontera 100 300"
     },
     {
       "settle": 1500
@@ -47,8 +47,8 @@
     },
     {
       "click": [
-        404,
-        148
+        231,
+        62
       ]
     },
     {
@@ -76,8 +76,8 @@
     {
       "shot": "guild-skills",
       "crop": [
-        180,
-        120,
+        0,
+        34,
         400,
         317
       ]
@@ -120,8 +120,8 @@
     {
       "shot": "guild-skills-learned",
       "crop": [
-        180,
-        120,
+        0,
+        34,
         400,
         317
       ]
