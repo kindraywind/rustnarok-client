@@ -44,6 +44,8 @@ impl App {
                 game.chat.whisper_to(&name);
             }
         }
+        // Trade with Screenshot Trade ticked: the shot first (Trade goes out once it's saved, in `redraw_game`).
+        let mut trade_shot = false;
         match &mut self.scene {
             Scene::Login => {
                 let local = offset(cursor, login_position().map(|value| -value));
@@ -1332,6 +1334,7 @@ impl App {
                 let hit = trade.hit(cursor).unwrap();
                 match trade.click(hit) {
                     Some(trade::Action::Lock(zeny)) => game.lock_trade(zeny),
+                    Some(trade::Action::Exchange) if trade.shot_wait => trade_shot = true,
                     Some(trade::Action::Exchange) => {
                         let _ = game.session.finish_trade();
                     }
@@ -1990,6 +1993,9 @@ impl App {
                 }
             }
             Scene::Quit => {}
+        }
+        if trade_shot {
+            self.request_screenshot();
         }
     }
 

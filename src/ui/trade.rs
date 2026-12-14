@@ -30,6 +30,11 @@ const BUTTON_TOP: f32 = HEIGHT - 4.0 - BUTTON[1];
 const OK: [f32; 2] = [5.0, BUTTON_TOP];
 const EXCHANGE: [f32; 2] = [260.0, BUTTON_TOP];
 const CANCEL: [f32; 2] = [510.0, BUTTON_TOP];
+/// "Screenshot Trade": its box, and its label in red.
+const SHOT_BOX: [f32; 2] = [105.0, 359.0];
+const SHOT_BOX_SIZE: [f32; 2] = [10.0, 10.0];
+const SHOT_LABEL: [f32; 2] = [123.0, 356.0];
+const SHOT_LABEL_MESSAGE: usize = 1831;
 /// The title bar's two captions: "Trade : ", then the partner.
 const CAPTION: [f32; 2] = [12.0, 1.0];
 const PARTNER: [f32; 2] = [62.0, 1.0];
@@ -58,6 +63,8 @@ pub struct Assets {
     cancel: [Texture; 3],
     field: Texture,
     locked: Texture,
+    /// The Screenshot Trade box: off, on.
+    check: [Texture; 2],
 }
 
 impl Assets {
@@ -71,6 +78,7 @@ impl Assets {
             cancel: ["btn_cancel", "btn_cancel_a", "btn_cancel_b"].map(image),
             field: gpu.solid(FIELD),
             locked: gpu.solid(LOCKED),
+            check: ["checkbox_0", "checkbox_1"].map(image),
         }
     }
 }
@@ -145,6 +153,7 @@ pub enum Hit {
     Exchange,
     Cancel,
     Zeny,
+    Screenshot,
     /// An item in a box (0 yours, 1 theirs) by row.
     Item(usize, usize),
     /// Your box, where items are let go.
@@ -179,6 +188,10 @@ pub struct Trade {
     pub ok_pressed: bool,
     pub cancelled: bool,
     pub exchanged: bool,
+    /// Screenshot Trade, off each time the window opens: Trade takes a screenshot first, and goes out once it's saved
+    /// (`shot_wait`).
+    pub screenshot: bool,
+    pub shot_wait: bool,
 }
 
 impl Trade {
@@ -198,6 +211,8 @@ impl Trade {
             ok_pressed: false,
             cancelled: false,
             exchanged: false,
+            screenshot: false,
+            shot_wait: false,
         }
     }
 
@@ -214,6 +229,9 @@ impl Trade {
         }
         if contains(ZENY[0], ZENY_SIZE, local) {
             return Some(Hit::Zeny);
+        }
+        if contains(SHOT_BOX, SHOT_BOX_SIZE, local) {
+            return Some(Hit::Screenshot);
         }
         for (side, corner) in BOXES.iter().enumerate() {
             if contains(*corner, BOX_SIZE, local) {
@@ -262,7 +280,12 @@ impl Trade {
             }
             Hit::Exchange if self.exchange_enabled() => {
                 self.exchanged = true;
+                self.shot_wait = self.screenshot;
                 Some(Action::Exchange)
+            }
+            Hit::Screenshot => {
+                self.screenshot ^= true;
+                None
             }
             _ => None,
         }
@@ -270,12 +293,18 @@ impl Trade {
 
     /// OK, Trade, Cancel and our zeny field on screen, by name.
     pub fn button_boxes(&self) -> Vec<(String, [f32; 4])> {
-        [("trade_ok", OK, BUTTON), ("trade_exchange", EXCHANGE, BUTTON), ("trade_cancel", CANCEL, BUTTON), ("trade_zeny", ZENY[0], ZENY_SIZE)]
-            .map(|(name, place, size)| {
-                let [x, y] = self.frame.at(place);
-                (name.to_owned(), [x, y, size[0], size[1]])
-            })
-            .to_vec()
+        [
+            ("trade_ok", OK, BUTTON),
+            ("trade_exchange", EXCHANGE, BUTTON),
+            ("trade_cancel", CANCEL, BUTTON),
+            ("trade_zeny", ZENY[0], ZENY_SIZE),
+            ("trade_screenshot", SHOT_BOX, SHOT_BOX_SIZE),
+        ]
+        .map(|(name, place, size)| {
+            let [x, y] = self.frame.at(place);
+            (name.to_owned(), [x, y, size[0], size[1]])
+        })
+        .to_vec()
     }
 
     /// Trade takes a press while both sides are locked, once.
@@ -384,6 +413,8 @@ impl Trade {
         for (image, place) in [(ok, OK), (exchange, EXCHANGE), (cancel, CANCEL)] {
             layer.sprites.push((image, at(place), BUTTON));
         }
+        layer.sprites.push((&assets.check[usize::from(self.screenshot)], at(SHOT_BOX), SHOT_BOX_SIZE));
+        layer.texts.push((messages.get(SHOT_LABEL_MESSAGE).cloned().unwrap_or_default(), at(SHOT_LABEL), [255, 0, 0]));
     }
 }
 
@@ -411,9 +442,25 @@ mod tests {
         trade.locked = [true; 2];
         assert_eq!(trade.click(Hit::Ok), None);
         assert_eq!(trade.click(Hit::Exchange), Some(Action::Exchange));
+        assert!(!trade.shot_wait, "no shot unless ticked");
         assert_eq!(trade.click(Hit::Exchange), None, "once");
         assert_eq!(trade.click(Hit::Cancel), Some(Action::Cancel));
         assert_eq!(trade.click(Hit::Cancel), None, "waits for the server");
+    }
+
+    #[test]
+    fn screenshot_trade_shoots_before_the_trade_goes() {
+        let mut trade = Trade::new(String::new(), String::new(), [1024.0, 768.0]);
+        assert!(!trade.screenshot, "off at open");
+        // The box sits right of OK, on the button row.
+        assert_eq!(trade.hit([292.0 + 110.0, 160.0 + 364.0]), Some(Hit::Screenshot));
+        assert_eq!(trade.click(Hit::Screenshot), None);
+        assert!(trade.screenshot);
+        trade.locked = [true; 2];
+        assert_eq!(trade.click(Hit::Exchange), Some(Action::Exchange));
+        assert!(trade.shot_wait);
+        assert_eq!(trade.click(Hit::Screenshot), None);
+        assert!(!trade.screenshot, "ticked off again");
     }
 
     #[test]
