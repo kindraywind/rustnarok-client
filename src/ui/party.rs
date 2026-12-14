@@ -312,6 +312,20 @@ pub fn organize(name: &str, in_party: bool, no_party_map: bool) -> Organize {
     }
 }
 
+/// The create window's checks on a party name, in order: `#` (2839), the item link tag (2812), empty (2073). The red
+/// line it gets, if any.
+pub fn create_refusal(name: &str) -> Option<usize> {
+    if name.contains('#') {
+        Some(NAME_SYMBOL)
+    } else if crate::guild_companion::tagged(name) {
+        Some(crate::guild_companion::NAME_TAG)
+    } else if name.is_empty() {
+        Some(PARTY_NAME_EMPTY)
+    } else {
+        None
+    }
+}
+
 /// Whether a character or party name is under 24 bytes in the data's code page.
 pub fn name_fits(name: &str) -> bool {
     name.chars().map(rustnarok_client::net::text_bytes).sum::<usize>() <= NAME_BYTES
@@ -645,9 +659,15 @@ const NAME_BYTES: usize = 23;
 const DIALOG_BUTTON: [f32; 2] = [42.0, 20.0];
 /// The red lines for an empty name: the party's, the character's.
 pub const PARTY_NAME_EMPTY: usize = 2073;
+/// "Special symbol can't be used in name"
+pub const NAME_SYMBOL: usize = 2839;
 pub const CHARACTER_NAME_EMPTY: usize = 2072;
 /// "<name> has received an invitation to join your party." and "Only the Party Leader can change this setting."
 pub const INVITATION_SENT: usize = 2059;
+/// "Unable to organize a party in this map."
+pub const NO_PARTY_MAP: usize = 1387;
+/// "You can't invite or withdraw while in Memorial dungeon."
+pub const MEMORIAL_LEAVE: usize = 3027;
 pub const LEADER_ONLY: usize = 294;
 
 /// Where a docked window opens: right of the party window when it's open (its corner and width), else at
@@ -678,8 +698,8 @@ pub enum DialogAction {
     Send(Settings),
     /// A member clicked a setting: "Only the Party Leader can change this setting." (294) in the chat.
     LeaderOnly,
-    /// OK with an empty name: this red line, and the window stays.
-    EmptyName(usize),
+    /// OK with a name refused (`create_refusal`, or empty): this red line, and the window stays.
+    Refused(usize),
     /// Create: CZ_MAKE_GROUP2 with the name and the item choices (pickup shared, items shared), and close.
     Make(String, bool, bool),
     /// Invite: CZ_PARTY_JOIN_REQ with the name, and close.
@@ -763,20 +783,23 @@ impl PartyDialog {
         match self.kind {
             DialogKind::Setup if self.leader && self.settings != self.start => DialogAction::Send(self.settings),
             DialogKind::Setup => DialogAction::Close,
-            DialogKind::Create if name.is_empty() => DialogAction::EmptyName(PARTY_NAME_EMPTY),
-            DialogKind::Create => DialogAction::Make(name.to_owned(), self.settings.pickup, self.settings.share),
-            DialogKind::Invite if name.is_empty() => DialogAction::EmptyName(CHARACTER_NAME_EMPTY),
+            DialogKind::Create => match create_refusal(name) {
+                Some(line) => DialogAction::Refused(line),
+                None => DialogAction::Make(name.to_owned(), self.settings.pickup, self.settings.share),
+            },
+            DialogKind::Invite if name.is_empty() => DialogAction::Refused(CHARACTER_NAME_EMPTY),
             DialogKind::Invite => DialogAction::Invite(name.to_owned()),
         }
     }
 
-    /// Typing into the edit box: up to 23 bytes.
+    /// Typing into the edit box: up to 23 bytes in the data's code page.
     pub fn type_text(&mut self, text: &str) {
         for character in text.chars().filter(|character| !character.is_control()) {
-            if self.name.len() + character.len_utf8() > NAME_BYTES {
+            self.name.push(character);
+            if !name_fits(&self.name) {
+                self.name.pop();
                 break;
             }
-            self.name.push(character);
         }
     }
 
@@ -1418,9 +1441,11 @@ pub struct MemberWindows {
 }
 
 impl MemberWindows {
-    /// A press on a member's row in the party window.
-    pub fn press_row(&mut self, account: u32) {
-        self.held = Some(account);
+    /// A press on a member's row in the party window: an online member's row can be dragged out.
+    pub fn press_row(&mut self, account: u32, online: bool) {
+        if online {
+            self.held = Some(account);
+        }
     }
 
     /// A press anywhere on a small window grabs it.
@@ -1845,9 +1870,18 @@ mod tests {
         assert_eq!(create.hit(at(&create, "pickup_party")), Some(DialogHit::Choice(1, true)));
         assert_eq!(create.hit(at(&create, "share_individual")), Some(DialogHit::Choice(2, false)));
         assert!(create.button_boxes().iter().all(|(name, _)| !name.starts_with("exp")));
-        assert_eq!(create.click(DialogHit::Ok), Some(DialogAction::EmptyName(2073)));
+        assert_eq!(create.click(DialogHit::Ok), Some(DialogAction::Refused(2073)));
         create.type_text("Crabs and a name far too long");
         assert_eq!(create.name, "Crabs and a name far to");
+        create.name = "Cr#bs".into();
+        assert_eq!(create.click(DialogHit::Ok), Some(DialogAction::Refused(2839)));
+        create.name = "Crabs</ITEML>".into();
+        assert_eq!(create.click(DialogHit::Ok), Some(DialogAction::Refused(2812)));
+        assert_eq!([create_refusal("#</iteml>"), create_refusal("a</iteml>"), create_refusal("Crabs")], [Some(2839), Some(2812), None]);
+        // 23 bytes in the data's code page: two-byte letters stop at 11.
+        create.name.clear();
+        create.type_text(&"가".repeat(30));
+        assert_eq!(create.name.chars().count(), 11);
         create.name = "Crabs".into();
         assert_eq!(create.click(DialogHit::Ok), Some(DialogAction::Make("Crabs".into(), false, false)));
         create.click(DialogHit::Choice(1, true));
@@ -1856,7 +1890,7 @@ mod tests {
         let mut invite = PartyDialog::new(DialogKind::Invite, None, true, [0.0, 0.0]);
         assert_eq!(invite.hit(at(&invite, "party_name_box")), Some(DialogHit::Edit));
         assert_eq!(invite.hit(at(&invite, "ok")), Some(DialogHit::Ok));
-        assert_eq!(invite.click(DialogHit::Ok), Some(DialogAction::EmptyName(2072)));
+        assert_eq!(invite.click(DialogHit::Ok), Some(DialogAction::Refused(2072)));
         invite.type_text("LaneA2");
         assert_eq!(invite.click(DialogHit::Ok), Some(DialogAction::Invite("LaneA2".into())));
         // Docked right of the party window, or at the game's place without it.
@@ -2054,11 +2088,15 @@ mod tests {
     fn small_windows_snap_swap_and_sort() {
         let grid = Grid::new([1024.0, 768.0]);
         let mut windows = MemberWindows::default();
-        windows.press_row(2);
+        // An offline member's row doesn't drag out.
+        windows.press_row(4, false);
+        assert!(!windows.release(true, &grid));
+        assert!(!windows.has(4));
+        windows.press_row(2, true);
         // Let go still inside the party window: no small window.
         assert!(windows.release(false, &grid));
         assert!(windows.open.is_empty());
-        windows.press_row(2);
+        windows.press_row(2, true);
         assert!(windows.release(true, &grid));
         assert_eq!(windows.open, [MemberWindow { account: 2, cell: grid.used[0] }]);
         assert_eq!(windows.hit([10.0, 280.0], &grid), Some(2));
@@ -2128,7 +2166,7 @@ mod tests {
         windows.retain(Some(&party));
         assert_eq!(windows.open.iter().map(|window| window.account).collect::<Vec<_>>(), vec![1]);
         // A row held while they leave is not opened on release.
-        windows.press_row(2);
+        windows.press_row(2, true);
         windows.retain(Some(&party));
         assert!(!windows.release(true, &grid));
         assert!(windows.open.iter().all(|window| window.account != 2));

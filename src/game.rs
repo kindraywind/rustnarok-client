@@ -1422,17 +1422,30 @@ impl Game {
                 let _ = self.session.party_options(settings.exp_even, settings.pickup, settings.share);
             }
             party::DialogAction::LeaderOnly => self.chat_line(message(party::LEADER_ONLY), PARTY_LEADER_ONLY_LINE),
-            party::DialogAction::EmptyName(line) => self.chat_line(message(line), CHAT_ERROR),
+            party::DialogAction::Refused(line) => self.chat_line(message(line), CHAT_ERROR),
+            // On a map without parties the game says so and still asks (rathena then refuses it with its own line).
             party::DialogAction::Make(name, pickup, share) => {
                 self.party_dialog = None;
+                if self.map_property.is_some_and(|(_, flags)| flags & net::MAP_NO_PARTY != 0) {
+                    self.chat_line(message(party::NO_PARTY_MAP), [255, 150, 110]);
+                }
                 let _ = self.session.make_party(&name, pickup, share);
             }
             party::DialogAction::Invite(name) => {
                 self.party_dialog = None;
-                if self.session.invite_to_party(&name).is_ok() {
-                    self.chat_line(rustnarok_client::messages::fill(&message(party::INVITATION_SENT), &[&name]), CHAT_ITEM);
-                }
+                self.invite_to_party(&name, messages);
             }
+        }
+    }
+
+    /// Every party invitation goes out here (CZ_PARTY_JOIN_REQ by name): a name of 24 bytes or more gets the box
+    /// "Name is too long" (531) instead; once sent, the leader is told "<name> has received an invitation to join your
+    /// party." (2059).
+    pub(crate) fn invite_to_party(&mut self, name: &str, messages: &[String]) {
+        if !party::name_fits(name) {
+            self.question_box = Some(BoxQuestion::Notice(guild_companion::NAME_TOO_LONG));
+        } else if self.session.invite_to_party(name).is_ok() && self.party.as_ref().and_then(party::Party::leader) == Some(self.account_id) {
+            self.chat_line(format!("{name}{}", messages.get(party::INVITATION_SENT).map_or("", String::as_str)), CHAT_ITEM);
         }
     }
 
@@ -1547,6 +1560,10 @@ impl Game {
     /// Leave (asked by the window, or /leave): a leader hands the party over first, or is kept in (3273), or is asked
     /// whether to disband (3257).
     pub(crate) fn leave_checked(&mut self, messages: &[String]) {
+        // With a memorial dungeon made for us, the game says it first and leaves all the same.
+        if self.memorial.instance.as_ref().is_some_and(memorial::Instance::made_up) {
+            self.chat_line(messages.get(party::MEMORIAL_LEAVE).cloned().unwrap_or_default(), CHAT_ERROR);
+        }
         match self.party.as_ref().map(|party| party::leave_decision(party, self.account_id, &self.map)) {
             Some(party::Leaving::HandOver(account)) => {
                 let _ = self.session.change_party_leader(account);
@@ -1612,13 +1629,13 @@ impl Game {
     }
 
     /// A friend menu's entry chosen, for that friend (by account and character).
-    pub(crate) fn friend_choice(&mut self, choice: party::FriendChoice, account: u32, character: u32) {
+    pub(crate) fn friend_choice(&mut self, choice: party::FriendChoice, account: u32, character: u32, messages: &[String]) {
         let Some(friend) = self.friends.iter().find(|friend| friend.account == account && friend.character == character).cloned() else { return };
         match choice {
             party::FriendChoice::Whisper => self.whisper_member(&friend.name),
             party::FriendChoice::Mail => drop(self.session.start_mail(&friend.name)),
             party::FriendChoice::Delete => self.question_box = Some(BoxQuestion::DeleteFriend(account, character)),
-            party::FriendChoice::JoinParty => drop(self.session.invite_to_party(&friend.name)),
+            party::FriendChoice::JoinParty => self.invite_to_party(&friend.name, messages),
         }
     }
 
@@ -2735,7 +2752,7 @@ impl Game {
             match command {
                 party::Command::Organize(name) => self.organize(name, messages),
                 party::Command::Invite("") => {}
-                party::Command::Invite(name) => drop(self.session.invite_to_party(name)),
+                party::Command::Invite(name) => self.invite_to_party(name, messages),
                 party::Command::Leave => self.leave_checked(messages),
                 party::Command::Refuse(refuse) => drop(self.session.refuse_parties(refuse)),
                 party::Command::Expel(name) => {

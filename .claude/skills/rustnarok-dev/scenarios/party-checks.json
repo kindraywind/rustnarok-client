@@ -1,0 +1,60 @@
+{
+  "about": "Party name checks and lines (issue #1565). The create window refuses a name with # (2839) and one with the item link tag (2812) in red and stays open; a good name makes the party. Asking the second to join from the player menu prints \"<second> has received an invitation to join your party.\" (2059) as the invite window does. With a memorial dungeon made for the party (npc/memorial-izlude.txt), /leave first prints \"You can't invite or withdraw while in Memorial dungeon.\" (3027) and still asks to leave (rathena refuses while the dungeon is up: 1872). The dungeon is destroyed and both leave at the end.",
+  "account": "",
+  "slot": 0,
+  "second": {
+    "account": "2",
+    "slot": 0,
+    "env": {
+      "RUSTNAROK_CLIENT_PARTY": "accept"
+    }
+  },
+  "steps": [
+    {"say": "@warp izlude 122 128"}, {"settle": 1500},
+    {"type": "/leave"}, {"key": "Enter"}, {"as": "second", "type": "/leave"}, {"as": "second", "key": "Enter"}, {"wait": 1500},
+    {"as": "second", "say": "@warp izlude 125 127"}, {"as": "second", "settle": 2000},
+    {"say": "@unloadnpcfile {repo}/.claude/skills/rustnarok-dev/npc/memorial-izlude.txt"}, {"wait": 500},
+    {"key": "Alt+Z"}, {"wait": 400},
+
+    {"click_on": {"button": "create"}}, {"wait": 300},
+    {"click_on": {"button": "party_name_box"}},
+    {"type": "Cr#bs"},
+    {"click_on": {"button": "ok"}}, {"wait": 300},
+    {"expect": {"chat": "Special symbol can't be used in name", "windows_open": ["PartyCreate"]}},
+    {"click_on": {"button": "create"}}, {"wait": 200}, {"click_on": {"button": "create"}}, {"wait": 300},
+    {"click_on": {"button": "party_name_box"}},
+    {"type": "Crabs</ITEML>"},
+    {"click_on": {"button": "ok"}}, {"wait": 300},
+    {"expect": {"chat": "Name with this tag cannot be used.", "windows_open": ["PartyCreate"]}},
+    {"move": [1000, 740]},
+    {"shot": "create-refused", "crop": [0, 560, 600, 208], "threshold": 5},
+    {"click_on": {"button": "create"}}, {"wait": 200}, {"click_on": {"button": "create"}}, {"wait": 300},
+    {"click_on": {"button": "party_name_box"}},
+    {"type": "LaneChecks"},
+    {"click_on": {"button": "ok"}},
+    {"wait_for": {"event": "PartyMade", "ms": 5000}}, {"wait": 800},
+    {"expect": {"windows_closed": ["PartyCreate"], "state": {"party.name": "LaneChecks"}}},
+
+    {"click_unit": {"kind": "player", "name": "{second}"}, "button": "right"}, {"wait": 400},
+    {"click_on": {"menu_item": "party"}},
+    {"wait_for": {"sent": "0x02c4", "ms": 3000}}, {"wait": 300},
+    {"expect": {"chat": "{second} has received an invitation to join your party."}},
+    {"wait": 1500},
+    {"expect": {"chat": "{second} accepted your party invitation."}},
+    {"key": "Alt+Z"}, {"wait": 300},
+
+    {"say": "@loadnpc {repo}/.claude/skills/rustnarok-dev/npc/memorial-izlude.txt"}, {"wait": 1000},
+    {"click_unit": {"kind": "npc", "name": "Memorial Clerk#iz"}}, {"wait_for": {"packet": "0x02cd", "ms": 8000}}, {"wait": 400},
+    {"type": "/leave"}, {"key": "Enter"},
+    {"wait_for": {"sent": "0x0100", "ms": 3000}}, {"wait": 800},
+    {"expect": {"chat_line": {"text": "You can't invite or withdraw while in Memorial dungeon.", "kind": "general"}, "chat": "Cannot leave a party in this map."}},
+    {"move": [1000, 740]},
+    {"shot": "leave-memorial", "crop": [0, 560, 600, 208], "threshold": 5},
+    {"click_on": {"button": "destroy"}}, {"wait": 300},
+    {"click_on": {"button": "ok"}},
+    {"wait_for": {"packet": "0x02ce", "ms": 5000}}, {"wait": 500},
+    {"type": "/leave"}, {"key": "Enter"}, {"as": "second", "type": "/leave"}, {"as": "second", "key": "Enter"}, {"wait": 1000},
+    {"expect": {"state": {"party": null}}},
+    {"say": "@unloadnpcfile {repo}/.claude/skills/rustnarok-dev/npc/memorial-izlude.txt"}, {"wait": 500}
+  ]
+}

@@ -69,7 +69,7 @@ pub enum Checked {
 }
 
 /// Whether a name holds the item link tag.
-fn tagged(name: &str) -> bool {
+pub fn tagged(name: &str) -> bool {
     name.contains("</ITEML>") || name.contains("</iteml>")
 }
 
@@ -81,7 +81,7 @@ pub fn check_create(name: &str, in_clan: bool) -> Checked {
         Checked::Line(NAME_TAG, RED)
     } else if name.starts_with('\u{3000}') || name.ends_with('\u{3000}') {
         Checked::Line(NAME_SPACE, ORANGE)
-    } else if encoding_rs::EUC_KR.encode(name).0.len() >= 24 {
+    } else if !crate::party::name_fits(name) {
         Checked::Box(NAME_TOO_LONG)
     } else if in_clan {
         Checked::Line(IN_A_CLAN, ORANGE)
@@ -386,6 +386,8 @@ mod tests {
         assert_eq!(check_create("Crab Shack", false), Checked::Send("Crab Shack".into()), "a plain space is fine");
         assert_eq!(check_create(&"x".repeat(24), false), Checked::Box(NAME_TOO_LONG));
         assert_eq!(check_create(&"가".repeat(12), false), Checked::Box(NAME_TOO_LONG), "24 CP949 bytes");
+        // Counted in the data's code page, not as EUC-KR's `&#NNNN;` stand-ins for letters it lacks.
+        assert_eq!(check_create("กขคง", false), Checked::Send("กขคง".into()));
         assert_eq!(check_create(&"x".repeat(23), true), Checked::Line(IN_A_CLAN, ORANGE));
         assert_eq!(check_create(&"x".repeat(23), false), Checked::Send("x".repeat(23)));
         // Disbanding: only the guild's own name is sent.
