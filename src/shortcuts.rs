@@ -76,6 +76,8 @@ pub enum Action {
     Reputation,
     /// The friend setup: when a whisper opens a 1:1 window.
     FriendSetup,
+    /// The party setup window (the window that makes one, out of a party).
+    PartySetup,
     PartyBoard,
     /// The other equipment set worn, as the equipment window's swap button does.
     SwapEquipment,
@@ -595,6 +597,13 @@ fn exe_action(exe: &str, table: u8, index: u16) -> Action {
     }
     // ponytail: a name the list doesn't have is matched by the words in it; anything left over stays unused.
     let name = exe.trim_start_matches("MSI_HK_");
+    // The friend and party setup windows: unbound in the data, but a key can be given them.
+    if name.contains("FRIEND") && name.contains("OPTION") {
+        return Action::FriendSetup;
+    }
+    if name.contains("PARTY") && name.contains("OPTION") {
+        return Action::PartySetup;
+    }
     if name.contains("OPTION") || name.contains("REPLAY") || name.contains("NAVIGATION") || name.contains("CASHSHOP") || name.contains("BATTLEFIELD") {
         return Action::Unused;
     }
@@ -759,6 +768,7 @@ pub fn action_name(action: Action) -> String {
         Action::Quests => "quests",
         Action::Friends => "friends",
         Action::FriendSetup => "friend_setup",
+        Action::PartySetup => "party_setup",
         Action::Party => "party",
         Action::ChatRoom => "chat_room",
         Action::Cart => "cart",
@@ -1043,6 +1053,8 @@ mod tests {
         assert_eq!(exe_action("MSI_HK_MAIL_ONOFF", 0, 0), Action::Mail);
         assert_eq!(exe_action("MSI_HK_SKILLBAR_ONOFF", 0, 0), Action::HotkeyBar);
         assert_eq!(exe_action("MSI_HK_FRIEND_SETUP", 0, 0), Action::FriendSetup);
+        assert_eq!(exe_action("MSI_HK_FRIEND_OPTIONWND", 0, 0), Action::FriendSetup);
+        assert_eq!(exe_action("MSI_HK_PARTY_OPTIONWND", 0, 0), Action::PartySetup);
         assert_eq!(exe_action("MSI_HK_FRIENDWND_ONOFF", 0, 0), Action::Friends);
         assert_eq!(exe_action("MSI_HK_SINGLEMAP_ONOFF", 2, 43), Action::MinimapWindow);
         assert_eq!(exe_action("MSI_HK_MAPWND_ONOFF", 2, 8), Action::WorldMap);

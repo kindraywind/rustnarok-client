@@ -599,11 +599,10 @@ pub fn wrap(text: &str, width: f32, measure: &dyn Fn(&str) -> f32) -> Vec<String
     lines
 }
 
-/// The tabs' kinds when nothing is saved: the game's tab 1 shows its first 14 options (categories 0 to 13); its tab 2 none,
-/// here the battle messages.
-// ponytail: the game's own battle tab starts with every option off; ours shows the damage lines, as a player's saved tab does.
+/// The tabs' kinds when nothing is saved: the game's tab 1 shows its first 14 options (categories 0 to 13); its tab 2
+/// starts with every option off.
 pub fn default_kinds() -> [HashSet<Kind>; 2] {
-    [Kind::ALL[..14].iter().copied().collect(), [Kind::Battle, Kind::PartyBattle].into_iter().collect()]
+    [Kind::ALL[..14].iter().copied().collect(), HashSet::new()]
 }
 
 /// The first line of a saved tabs file: "v2" holds the game's two tabs' kinds (25 categories; the first version's
@@ -1038,6 +1037,9 @@ pub struct Chat {
     pub mode_icon: Option<bool>,
     /// Esc closed the line with text in it: the next key no shortcut takes empties the box.
     stale: bool,
+    /// Whether the chat is the window keys go to (PageUp / PageDown page its log): after the line opens or a click on
+    /// it, until the battle line closes or another window is clicked.
+    pub keyed: bool,
     /// What was last kept of the window's place.
     saved: String,
 }
@@ -1110,6 +1112,7 @@ impl Chat {
             hidden: false,
             mode_icon: None,
             stale: false,
+            keyed: true,
             saved: String::new(),
         }
     }
@@ -2074,7 +2077,9 @@ impl Chat {
 
     /// A line was sent: kept for Up / Down.
     pub fn sent(&mut self, line: &str) {
-        self.history.sent(line);
+        if let Some(next) = self.history.sent(line) {
+            self.input = next;
+        }
         self.carets[0].reset();
     }
 
@@ -2133,6 +2138,7 @@ impl Chat {
     /// Closes the battle-mode line: the typed text stays in the box until a key no shortcut takes, and the
     /// whisper-name list goes with the line.
     pub fn close_battle_line(&mut self) {
+        self.keyed = false;
         self.preedit.clear();
         self.naming = false;
         self.stale = !self.input.is_empty();
@@ -2163,7 +2169,18 @@ impl Chat {
     }
 
     /// The line opened again: what was typed is kept.
+    /// The battle line opened or closed by the mode icon: as Enter opens it, or as Esc closes it (the lists go, the
+    /// text is dropped by the next key).
+    pub fn line_toggled(&mut self, open: bool) {
+        if open {
+            self.reopened();
+        } else {
+            self.close_battle_line();
+        }
+    }
+
     pub fn reopened(&mut self) {
+        self.keyed = true;
         self.stale = false;
         self.naming = false;
     }
@@ -3124,9 +3141,13 @@ mod tests {
         chat.push("You used Bash.".into(), SKILL_MESSAGE);
         chat.push_kind("Poring hits you".into(), [0xFF, 0xFF, 0x00], Kind::Battle);
         let texts = |chat: &Chat, tab: usize| chat.tab_lines(tab).iter().map(|(text, ..)| text.clone()).collect::<Vec<_>>();
-        // Tab 1 has the first 14 categories (a skill failure is one), tab 2 the battle lines.
+        // Tab 1 has the first 14 categories (a skill failure is one), tab 2 nothing until a category is ticked.
         assert_eq!(texts(&chat, 0), ["Poring : hi", "Leader : party", "( From A ) : psst", "You used Bash."]);
-        assert_eq!(texts(&chat, 1), ["Poring hits you"]);
+        assert!(texts(&chat, 1).is_empty());
+        // Battle ticked there: the battle lines from then on.
+        chat.tabs[1].kinds.insert(Kind::Battle);
+        chat.push_kind("Poring hits you again".into(), [0xFF, 0xFF, 0x00], Kind::Battle);
+        assert_eq!(texts(&chat, 1), ["Poring hits you again"]);
         chat.click([70.0, strip]);
         assert_eq!(chat.tab, 1);
         // Party unticked for Public: new party lines stay out of its log.
@@ -3317,6 +3338,15 @@ mod tests {
         chat.reopened();
         assert_eq!(chat.input, "abc");
         chat.close_battle_line();
+        chat.drop_stale();
+        assert_eq!(chat.input, "");
+        // The mode icon closes the line the same way: the list goes, the next key drops the text.
+        chat.input = "def".into();
+        chat.line_toggled(true);
+        chat.click(at(&chat, [LIST_BUTTON[0] + 1.0, chat.height() - INPUT_HEIGHT + LIST_BUTTON[1] + 1.0]));
+        assert!(chat.list_open);
+        chat.line_toggled(false);
+        assert!(!chat.list_open && !chat.keyed, "a closed line isn't where keys go");
         chat.drop_stale();
         assert_eq!(chat.input, "");
         assert!(Settings::new(0).button_boxes().iter().all(|(name, _)| name != "tab_party_search"));
@@ -3732,7 +3762,7 @@ mod tests {
         let torn = vec![Torn::new(Tab::new(Label::Text("Loot".into()), HashSet::from([Kind::ItemLog])), 0, Some([120.0, 140.0, 312.0, 106.0]))];
         let text = tabs_text(&tabs, &torn, true);
         assert_eq!(text.lines().take(2).collect::<Vec<_>>(), ["v3", "locked 1"]);
-        assert_eq!(text.lines().nth(3), Some("tab\t#1292\tbattle party_battle"));
+        assert_eq!(text.lines().nth(3), Some("tab\t#1292\t"));
         assert_eq!(text.lines().nth(4), Some("tab\tTrade talk\tpublic whisper"));
         assert_eq!(text.lines().nth(5), Some("window\tLoot\titem_log\t120 140 312 106"));
         let windows = vec![(torn[0].tab.clone(), [120.0, 140.0, 312.0, 106.0])];

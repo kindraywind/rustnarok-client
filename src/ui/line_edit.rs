@@ -154,15 +154,24 @@ pub struct History {
 pub const HISTORY: usize = 30;
 
 impl History {
-    /// A line sent: kept at the end (not an empty one), the oldest past 30 dropped; the walk starts over.
-    pub fn sent(&mut self, line: &str) {
-        self.at = None;
+    /// A line sent: kept at the end (not an empty one), the oldest past 30 dropped; the walk starts over. A line
+    /// recalled with Up / Down takes its own slot back instead, and the next line is returned for the box to show
+    /// (none past the newest).
+    pub fn sent(&mut self, line: &str) -> Option<String> {
+        let at = self.at.take();
         if line.is_empty() {
-            return;
+            return None;
+        }
+        if let Some(at) = at.filter(|&at| at < self.lines.len()) {
+            self.lines[at] = line.to_owned();
+            let next = self.lines.get(at + 1).cloned();
+            self.at = next.is_some().then_some(at + 1);
+            return next;
         }
         self.lines.push(line.to_owned());
         let over = self.lines.len().saturating_sub(HISTORY);
         self.lines.drain(..over);
+        None
     }
 
     /// Up: the line before the one shown (the newest first, keeping `typed` as the draft); it stops at the oldest.
@@ -220,6 +229,25 @@ mod tests {
         }
         assert_eq!(history.lines.len(), HISTORY);
         assert_eq!(history.lines[0], "10");
+    }
+
+    #[test]
+    fn a_recalled_line_takes_its_slot_back_and_shows_the_next() {
+        let mut history = History::default();
+        for line in ["a", "b", "c"] {
+            history.sent(line);
+        }
+        history.up("");
+        history.up("c");
+        // "b" recalled, edited and sent: it replaces "b" (no new line) and the box shows "c".
+        assert_eq!(history.sent("b2").as_deref(), Some("c"));
+        assert_eq!(history.lines, ["a", "b2", "c"]);
+        // "c" is now the one shown: sent as it is, nothing follows it.
+        assert_eq!(history.sent("c"), None);
+        assert_eq!(history.lines, ["a", "b2", "c"]);
+        // A line typed fresh still goes at the end.
+        assert_eq!(history.sent("d"), None);
+        assert_eq!(history.lines, ["a", "b2", "c", "d"]);
     }
 
     #[test]
