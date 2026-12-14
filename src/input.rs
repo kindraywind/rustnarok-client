@@ -484,12 +484,14 @@ impl App {
             },
             // The right-click menu takes the next click, wherever it lands.
             Scene::Game(game) if game.menu.is_some() => match game.menu.take().unwrap().hit(cursor).flatten() {
-                // Not while talking to an NPC or in its shop.
-                Some(Choice::Trade(_)) if game.dialog.is_some() || game.shop.is_some() => {
+                // Nothing with the storage open; not while talking to an NPC or in a shop.
+                Some(Choice::Trade(_)) if game.storage.frame.open => {}
+                Some(Choice::Trade(_)) if game.dialog.is_some() || game.shop.is_some() || game.deal_choice.is_some() => {
                     game.chat_line(self.messages.get(TASK_IN_PROGRESS).cloned().unwrap_or_default(), CHAT_WHITE);
                 }
                 Some(Choice::Trade(id)) => {
                     game.trade_with = game.units.get(&id).map(|actor| actor.name.clone()).unwrap_or_default();
+                    game.end_deals();
                     let _ = game.session.request_trade(id);
                 }
                 Some(Choice::ViewEquipment(id)) => {
@@ -1117,11 +1119,10 @@ impl App {
             }
             // Someone asks for a deal: OK or cancel.
             Scene::Game(game) if on(Top::TradeAsked) => {
-                let dialog = dialog_position(&assets.message);
+                let dialog = party::invitation_at(screen());
                 for (place, accept) in [(LEFT_BUTTON, true), (RIGHT_BUTTON, false)] {
                     if hit(offset(dialog, place), if accept { &assets.ok } else { &assets.cancel }) {
-                        game.trade_asked = None;
-                        let _ = game.session.answer_trade(accept);
+                        game.answer_trade(accept);
                     }
                 }
             }
@@ -4634,8 +4635,7 @@ impl App {
                     }
                     _ => {
                         if let Some(id) = trade.type_text(event.text.as_deref().unwrap_or_default()) {
-                            let line = rustnarok_client::messages::fill(self.messages.get(id).map_or("", String::as_str), &[&"1,000,000,000"]);
-                            game.chat_line(line, CHAT_ERROR);
+                            game.question_box = Some(BoxQuestion::Notice(id));
                         }
                     }
                 }

@@ -3065,21 +3065,19 @@ impl App {
                 let line = if refused { format!("{leader} turned down your request to join {party}.") } else { format!("{leader} let you join {party}.") };
                 game.chat_line(line, if refused { CHAT_ERROR } else { CHAT_ITEM });
             }
-            MapEvent::TradeAsked { .. } if game.no_trade => {
-                let _ = game.session.answer_trade(false);
-            }
+            MapEvent::TradeAsked { .. } if game.no_trade => game.answer_trade(false),
             MapEvent::TradeAsked { name, id, level } => {
                 game.trade_with = name.clone();
                 game.trade_asked = Some((name, id, level));
                 // Dev switch: take it.
                 if std::env::var("RUSTNAROK_CLIENT_TRADE").is_ok_and(|trade| trade == "accept") {
-                    game.trade_asked = None;
-                    let _ = game.session.answer_trade(true);
+                    game.answer_trade(true);
                 }
             }
             // The deal is on: its window opens (the inventory stays as it is).
             MapEvent::TradeAnswer { result: 3, id, level } => {
                 game.trade_asked = None;
+                game.end_deals();
                 let caption = self.messages.get(TRADE_CAPTION).cloned().unwrap_or_default();
                 game.trade = Some(trade::Trade::new(caption, format!("{} Lv{level} ({})", game.trade_with, trade::c_code(id)), screen()));
                 game.auto_trade();
@@ -3093,6 +3091,14 @@ impl App {
             MapEvent::TradeItem(item) => {
                 if let Some(trade) = &mut game.trade {
                     trade.items[1].push(item);
+                }
+            }
+            MapEvent::TradeAmountNegative => {
+                if let Some(trade) = &mut game.trade
+                    && !trade.cancelled
+                {
+                    trade.cancelled = true;
+                    let _ = game.session.cancel_trade();
                 }
             }
             MapEvent::TradeZeny(zeny) => {

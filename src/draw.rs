@@ -2761,7 +2761,7 @@ impl App {
         }
         // Someone asks for a deal: who, their C-Code and level, OK or cancel.
         if let Some((name, id, level)) = &game.trade_asked {
-            let dialog = dialog_position(&assets.message);
+            let dialog = party::invitation_at(screen());
             shop_layer.window().sprites.push((&assets.message, dialog, assets.message.size));
             shop_layer.sprites.push(button_sprite(pointer, offset(dialog, LEFT_BUTTON), &assets.ok));
             shop_layer.sprites.push(button_sprite(pointer, offset(dialog, RIGHT_BUTTON), &assets.cancel));

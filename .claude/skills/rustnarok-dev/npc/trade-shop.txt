@@ -1,0 +1,3 @@
+// A plain NPC shop at izlude for scenarios/trade-checks.json (issue #1566): the second stands in it while a deal
+// request comes. Loaded and unloaded by the scenario.
+izlude,127,130,4	shop	Trade Shop#iz	4_M_01,501:-1

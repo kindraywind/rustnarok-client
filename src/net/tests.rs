@@ -3202,6 +3202,11 @@ fn keeps_random_options() {
     options(&mut trade, 29);
     let Some(MapEvent::TradeItem(item)) = decode_map_packet(&trade) else { panic!() };
     assert_eq!(item.options, expected);
+    // An amount below 0 calls the deal off, item or zeny.
+    trade[7..11].copy_from_slice(&(-1i32).to_le_bytes());
+    assert!(matches!(decode_map_packet(&trade), Some(MapEvent::TradeAmountNegative)));
+    trade[2] = 0;
+    assert!(matches!(decode_map_packet(&trade), Some(MapEvent::TradeAmountNegative)));
     // An item's new options (ZC_CHANGE_ITEM_OPTION) from 21.
     let mut preview = vec![0u8; 48];
     preview[..2].copy_from_slice(&ZC_CHANGE_ITEM_OPTION.to_le_bytes());

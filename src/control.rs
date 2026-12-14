@@ -1266,7 +1266,6 @@ fn game_state(app: &App, game: &Game) -> Value {
     let question = game.guild_asked.is_some()
         || game.cashshop_buy_asked
         || game.save_asked
-        || game.trade_asked.is_some()
         || game.booking_asked.is_some()
         || game.adopt_asked.is_some()
         || game.queue_asked.is_some()
@@ -1296,14 +1295,17 @@ fn game_state(app: &App, game: &Game) -> Value {
             json!({"kind": "button", "name": name, "box": [x, y, button[0].size[0], button[0].size[1]]})
         })
     });
-    // The party invitation's, at its own place.
-    let invitation_buttons = app.assets.as_ref().filter(|_| game.party_invite.is_some() || game.guild_invite.is_some()).into_iter().flat_map(|assets| {
-        let dialog = crate::party::invitation_at(crate::screen());
-        [("ok", crate::LEFT_BUTTON, &assets.ok), ("cancel", crate::RIGHT_BUTTON, &assets.cancel)].map(|(name, place, button)| {
-            let [x, y] = crate::offset(dialog, place);
-            json!({"kind": "button", "name": name, "box": [x, y, button[0].size[0], button[0].size[1]]})
-        })
-    });
+    // The party invitation's, at its own place, and a deal request's there too.
+    let invitation_buttons =
+        app.assets.as_ref().filter(|_| game.party_invite.is_some() || game.guild_invite.is_some() || game.trade_asked.is_some()).into_iter().flat_map(
+            |assets| {
+                let dialog = crate::party::invitation_at(crate::screen());
+                [("ok", crate::LEFT_BUTTON, &assets.ok), ("cancel", crate::RIGHT_BUTTON, &assets.cancel)].map(|(name, place, button)| {
+                    let [x, y] = crate::offset(dialog, place);
+                    json!({"kind": "button", "name": name, "box": [x, y, button[0].size[0], button[0].size[1]]})
+                })
+            },
+        );
     // The player's HP and max, as the party window's own row shows them.
     let our_hp = [net::STATUS_HP, net::STATUS_MAX_HP].map(|id| game.status.get(&id).copied().unwrap_or(0) as i32);
     // Hidden players are left out, unless Clairvoyance draws them as silhouettes.
