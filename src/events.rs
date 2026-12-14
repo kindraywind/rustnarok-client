@@ -2724,28 +2724,28 @@ impl App {
             MapEvent::FriendOnline { account, character, online } => {
                 if let Some(friend) = game.friends.iter_mut().find(|friend| friend.account == account && friend.character == character) {
                     friend.online = online;
+                }
+                // "has logged in." / "has logged out." on every such packet, while /loginout is on.
+                if let Some(friend) = game.friends.iter().find(|friend| friend.account == account && friend.character == character)
+                    && game.login_notices
+                {
                     let text =
                         rustnarok_client::messages::fill(self.messages.get(FRIEND_ONLINE + usize::from(!online)).map_or("", String::as_str), &[&friend.name]);
                     game.chat_line(text, CHAT_ITEM);
                 }
             }
             MapEvent::FriendAsked { account, character, name } => {
-                // Dev switch: say yes.
-                if std::env::var("RUSTNAROK_CLIENT_FRIEND").is_ok_and(|answer| answer == "accept") {
-                    let _ = game.session.answer_friend(account, character, true);
-                } else {
-                    game.friend_asked = Some((account, character, name));
+                let accept_all = std::env::var("RUSTNAROK_CLIENT_FRIEND").is_ok_and(|answer| answer == "accept");
+                match party::friend_request_answer(accept_all, game.no_trade) {
+                    Some(accept) => drop(game.session.answer_friend(account, character, accept)),
+                    None => game.friend_asked = Some((account, character, name)),
                 }
             }
             MapEvent::FriendAdded { result, friend } => {
-                let id = match result {
-                    0 => 821,
-                    1 => 822,
-                    2 => 819,
-                    _ => 820,
-                };
-                let text = rustnarok_client::messages::fill(self.messages.get(id).map_or("", String::as_str), &[&friend.name]);
-                game.chat_line(text, if result == 0 { CHAT_ITEM } else { CHAT_ERROR });
+                if let Some(id) = party::friend_added_line(result) {
+                    let text = rustnarok_client::messages::fill(self.messages.get(id).map_or("", String::as_str), &[&friend.name]);
+                    game.chat_line(text, if result == 0 { CHAT_ITEM } else { CHAT_ERROR });
+                }
                 if result == 0 && game.friends.iter().all(|known| known.character != friend.character) {
                     game.friends.push(friend);
                 }

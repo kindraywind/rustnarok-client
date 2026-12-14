@@ -3054,6 +3054,7 @@ fn asked_of_party(game: &Game) -> Value {
         Some(crate::BoxQuestion::Disband) => json!("disband"),
         Some(crate::BoxQuestion::OnlyLeader) => json!("only_leader"),
         Some(crate::BoxQuestion::Expel(_, name)) => json!({"expel": name}),
+        Some(crate::BoxQuestion::DeleteFriend(..)) => json!("delete_friend"),
         _ => Value::Null,
     }
 }

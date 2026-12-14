@@ -1450,6 +1450,9 @@ impl Game {
             BoxQuestion::Expel(account, name) => {
                 let _ = self.session.expel_from_party(account, &name);
             }
+            BoxQuestion::DeleteFriend(account, character) => {
+                let _ = self.session.remove_friend(account, character);
+            }
             BoxQuestion::GuildLeader { account, character, .. } => {
                 let _ = self.session.move_members(&[(account, character, 0)]);
             }
@@ -1598,8 +1601,28 @@ impl Game {
         match choice {
             party::FriendChoice::Whisper => self.whisper_member(&friend.name),
             party::FriendChoice::Mail => drop(self.session.start_mail(&friend.name)),
-            party::FriendChoice::Delete => drop(self.session.remove_friend(account, character)),
+            party::FriendChoice::Delete => self.question_box = Some(BoxQuestion::DeleteFriend(account, character)),
             party::FriendChoice::JoinParty => drop(self.session.invite_to_party(&friend.name)),
+        }
+    }
+
+    /// The friends tab's Delete: nothing while the window is locked or no row is picked; else it asks first.
+    pub(crate) fn ask_delete_friend(&mut self) {
+        let picked = self.party_window.picked.and_then(|row| self.friends.get(row)).filter(|_| !self.party_window.locked);
+        if let Some(friend) = picked {
+            self.question_box = Some(BoxQuestion::DeleteFriend(friend.account, friend.character));
+        }
+    }
+
+    /// The friend request answered (its box closes); accepting opens the party window on its friends tab.
+    pub(crate) fn answer_friend(&mut self, accept: bool) {
+        let Some((account, character, _)) = self.friend_asked.take() else { return };
+        let _ = self.session.answer_friend(account, character, accept);
+        if accept {
+            self.party_window.friends = true;
+            self.party_window.picked = None;
+            self.party_window.frame.open = true;
+            self.raise(Panel::Party);
         }
     }
 
@@ -4501,11 +4524,7 @@ impl Game {
                     let _ = self.session.answer_party(party, false);
                 }
             }
-            FriendAsked => {
-                if let Some((account, character, _)) = self.friend_asked.take() {
-                    let _ = self.session.answer_friend(account, character, false);
-                }
-            }
+            FriendAsked => self.answer_friend(false),
             // Hidden behind the shop it led to: Esc stops here and nothing happens.
             DealChoice if self.deal_choice.is_none() => return,
             DealChoice => self.close_deal_choice(),

@@ -666,6 +666,8 @@ const PARTY_LEADER_ONLY_LINE: [u8; 3] = [0x64, 0xFF, 0xFF];
 const LEADER_OFFLINE: usize = 1534;
 const PARTY_LEAVE_ASKS: usize = 357;
 const PARTY_EXPEL_ASKS: usize = 363;
+/// "Are you sure that you want to delete it?": a friend's Delete.
+const FRIEND_DELETE_ASKS: usize = 356;
 /// "Item cannot be dropped from the hotkey bar."
 const HOTKEY_ITEM_STAYS: usize = 1696;
 /// Dropping on the ground with the equipment window open, the mail window open, or the ammunition worn.
@@ -2694,6 +2696,8 @@ enum BoxQuestion {
     Disband,
     /// "Are you sure that you want to expel this player?" (363), for this member (account, name).
     Expel(u32, String),
+    /// "Are you sure that you want to delete it?" (356), for this friend (account, character).
+    DeleteFriend(u32, u32),
     /// "Only the leader can invite." (2070), OK only.
     OnlyLeader,
     /// "In the last row" (3145): a small party window let go outside the used cells. OK only.
@@ -2728,6 +2732,7 @@ impl BoxQuestion {
             Self::Leave => PARTY_LEAVE_ASKS,
             Self::Disband => party::ASK_DISBAND,
             Self::Expel(..) => PARTY_EXPEL_ASKS,
+            Self::DeleteFriend(..) => FRIEND_DELETE_ASKS,
             Self::OnlyLeader => party::ONLY_LEADER_INVITES,
             Self::LastRow => party::IN_THE_LAST_ROW,
             Self::Notice(message) => *message,
@@ -3646,6 +3651,11 @@ fn last_sentence(text: &str) -> &str {
 
 fn dialog_position(_dialog: &Texture) -> [f32; 2] {
     dialog_position_of(screen())
+}
+
+/// A friend request's box (280×120): (W − 640) / 2 + 200 across, 200·H / 480 down; (392, 320) at 1024×768.
+fn friend_box_position(screen: [f32; 2]) -> [f32; 2] {
+    [((screen[0] - 640.0) / 2.0 + 200.0).floor(), (200.0 * screen[1] / 480.0).floor()]
 }
 
 /// Message boxes (280×120), before a map and on one: (W − 640) / 2 + 185 across, (H − 480) / 2 + 180 down; (377, 324)
@@ -7668,6 +7678,7 @@ mod tests {
     fn places_message_boxes_as_the_game() {
         assert_eq!(dialog_position_of([800.0, 600.0]), [265.0, 240.0]);
         assert_eq!(dialog_position_of([1024.0, 768.0]), [377.0, 324.0]);
+        assert_eq!(friend_box_position([1024.0, 768.0]), [392.0, 320.0]);
     }
 
     #[test]

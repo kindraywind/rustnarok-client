@@ -1066,11 +1066,10 @@ impl App {
             }
             // Someone wants to be friends: OK or cancel.
             Scene::Game(game) if on(Esc(W::FriendAsked)) => {
-                let dialog = dialog_position(&assets.message);
+                let dialog = friend_box_position(screen());
                 for (place, accept) in [(LEFT_BUTTON, true), (RIGHT_BUTTON, false)] {
                     if hit(offset(dialog, place), if accept { &assets.ok } else { &assets.cancel }) {
-                        let (account, character, _) = game.friend_asked.take().unwrap();
-                        let _ = game.session.answer_friend(account, character, accept);
+                        game.answer_friend(accept);
                     }
                 }
             }
@@ -1790,11 +1789,7 @@ impl App {
                                 game.whisper_member(&name);
                             }
                         }
-                        Some(party::Hit::Button(party::Button::Delete)) => {
-                            if let Some(friend) = game.party_window.picked.and_then(|row| game.friends.get(row)) {
-                                let _ = game.session.remove_friend(friend.account, friend.character);
-                            }
-                        }
+                        Some(party::Hit::Button(party::Button::Delete)) => game.ask_delete_friend(),
                         // With the lock on, only the lock and the agency take a press.
                         Some(party::Hit::Button(button)) if !game.party_window.takes(button) => {}
                         Some(party::Hit::Button(party::Button::Lock(locked))) => game.party_window.locked = !locked,
@@ -4397,6 +4392,8 @@ impl App {
                     let _ = game.session.change_party_leader(account);
                 }
             }
+            // Enter accepts a friend request (Esc refuses it, as the Esc order closes it).
+            Scene::Game(game) if game.friend_asked.is_some() && *key == Key::Named(NamedKey::Enter) => game.answer_friend(true),
             Scene::Game(game) if game.question_box.is_some() && matches!(key, Key::Named(NamedKey::Enter | NamedKey::Escape)) => {
                 game.answer_box(*key == Key::Named(NamedKey::Enter), &self.messages);
                 if std::mem::take(&mut game.reset_settings) {
