@@ -2111,6 +2111,18 @@ impl App {
 
     /// The right button: Alt moves stacks to storage, a click on a player opens their menu, a press aims the camera.
     pub(crate) fn right_button(&mut self, state: ElementState) {
+        self.right_press_or_release(state);
+        // /q1: every right press, wherever it is, also presses F9 once the press has done its own work (ended the
+        // aiming), as the game does.
+        if state == ElementState::Pressed
+            && let Scene::Game(game) = &mut self.scene
+            && game.quick_spell
+        {
+            game.press_hotkey(F9_SLOT, &self.messages);
+        }
+    }
+
+    fn right_press_or_release(&mut self, state: ElementState) {
         self.right_down = state == ElementState::Pressed;
         // The release ends the camera drag the press began, whichever click below takes it.
         if let Scene::Game(game) = &mut self.scene
@@ -2612,7 +2624,8 @@ impl App {
                 game.give(asked, u32::from(amount));
             } else if state == ElementState::Pressed && (game.targeting.take().is_some() | std::mem::take(&mut game.capturing)) {
             } else if state == ElementState::Pressed {
-                game.camera_goal.press(self.cursor, Instant::now(), self.modifiers.control_key(), self.modifiers.shift_key());
+                let ctrl = self.modifiers.control_key();
+                game.camera_goal.press(self.cursor, Instant::now(), ctrl, self.modifiers.shift_key(), game.quick_spell);
             }
         }
     }
@@ -2621,6 +2634,18 @@ impl App {
     /// The wheel turned `rows` notches (positive: toward the player): it scrolls what the pointer is over, or zooms.
     pub(crate) fn wheel(&mut self, rows: i32) {
         if rows == 0 {
+            return;
+        }
+        // /q2: the wheel off the windows (or over one with Ctrl) presses F7 toward you and F8 away instead of zooming,
+        // aiming too (the level stays); Shift still tilts. Before the Extras' wheel target: the game's switch wins.
+        if let (Scene::Game(game), Some(assets)) = (&mut self.scene, &self.assets)
+            && game.quick_wheel
+            && !self.modifiers.shift_key()
+            && (self.modifiers.control_key() || !game.on_ui(self.cursor, assets.message.size))
+        {
+            if game.camera_goal.wheel_counts(Instant::now()) {
+                game.press_hotkey(if rows > 0 { F7_SLOT } else { F8_SLOT }, &self.messages);
+            }
             return;
         }
         // Extras' wheel target: the wheel (without Ctrl or Shift, off the windows) moves the attack among the monsters
@@ -3898,7 +3923,9 @@ impl App {
             }
             self.sound.save();
             if let Some(id) = shown {
-                game.chat_line(self.messages.get(id).cloned().unwrap_or_default(), CHAT_ITEM);
+                // /tingonly's lines are option lines.
+                let color = if matches!(id, 1498 | 1499) { OPTION_LINE } else { CHAT_ITEM };
+                game.chat_line(self.messages.get(id).cloned().unwrap_or_default(), color);
             }
             // /bgm on: the map's song from its beginning.
             if self.sound.on[0] && !music_was_on {

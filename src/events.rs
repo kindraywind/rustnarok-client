@@ -576,6 +576,8 @@ impl App {
                     state_info: saved_switch("stateinfo", true),
                     minimap_buttons: saved_switch("minimap", true),
                     monster_bars: saved_switch("monsterhp", true),
+                    quick_spell: saved_switch("q1", false),
+                    quick_wheel: saved_switch("q2", false),
                     snaps: Snaps::load(),
                     cursor_at: [-1.0; 2],
                     attack: None,

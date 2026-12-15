@@ -1106,6 +1106,10 @@ const ZOOM_OUT_DISTANCE: f32 = 480.0;
 const FAR_ZOOM_DISTANCE: f32 = 800.0;
 const WHEEL_STEP: f32 = 24.3;
 const WHEEL_GAP: Duration = Duration::from_millis(15);
+/// The first hotkey row's F7, F8 and F9 (slots 6 to 8), which /q2 and /q1 press.
+const F7_SLOT: usize = 6;
+const F8_SLOT: usize = 7;
+const F9_SLOT: usize = 8;
 /// Shift + wheel tilts this many degrees a step.
 const WHEEL_TILT: f32 = 5.0;
 const PITCH: f32 = 45.0;
@@ -1586,6 +1590,10 @@ struct Game {
     state_info: bool,
     minimap_buttons: bool,
     monster_bars: bool,
+    /// /q1: a right press also presses F9, and a double right-click no longer turns the camera back; /q2: the wheel
+    /// presses F7 (toward you) and F8 (away) instead of zooming (each saved; off unless turned on).
+    quick_spell: bool,
+    quick_wheel: bool,
     /// /snap, /itemsnap, /skillsnap (saved; only /skillsnap on unless changed).
     snaps: Snaps,
     /// Where the cursor is drawn: the pointer, or the middle of what it snapped to.
@@ -1871,7 +1879,7 @@ impl CameraGoal {
 
     /// Right button down. A second press within CAMERA_DOUBLE_CLICK with the pointer not moved at all resets: the
     /// distance with Ctrl, the tilt with Shift, otherwise (outdoors only) the turn, to the nearest whole circle.
-    fn press(&mut self, cursor: [f32; 2], now: Instant, ctrl: bool, shift: bool) {
+    fn press(&mut self, cursor: [f32; 2], now: Instant, ctrl: bool, shift: bool, quick_spell: bool) {
         let double = self.last_press.is_some_and(|(at, _, moved)| !moved && now.saturating_duration_since(at) < CAMERA_DOUBLE_CLICK);
         if self.limits.is_none() && double {
             if ctrl {
@@ -1880,13 +1888,23 @@ impl CameraGoal {
             if shift {
                 self.pitch = PITCH_RESET;
             }
-            if !ctrl && !shift && !self.indoor {
+            // /q1 keeps the turn.
+            if !ctrl && !shift && !self.indoor && !quick_spell {
                 self.yaw = (self.yaw / 360.0).round() * 360.0;
             }
         }
         // After a double click the next press starts a new pair.
         self.last_press = (!double).then_some((now, cursor, false));
         self.dragging = Some(cursor);
+    }
+
+    /// Whether a wheel turn now counts: at most one every WHEEL_GAP (zoom, tilt or /q2's hotkeys).
+    fn wheel_counts(&mut self, now: Instant) -> bool {
+        if self.last_wheel.is_some_and(|last| now.saturating_duration_since(last) < WHEEL_GAP) {
+            return false;
+        }
+        self.last_wheel = Some(now);
+        true
     }
 
     /// The pointer moved to `cursor`: off the last press, the next right press isn't a double click.
@@ -1940,10 +1958,9 @@ impl CameraGoal {
     /// A wheel turn (`rows` > 0: toward the user), counted at most once per WHEEL_GAP: one WHEEL_STEP however far
     /// it turned, away from the user farther; with Shift it tilts instead (away from the user flatter).
     fn wheel(&mut self, rows: i32, now: Instant, ctrl: bool, shift: bool) {
-        if rows == 0 || self.last_wheel.is_some_and(|last| now.saturating_duration_since(last) < WHEEL_GAP) {
+        if rows == 0 || !self.wheel_counts(now) {
             return;
         }
-        self.last_wheel = Some(now);
         let toward = rows.signum() as f32;
         if shift {
             let [low, high] = self.pitch_limits(ctrl);
@@ -7072,23 +7089,28 @@ mod tests {
         outdoors.wheel(-1, now + Duration::from_millis(20), false, true);
         assert_eq!(outdoors.pitch, 50.0);
         // A double right-click with the pointer still: Ctrl the distance, Shift the tilt, otherwise the turn.
-        outdoors.press([5.0, 5.0], now, false, false);
-        outdoors.press([5.0, 5.0], now + Duration::from_millis(200), true, true);
+        outdoors.press([5.0, 5.0], now, false, false, false);
+        outdoors.press([5.0, 5.0], now + Duration::from_millis(200), true, true, false);
         assert_eq!((outdoors.distance(), outdoors.pitch), (300.0, PITCH_RESET));
         // After a double click the next press starts a new pair: the third press of a triple click doesn't reset,
         // the fourth (its pair) turns back.
-        outdoors.press([5.0, 5.0], now + Duration::from_millis(300), false, false);
+        outdoors.press([5.0, 5.0], now + Duration::from_millis(300), false, false, false);
         assert_eq!(outdoors.yaw, 370.0);
-        outdoors.press([5.0, 5.0], now + Duration::from_millis(350), false, false);
+        outdoors.press([5.0, 5.0], now + Duration::from_millis(350), false, false, false);
         assert_eq!(outdoors.yaw, 360.0);
         outdoors.yaw = 30.0;
         outdoors.pointer_moved([9.0, 5.0]);
-        outdoors.press([9.0, 5.0], now + Duration::from_millis(400), false, false);
+        outdoors.press([9.0, 5.0], now + Duration::from_millis(400), false, false, false);
         assert_eq!(outdoors.yaw, 30.0, "moved: not a double click");
         // A hand's tremor between the presses still makes one.
         outdoors.pointer_moved([9.6, 5.4]);
-        outdoors.press([9.6, 5.4], now + Duration::from_millis(500), false, false);
+        outdoors.press([9.6, 5.4], now + Duration::from_millis(500), false, false, false);
         assert_eq!(outdoors.yaw, 0.0, "a tremor isn't a move");
+        // /q1 keeps the turn.
+        outdoors.yaw = 30.0;
+        outdoors.press([9.6, 5.4], now + Duration::from_millis(1000), false, false, true);
+        outdoors.press([9.6, 5.4], now + Duration::from_millis(1100), false, false, true);
+        assert_eq!(outdoors.yaw, 30.0);
         // Indoors: the turn stays within 25 to 65 and isn't reset; the tilt is fixed at 60 without Ctrl.
         let mut indoors = CameraGoal::new(true);
         indoors.steer(100.0, 0.0, false, false, false);
@@ -7096,8 +7118,8 @@ mod tests {
         indoors.steer(0.0, -50.0, false, true, false);
         indoors.drag_frame();
         assert_eq!(indoors.pitch, 60.0);
-        indoors.press([5.0, 5.0], now, false, false);
-        indoors.press([5.0, 5.0], now + Duration::from_millis(100), false, false);
+        indoors.press([5.0, 5.0], now, false, false, false);
+        indoors.press([5.0, 5.0], now + Duration::from_millis(100), false, false, false);
         assert_eq!(indoors.yaw, 65.0);
         indoors.steer(0.0, -1000.0, true, false, false);
         indoors.drag_frame();
@@ -7820,7 +7842,7 @@ mod tests {
         goal.drag([100.0, 100.0], none);
         goal.drag([200.0, 100.0], none);
         assert_eq!((goal.yaw, goal.dragging), (0.0, None));
-        goal.press([200.0, 100.0], Instant::now(), false, false);
+        goal.press([200.0, 100.0], Instant::now(), false, false, false);
         goal.drag([300.0, 100.0], none);
         assert!(goal.yaw > 0.0);
     }
