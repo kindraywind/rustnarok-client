@@ -3133,7 +3133,8 @@ impl Game {
             | chat::Command::MonsterHp
             | chat::Command::QuickSpell
             | chat::Command::QuickWheel
-            | chat::Command::WindowDocking => {
+            | chat::Command::WindowDocking
+            | chat::Command::ShowName => {
                 let (name, on) = match command {
                     chat::Command::Miss => ("miss", &mut self.show_miss),
                     chat::Command::StateInfo => ("stateinfo", &mut self.state_info),
@@ -3141,12 +3142,19 @@ impl Game {
                     chat::Command::QuickSpell => ("q1", &mut self.quick_spell),
                     chat::Command::QuickWheel => ("q2", &mut self.quick_wheel),
                     chat::Command::WindowDocking => ("window", &mut self.window_docking),
+                    chat::Command::ShowName => ("showname", &mut self.show_name),
                     _ => ("monsterhp", &mut self.monster_bars),
                 };
                 *on = !*on;
                 let on = *on;
                 save_switch(name, on);
                 self.option_said(messages, name, on);
+                Ok(())
+            }
+            chat::Command::Bundle(names) => {
+                for each in names.iter().filter_map(|name| chat::command(name)) {
+                    self.client_command(each, messages, graphics);
+                }
                 Ok(())
             }
             chat::Command::CashShop => {

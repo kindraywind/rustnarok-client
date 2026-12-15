@@ -1,0 +1,43 @@
+{
+  "about": "The bundle commands (issue #1584): /set1, /set2, /set3 and /q3 each run their commands in turn, as if typed, so each one flips and says its own line in (255, 255, 100): /set1 is /skillfail /showname /noctrl /window; /set2 adds /q1 and /q2; /set3 adds /loginout /bm /shopping to /set1's; /q3 is /q1 and /q2. Each is typed twice, which flips everything back. /showname alone is a saved switch with lines 722 / 723 (how names look is issue #1599). Main answered each with 'Invalid Command'.",
+  "account": "",
+  "slot": 0,
+  "steps": [
+    {"say": "@warp izlude 128 110"}, {"settle": 1500},
+    {"expect": {"state": {"player.cell": [128, 110], "switches.showname": true, "switches.window": false, "switches.q1": false, "switches.q2": false}}},
+    {"type": "/showname"}, {"key": "Enter"}, {"wait": 300},
+    {"expect": {"chat": "2]", "state": {"switches.showname": false, "chat_last_color": [255, 255, 100]}}},
+    {"type": "/이름표시"}, {"key": "Enter"}, {"wait": 300},
+    {"expect": {"chat": "1]", "state": {"switches.showname": true}}},
+    {"type": "/set3"}, {"key": "Enter"}, {"wait": 400},
+    {"expect": {
+      "chat_line": {"text": "Skill fail messages will not be displayed.", "kind": "general"},
+      "state": {"switches.showname": false, "switches.window": true, "chat_last_color": [255, 255, 100]}
+    }},
+    {"expect": {"chat_line": {"text": "2]", "kind": "general"}}},
+    {"expect": {"chat_line": {"text": "[Auto attack OFF]", "kind": "general"}}},
+    {"expect": {"chat_line": {"text": "[/wi ON]", "kind": "general"}}},
+    {"expect": {"chat_line": {"text": "[/li OFF]", "kind": "general"}}},
+    {"expect": {"chat_line": {"text": "[/bm ", "kind": "general"}}},
+    {"expect": {"chat": "[/sh OFF]"}},
+    {"type": "/set3"}, {"key": "Enter"}, {"wait": 400},
+    {"expect": {"chat": "[sh ON]", "state": {"switches.showname": true, "switches.window": false}}},
+    {"expect": {"chat_line": {"text": "Skill fail messages will be displayed.", "kind": "general"}}},
+    {"expect": {"chat_line": {"text": "[/li ON]", "kind": "general"}}},
+    {"type": "/set2"}, {"key": "Enter"}, {"wait": 400},
+    {"expect": {"chat": "[/q2 ON]", "state": {"switches.q1": true, "switches.q2": true, "switches.window": true, "switches.showname": false}}},
+    {"type": "/set2"}, {"key": "Enter"}, {"wait": 400},
+    {"expect": {"chat": "[/wi OFF]", "state": {"switches.q1": false, "switches.q2": false, "switches.window": false, "switches.showname": true}}},
+    {"type": "/set1"}, {"key": "Enter"}, {"wait": 400},
+    {"expect": {"chat": "[/wi ON]", "state": {"switches.showname": false, "switches.window": true, "switches.q1": false}}},
+    {"type": "/set1"}, {"key": "Enter"}, {"wait": 400},
+    {"expect": {"chat": "[/wi OFF]", "state": {"switches.showname": true, "switches.window": false}}},
+    {"type": "/q3"}, {"key": "Enter"}, {"wait": 300},
+    {"expect": {"chat": "[/q1 ON]", "state": {"switches.q1": true, "switches.q2": true}}},
+    {"expect": {"chat": "[/q2 ON]"}},
+    {"move": [700, 500]},
+    {"shot": "set-q3", "crop": [0, 560, 560, 768], "threshold": 5},
+    {"type": "/q3"}, {"key": "Enter"}, {"wait": 300},
+    {"expect": {"chat": "[/q2 OFF]", "state": {"switches.q1": false, "switches.q2": false}}}
+  ]
+}
