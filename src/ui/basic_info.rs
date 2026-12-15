@@ -430,7 +430,8 @@ pub struct BasicInfo {
 
 impl Default for BasicInfo {
     fn default() -> Self {
-        let mut frame = Frame::new([0.0, 0.0], WIDTH);
+        // A double click on the title bar switches the mini and full window, like its button.
+        let mut frame = Frame::new([0.0, 0.0], WIDTH).collapsing();
         frame.open = true;
         Self { frame, width: WIDTH, menu_open: false, fourth: false, doram: false, saved: String::new() }
     }
@@ -893,6 +894,17 @@ mod tests {
         window.frame.open = false;
         window.mini_full();
         assert!(window.frame.open && !window.frame.minimized);
+    }
+
+    #[test]
+    fn a_double_click_on_the_title_switches_small_and_full() {
+        let mut window = BasicInfo::default();
+        for minimized in [false, true, true, false] {
+            assert_eq!(window.hit([100.0, 8.0]), Some(Hit::Title));
+            window.frame.start_drag([100.0, 8.0]);
+            window.frame.drop_drag();
+            assert_eq!(window.frame.minimized, minimized);
+        }
     }
 
     #[test]
