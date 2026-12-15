@@ -1,6 +1,7 @@
 //! The cash shop: its category tabs, pages of goods, points and the list being bought.
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use rustnarok_client::grf::Grf;
 use rustnarok_client::lua::ItemInfo;
@@ -153,19 +154,27 @@ impl Assets {
             thumb: image("shop_bar_mid"),
             fill: gpu.solid([0xF5, 0xF5, 0xF5, 0xFF]),
             field: gpu.solid([0xCE, 0xD6, 0xEB, 0xFF]),
-            call: gpu.try_load_texture(grf, &format!("{UI}basic_interface\\nc_cashshop.bmp"), false).ok(),
+            call: {
+                let call = gpu.try_load_texture(grf, &format!("{UI}basic_interface\\nc_cashshop.bmp"), false).ok();
+                HAS_BUTTON_PICTURE.store(call.is_some(), Ordering::Relaxed);
+                call
+            },
         }
     }
 }
+
+/// Whether the data has the cash shop button's picture; without it there is no button.
+static HAS_BUTTON_PICTURE: AtomicBool = AtomicBool::new(true);
 
 /// The cash shop button: 43 × 43, 187 px left of the screen's right edge and 16 down. Shown while /cashshop is on.
 const BUTTON_FROM_RIGHT: f32 = 187.0;
 const BUTTON_TOP: f32 = 16.0;
 const BUTTON_SIZE: [f32; 2] = [43.0, 43.0];
 
-/// Whether the game makes the cash shop button on `map` (a map key): on every map but new_event.
+/// Whether the game makes the cash shop button on `map` (a map key): on every map but new_event, when the data has its
+/// picture.
 pub fn has_button(map: &str) -> bool {
-    map != "new_event"
+    map != "new_event" && HAS_BUTTON_PICTURE.load(Ordering::Relaxed)
 }
 
 /// The cash shop button's box on a screen `screen` big.
@@ -174,7 +183,6 @@ pub fn button_box(screen: [f32; 2]) -> [f32; 4] {
 }
 
 /// The cash shop button; it looks the same pointed at or pressed.
-// ponytail: data without the picture gets no button drawn, though it still answers a click.
 pub fn draw_button<'a>(layer: &mut Layer<'a>, assets: &'a Assets) {
     if let Some(picture) = &assets.call {
         let [x, y, ..] = button_box(crate::screen());
