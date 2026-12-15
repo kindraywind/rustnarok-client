@@ -2012,9 +2012,15 @@ impl App {
             if game.right_press.is_some_and(|(from, _)| moved_off(from, cursor)) {
                 game.right_moved = true;
             }
-            // Every window held by its frame follows the pointer (`Game::frames`).
+            // Every window held by its frame follows the pointer (`Game::frames`); with /window on it docks to the
+            // other open ones.
+            let others: Vec<[f32; 4]> = if game.window_docking {
+                game.frames().iter().filter(|framed| framed.shown && !framed.frame.dragging()).map(|framed| framed.frame.rect(framed.height)).collect()
+            } else {
+                Vec::new()
+            };
             for framed in game.frames() {
-                framed.frame.drag_to(cursor, framed.height);
+                framed.frame.drag_docked(cursor, framed.height, &others);
             }
             // The windows that keep their own place or more than a frame, the corner grips and the scroll thumbs.
             game.chat.drag_to(self.cursor);

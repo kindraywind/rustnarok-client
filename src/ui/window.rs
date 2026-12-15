@@ -141,18 +141,56 @@ const TITLE_DOUBLE_CLICK: Duration = Duration::from_millis(500);
 /// Where a window `size` big goes when dragged to `to`: an edge within MAGNET of the screen's snaps flush, and it
 /// stays where it can be grabbed again (the title bar on screen, KEEP_SHOWING of its width).
 pub fn dragged_to(to: [f32; 2], size: [f32; 2]) -> [f32; 2] {
+    docked_to(to, size, &[])
+}
+
+/// `dragged_to` with /window's docking to the `others` ([x, y, width, height] each): an axis the screen didn't snap
+/// moves by the first of them that `docks` it.
+pub fn docked_to(to: [f32; 2], size: [f32; 2], others: &[[f32; 4]]) -> [f32; 2] {
     let snap = |at: f32, length: f32, screen: f32| {
         if at.abs() <= MAGNET {
-            0.0
+            Some(0.0)
         } else if (at + length - screen).abs() <= MAGNET {
-            screen - length
+            Some(screen - length)
         } else {
-            at
+            None
         }
     };
-    let x = snap(to[0], size[0], screen()[0]).clamp(KEEP_SHOWING - size[0], screen()[0] - KEEP_SHOWING);
-    let y = snap(to[1], size[1], screen()[1]).clamp(0.0, screen()[1] - TITLE_HEIGHT);
-    [x, y]
+    let screen = screen();
+    let mut snapped = [0, 1].map(|axis| snap(to[axis], size[axis], screen[axis]));
+    for other in others {
+        let moved = docks([to[0], to[1], size[0], size[1]], *other);
+        for axis in [0, 1] {
+            snapped[axis] = snapped[axis].or(moved[axis].map(|by| to[axis] + by));
+        }
+    }
+    let [x, y] = [0, 1].map(|axis| snapped[axis].unwrap_or(to[axis]));
+    [x.clamp(KEEP_SHOWING - size[0], screen[0] - KEEP_SHOWING), y.clamp(0.0, screen[1] - TITLE_HEIGHT)]
+}
+
+/// How far /window's docking moves a window at `me` to `other` (both [x, y, width, height]), per axis. Where they
+/// overlap top to bottom, its right edge within MAGNET of the other's left (or its left of the other's right) goes
+/// flush, and then its top lines up with the other's top within MAGNET (or its bottom with the bottom). Where they
+/// overlap left to right, the same for its bottom to the other's top (or top to bottom), then lefts (or rights). A
+/// move of nothing counts as none.
+fn docks(me: [f32; 4], other: [f32; 4]) -> [Option<f32>; 2] {
+    let edges = |[x, y, width, height]: [f32; 4]| [[x, x + width], [y, y + height]];
+    let ([[left, right], [top, bottom]], [[other_left, other_right], [other_top, other_bottom]]) = (edges(me), edges(other));
+    let near = |at: f32, to: f32| ((at - to).abs() <= MAGNET).then_some(to - at);
+    let mut moved = [None, None];
+    if top <= other_bottom && other_top <= bottom {
+        moved[0] = near(right, other_left).or_else(|| near(left, other_right));
+        if moved[0].is_some() {
+            moved[1] = near(top, other_top).or_else(|| near(bottom, other_bottom));
+        }
+    }
+    if left <= other_right
+        && other_left <= right
+        && let Some(by) = near(bottom, other_top).or_else(|| near(top, other_bottom))
+    {
+        moved = [near(left, other_left).or_else(|| near(right, other_right)).or(moved[0]), Some(by)];
+    }
+    moved.map(|by| by.filter(|by| *by != 0.0))
 }
 
 /// Where a window `width` wide at `at` goes when the screen turns from `old` to `new` (the Extras' UI scale): on each
@@ -282,10 +320,20 @@ impl Frame {
 
     /// Follows the pointer while dragged (see `dragged_to`); returns whether it is.
     pub fn drag_to(&mut self, cursor: [f32; 2], height: f32) -> bool {
+        self.drag_docked(cursor, height, &[])
+    }
+
+    /// `drag_to`, docking to the `others` (`docked_to`).
+    pub fn drag_docked(&mut self, cursor: [f32; 2], height: f32, others: &[[f32; 4]]) -> bool {
         let Some(grab) = self.drag else { return false };
-        let height = if self.minimized { TITLE_HEIGHT } else { height };
-        self.position = dragged_to([cursor[0] - grab[0], cursor[1] - grab[1]], [self.width, height]);
+        let [_, _, width, height] = self.rect(height);
+        self.position = docked_to([cursor[0] - grab[0], cursor[1] - grab[1]], [width, height], others);
         true
+    }
+
+    /// Where it is on screen, [x, y, width, height], `height` tall when not minimized.
+    pub fn rect(&self, height: f32) -> [f32; 4] {
+        [self.position[0], self.position[1], self.width, if self.minimized { TITLE_HEIGHT } else { height }]
     }
 
     /// Ends a drag; returns whether one was going on.
@@ -849,6 +897,28 @@ mod tests {
         assert_eq!(refitted([2000.0, 1200.0], 280.0, [3840.0, 2160.0], [1365.0, 768.0]), [0.0, 0.0], "never past the left or the top");
         // The same screen: nothing moves.
         assert_eq!(refitted([500.0, 300.0], 280.0, small, small), [500.0, 300.0]);
+    }
+
+    #[test]
+    fn docks_to_other_windows() {
+        let other = [500.0, 200.0, 200.0, 300.0];
+        // Its right edge 6 px short of the other's left: flush, and its top 4 px off the other's lines up.
+        assert_eq!(docks([214.0, 204.0, 280.0, 100.0], other), [Some(6.0), Some(-4.0)]);
+        // Its left 8 px past the other's right: flush; no top or bottom near, so it keeps its height.
+        assert_eq!(docks([708.0, 300.0, 100.0, 50.0], other), [Some(-8.0), None]);
+        // Beside it but 11 px away, or near but not overlapping top to bottom: nothing.
+        assert_eq!(docks([209.0, 204.0, 280.0, 100.0], other), [None, None]);
+        assert_eq!(docks([214.0, 600.0, 280.0, 100.0], other), [None, None]);
+        // Under it within 10 px: its top flush with the other's bottom, and its right edge lines up with the other's.
+        assert_eq!(docks([403.0, 505.0, 300.0, 100.0], other), [Some(-3.0), Some(-5.0)]);
+        // Already flush counts as no move.
+        assert_eq!(docks([220.0, 200.0, 280.0, 100.0], other), [None, None]);
+        // The screen's snap goes first; then the first window that docks an axis; then nothing moves it.
+        let size = [280.0, 100.0];
+        assert_eq!(docked_to([214.0, 204.0], size, &[other]), [220.0, 200.0]);
+        assert_eq!(docked_to([5.0, 204.0], size, &[[290.0, 200.0, 50.0, 50.0]]), [0.0, 200.0]);
+        assert_eq!(docked_to([214.0, 204.0], size, &[other, [494.0, 210.0, 10.0, 10.0]]), [220.0, 200.0]);
+        assert_eq!(docked_to([214.0, 204.0], size, &[]), dragged_to([214.0, 204.0], size));
     }
 
     #[test]
