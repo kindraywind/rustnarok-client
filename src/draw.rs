@@ -3569,7 +3569,13 @@ impl App {
         };
         if let Some(path) = self.print_screen.take() {
             let _ = path.parent().map(std::fs::create_dir_all);
-            let shot = image::DynamicImage::ImageRgba8(gpu.snapshot(Some(&frame), &sprites, &alphas)).to_rgb8();
+            let mut shot = gpu.snapshot(Some(&frame), &sprites, &alphas);
+            let unix = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |time| time.as_secs() as i64);
+            let stamp = screenshot::stamp(unix, char_select::local_offset(), net::langtype(), game.me.id);
+            if !stamp.is_empty() {
+                screenshot::stamp_onto(&mut shot, &font.render(&stamp, [0; 3]), &font.render(&stamp, [255; 3]));
+            }
+            let shot = image::DynamicImage::ImageRgba8(shot).to_rgb8();
             if shot.save(&path).is_ok() {
                 self.shot_saved = Some(path.display().to_string());
             }

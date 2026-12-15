@@ -4017,13 +4017,14 @@ impl App {
         }
     }
 
-    /// The next frame goes to ScreenShot/<tag>screen<server><NNN>.jpg in the folder the client runs in.
+    /// The next frame goes to ScreenShot/<tag>screen<server><NNN>.jpg in the folder the client runs in, by its full
+    /// path (the chat line shows it).
     // ponytail: "next to the client" taken as the folder it runs in (where its data is), not the executable's.
     pub(crate) fn request_screenshot(&mut self, tag: &str) {
         let server = self.account.as_ref().and_then(|account| account.char_servers.get(self.char_server)).map(|server| server.name.clone()).unwrap_or_default();
-        let folder = std::path::Path::new(screenshot::FOLDER);
-        let _ = std::fs::create_dir_all(folder);
-        self.print_screen = Some(screenshot::next_path(folder, tag, &server));
+        let folder = std::env::current_dir().unwrap_or_default().join(screenshot::FOLDER);
+        let _ = std::fs::create_dir_all(&folder);
+        self.print_screen = Some(screenshot::next_path(&folder, tag, &server, &mut self.shot_number));
     }
 
     /// The shortcut this key fires, if it has one. A repeat fires only for the key pressed last.
