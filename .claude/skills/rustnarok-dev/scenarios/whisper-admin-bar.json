@@ -1,0 +1,33 @@
+{
+  "about": "An administrator's whisper also shows in the announcement bar across the top, in yellow for 20 seconds (issue #1578); both test characters are GMs. Taken by a 1:1 window (Friend Setup's default) the bar says \"[ Name ] : text\"; with the setup's boxes off it goes to the chat, and the bar shows the chat's line \"[ Name (code) ] : text\". After `@adjgroup 0` for the second's session, a whisper is a plain one and the bar gets nothing.",
+  "account": "",
+  "slot": 0,
+  "second": {"account": "2", "slot": 0},
+  "steps": [
+    {"say": "@warp payon 160 230"}, {"settle": 1500},
+    {"as": "second", "say": "@warp payon 162 230"}, {"as": "second", "settle": 2000},
+    {"wait": 800},
+    {"as": "second", "key": "Tab"}, {"as": "second", "type": "{first}"}, {"as": "second", "key": "Tab"},
+    {"as": "second", "type": "admin in a window"}, {"as": "second", "key": "Enter"},
+    {"wait_for": {"event": "Whisper", "ms": 5000}}, {"wait": 300},
+    {"expect": {"windows_open": ["Whisper:{second}"], "state": {"announcements.0": "[ {second} ] : admin in a window", "announcements.1": null}}},
+    {"move": [900, 420]},
+    {"shot": "bar-window", "threshold": 5, "crop": [200, 45, 624, 70]},
+    {"click_on": {"button": "whisper_close:{second}"}}, {"wait": 200},
+    {"key": "Alt+H"}, {"wait": 400}, {"click_on": {"button": "friends_tab"}}, {"wait": 200},
+    {"click_on": {"button": "friendsetup"}},
+    {"click_on": {"button": "strangers"}}, {"click_on": {"button": "friends"}},
+    {"click_on": {"button": "friendsetup"}}, {"key": "Alt+H"}, {"wait": 400},
+    {"as": "second", "click_on": {"button": "whisper_input:{first}"}},
+    {"as": "second", "type": "admin in the chat"}, {"as": "second", "key": "Enter"},
+    {"wait_for": {"event": "Whisper", "ms": 5000}}, {"wait": 300},
+    {"expect": {"chat_shown": "[ {second} (", "windows_closed": ["Whisper:{second}"], "state": {"announcements.0": "[ {second} ] : admin in a window", "announcements.2": null}}},
+    {"move": [900, 420]},
+    {"shot": "bar-chat-line", "threshold": 5, "crop": [200, 45, 624, 70]},
+    {"as": "second", "say": "@adjgroup 0"}, {"as": "second", "wait": 500},
+    {"as": "second", "click_on": {"button": "whisper_input:{first}"}},
+    {"as": "second", "type": "not an admin"}, {"as": "second", "key": "Enter"},
+    {"wait_for": {"event": "Whisper", "ms": 5000}}, {"wait": 300},
+    {"expect": {"chat_shown": "( From {second} [", "state": {"announcements.0": "[ {second} ] : admin in a window", "announcements.2": null}}}
+  ]
+}

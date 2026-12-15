@@ -178,6 +178,18 @@ pub fn received_kind(admin: bool) -> crate::chat::Kind {
     if admin { crate::chat::Kind::Broadcast } else { crate::chat::Kind::Whisper }
 }
 
+/// What an administrator's whisper also puts in the announcement bar: "[ name ] : text" when a 1:1 window took it, else
+/// the chat's line, unless it is in the player's own name (the chat line for that isn't the game's either). Nothing
+/// for anyone else's whisper.
+// ponytail: links in the text stay tags here; the game shows their words.
+pub fn bar_line(admin: bool, taken: bool, from: &str, text: &str, shown: &str, me: &str) -> Option<String> {
+    match (admin, taken) {
+        (false, _) => None,
+        (true, true) => Some(format!("[ {from} ] : {text}")),
+        (true, false) => (from != me).then(|| shown.to_owned()),
+    }
+}
+
 /// The line a received whisper is in the full log, whoever shows it (scripts match it).
 pub fn received_record(from: &str, text: &str) -> String {
     format!("( From {from} ) : {text}")
@@ -1083,6 +1095,19 @@ mod tests {
         let lunatic = title(&talks, 0);
         talks.press(0, TalkHit::Title(TitleHit::Title), lunatic);
         assert_eq!(talks.press(1, TalkHit::Title(TitleHit::Title), lunatic), None);
+    }
+
+    #[test]
+    fn an_administrators_whisper_goes_to_the_announcement_bar() {
+        let shown = "[ Admin (813-333) ] : hello";
+        // A 1:1 window took it: name and text alone; else the chat's line.
+        assert_eq!(bar_line(true, true, "Admin", "hello", shown, "Me").as_deref(), Some("[ Admin ] : hello"));
+        assert_eq!(bar_line(true, false, "Admin", "hello", shown, "Me").as_deref(), Some(shown));
+        // Not for one in the player's own name that the chat showed, nor for anyone else's whisper.
+        assert_eq!(bar_line(true, false, "Me", "hello", shown, "Me"), None);
+        assert_eq!(bar_line(true, true, "Me", "hello", shown, "Me").as_deref(), Some("[ Me ] : hello"));
+        assert_eq!(bar_line(false, false, "Admin", "hello", "( From Admin ) : hello", "Me"), None);
+        assert_eq!(bar_line(false, true, "Admin", "hello", "( From Admin ) : hello", "Me"), None);
     }
 
     #[test]

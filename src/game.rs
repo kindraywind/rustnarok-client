@@ -2891,19 +2891,19 @@ impl Game {
     }
 
     /// An incoming whisper: its 1:1 window takes it when one is open or the setup opens one; else a chat line, which
-    /// shows the chat. One away reply either way. Returns whether a window opened.
+    /// shows the chat. An administrator's is in the announcement bar too (`whisper::bar_line`). One away reply either
+    /// way. Returns whether a window opened.
     /// The chat line says who sent it (`whisper::received_line`); `sender` is their account, or 0.
     pub(crate) fn receive_whisper(&mut self, from: String, text: String, admin: bool, sender: u32, messages: &[String]) -> bool {
         let partner = self.whisper_partner(&from, sender);
-        let line = whisper::Line {
-            talk: format!("{from} : {text}"),
-            own: false,
-            shown: whisper::received_line(&from, &text, &partner, admin),
-            record: whisper::received_record(&from, &text),
-        };
+        let shown = whisper::received_line(&from, &text, &partner, admin);
+        let line = whisper::Line { talk: format!("{from} : {text}"), own: false, shown: shown.clone(), record: whisper::received_record(&from, &text) };
         let offer = self.route_whisper(&from, line, &partner, whisper::received_kind(admin));
         if !offer.taken {
             self.chat.whispered_by(&from);
+        }
+        if let Some(bar) = whisper::bar_line(admin, offer.taken, &from, &text, &shown, &self.me.name) {
+            self.announcements.push_chat_line(bar, control::now());
         }
         if let Some(reply) = self.away.reply(&text, messages.get(whisper::AUTOMATED).map_or("", String::as_str)) {
             self.whisper(&from, &reply);
