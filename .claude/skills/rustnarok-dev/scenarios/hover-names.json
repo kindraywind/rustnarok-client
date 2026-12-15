@@ -1,11 +1,14 @@
 {
-  "about": "Hover names (issue #328): another player's name block. In our clan without a guild, the clan's emblem sits left of the name (rathena tells the clan as the name reply's position). Out of the clan (rathena refuses a guild to a clan member) and with a guild of their own, `Guild [Position]` goes under the name. /emblem turns emblems off and on. The NPCs (npc/hover-names.txt) put both characters into the Swordman Clan and take them out; the guild (named for the run, as the server keeps a broken guild's name taken) is broken at the end.",
+  "about": "Hover names (issue #328): another player's name block. In our clan without a guild, the clan's emblem sits left of the name (rathena tells the clan as the name reply's position). Out of the clan (rathena refuses a guild to a clan member) and with a guild of their own, `Guild [Position]` goes under the name (in /showname's type 2, turned to at the start). /emblem turns emblems off and on. The NPCs (npc/hover-names.txt) put both characters into the Swordman Clan and take them out; the guild (named for the run, as the server keeps a broken guild's name taken) is broken at the end.",
   "account": "",
   "slot": 0,
   "second": {"account": "2", "slot": 0},
   "steps": [
     {"say": "@warp morocc 160 120"},
     {"settle": 1500},
+    {"type": "/showname"},
+    {"key": "Enter"},
+    {"wait": 300},
     {"say": "@recall {second}"},
     {"as": "second", "settle": 2000},
     {"say": "@unloadnpcfile {repo}/.claude/skills/rustnarok-dev/npc/hover-names.txt"},

@@ -237,6 +237,23 @@ pub fn name_lines(name: &str, title: Option<&str>, party: &str, guild: &str, pos
     lines
 }
 
+/// Whether names show in /showname's type 1, bold and without the party (`bold_name_lines`): the switch picks it where
+/// the langtype lets it choose (Korea, Indonesia, Germany, Brazil); elsewhere every name is type 2, thin.
+pub fn bold_names(show_name: bool, langtype: u8) -> bool {
+    show_name && matches!(langtype, 0 | 6 | 10 | 12)
+}
+
+/// The saved /showname switch as a login takes it: Indonesia, Germany and Brazil turn it off each time.
+pub fn show_name_at_login(saved: bool, langtype: u8) -> bool {
+    saved && !matches!(langtype, 6 | 10 | 12)
+}
+
+/// A hovered player's lines in type 1 (`bold_names`): the position (or the clan rathena sends in its place) over the
+/// name; no title, party or guild name.
+pub fn bold_name_lines(name: &str, position: &str) -> Vec<String> {
+    [position, name].into_iter().filter(|line| !line.is_empty()).map(str::to_owned).collect()
+}
+
 /// A name block's lines are 14 px apart, the first 4 px below its top.
 pub const NAME_LINE: f32 = 14.0;
 /// Where a name block's parts start from its left: the emblem's frame (on siege maps), the emblem (24 px, centred on
@@ -300,6 +317,13 @@ mod tests {
         assert_eq!(name_lines("Kafra", None, "Crabs", "CrabGuild", "Member"), ["Kafra (Crabs)", "CrabGuild [Member]"]);
         assert_eq!(name_lines("Kafra", Some("Hero"), "", "", ""), ["[Hero] Kafra"]);
         assert_eq!(name_lines("Kafra", Some(""), "", "", ""), ["Kafra"]);
+        // Type 1: the position over the name, or the name alone.
+        assert_eq!(bold_name_lines("Kafra", "Master"), ["Master", "Kafra"]);
+        assert_eq!(bold_name_lines("Kafra", ""), ["Kafra"]);
+        // The switch picks the style in Korea, Indonesia, Germany and Brazil; Thailand and the rest stay thin.
+        assert!(bold_names(true, 0) && bold_names(true, 12) && !bold_names(false, 0));
+        assert!(!bold_names(true, 1) && !bold_names(true, 5));
+        assert!(show_name_at_login(true, 0) && show_name_at_login(true, 5) && !show_name_at_login(true, 6) && !show_name_at_login(true, 10));
         // The emblem at 4 and the text at 32; with the siege frame (28 wide) behind it at 2, the text at its width + 4.
         assert_eq!(block_layout(false, Some(28.0)), BlockLayout { frame_x: None, emblem_x: None, text_x: 0.0 });
         assert_eq!(block_layout(true, None), BlockLayout { frame_x: None, emblem_x: Some(4.0), text_x: 32.0 });

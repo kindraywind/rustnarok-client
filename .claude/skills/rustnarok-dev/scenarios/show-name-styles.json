@@ -1,0 +1,28 @@
+{
+  "about": "/showname's two name styles (issue #1599). Type 1, the default, draws every hovered name in bold (each letter a pixel wider, the outline round it) and a player's block without the party: our own name in a party shows alone. /showname prints line 723 and turns to type 2 at once: thin, `Name (Party)`. /showname again prints 722 and it is bold again. Main drew type 2 whatever the switch said. The party is left at the end.",
+  "account": "",
+  "slot": 0,
+  "steps": [
+    {"say": "@warp izlude 128 110"}, {"settle": 1500},
+    {"type": "/leave"}, {"key": "Enter"}, {"wait": 500},
+    {"type": "/organize Show{stamp}"}, {"key": "Enter"}, {"key": "Enter"}, {"wait": 1500},
+    {"key": "Escape"}, {"wait": 300}, {"key": "Escape"}, {"wait": 300}, {"key": "Escape"}, {"wait": 300},
+    {"move": [700, 600]}, {"wait": 300},
+    {"move": {"unit": "{first}"}}, {"wait": 1000},
+    {"expect": {"state": {"switches.showname": true, "hover_name.lines": ["{first}"]}}},
+    {"shot": "type-1", "crop": [412, 284, 200, 200], "threshold": 30},
+    {"type": "/showname"}, {"key": "Enter"}, {"wait": 300},
+    {"expect": {"chat": "2]", "state": {"switches.showname": false, "chat_last_color": [255, 255, 100]}}},
+    {"move": [700, 600]}, {"wait": 300},
+    {"move": {"unit": "{first}"}}, {"wait": 1000},
+    {"expect": {"state": {"hover_name.lines": ["{first} (Show{stamp})"]}}},
+    {"shot": "type-2", "crop": [412, 284, 200, 200], "threshold": 30},
+    {"type": "/showname"}, {"key": "Enter"}, {"wait": 300},
+    {"expect": {"chat": "1]", "state": {"switches.showname": true}}},
+    {"move": [700, 600]}, {"wait": 300},
+    {"move": {"unit": "{first}"}}, {"wait": 1000},
+    {"expect": {"state": {"hover_name.lines": ["{first}"]}}},
+    {"move": [700, 600]}, {"wait": 300},
+    {"type": "/leave"}, {"key": "Enter"}, {"wait": 500}
+  ]
+}

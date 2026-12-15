@@ -1600,7 +1600,8 @@ struct Game {
     chained: Vec<usize>,
     /// /cashshop: the cash shop button shows (saved; on unless turned off).
     cashshop_button: bool,
-    /// /showname: type 1 (on, the default) or type 2. Saved; nothing draws by it yet (issue #1599).
+    /// /showname: names in type 1 (on, the default: bold, without the party) or type 2 (thin, with it); saved, and
+    /// taken at once (`overhead::bold_names`).
     show_name: bool,
     /// /snap, /itemsnap, /skillsnap (saved; only /skillsnap on unless changed).
     snaps: Snaps,
@@ -4702,6 +4703,8 @@ fn char_refusal(code: u8) -> (usize, bool) {
 struct Layer<'a> {
     sprites: Vec<Sprite<'a>>,
     texts: Vec<(String, [f32; 2], [u8; 3])>,
+    /// Which of `texts` are drawn bold (`outlined_in_style`).
+    bold: Vec<usize>,
     /// How see-through it is drawn, 0 (opaque) to 1: a window being dragged.
     faded: f32,
     /// Where each window after the first starts (sprites, texts): it covers the text of the windows before it.
@@ -4764,6 +4767,15 @@ impl Layer<'_> {
             self.texts.push((text.to_owned(), offset(position, [dx, dy]), [0, 0, 0]));
         }
         self.texts.push((text.to_owned(), position, color));
+    }
+
+    /// `outlined_in`, bold (outline included) when `bold`.
+    fn outlined_in_style(&mut self, text: &str, position: [f32; 2], color: [u8; 3], bold: bool) {
+        let from = self.texts.len();
+        self.outlined_in(text, position, color);
+        if bold {
+            self.bold.extend(from..self.texts.len());
+        }
     }
 }
 
@@ -5353,7 +5365,12 @@ fn compose<'a>(gpu: &Gpu, font: &Font, layers: Vec<Layer<'a>>) -> Vec<Composed<'
                 .into_iter()
                 .zip(places.zip(clips))
                 .map(|((sprites, texts), (place, clip))| {
-                    let texts = layer.texts[texts].iter().map(|(text, position, color)| (gpu.text(font, text, *color), *position)).collect();
+                    let texts = texts
+                        .map(|at| {
+                            let (text, position, color) = &layer.texts[at];
+                            (if layer.bold.contains(&at) { gpu.bold_text(font, text, *color) } else { gpu.text(font, text, *color) }, *position)
+                        })
+                        .collect();
                     (layer.sprites[sprites].to_vec(), texts, layer.faded, place, clip)
                 })
                 .collect::<Vec<_>>()
