@@ -1,5 +1,5 @@
 {
- "about": "Hover name on ourselves (issue #912): the pointer over our own character names it, the way it does another player, and with a party and a guild the block shows them (`Name (Party)` over `Guild [Position]`). The shots' crop is the name under our feet. The party is left and the guild broken at the end.",
+ "about": "Hover name on ourselves (issue #912): the pointer over our own character names it, the way it does another player, and with a party and a guild the block shows them (`Name (Party)` over `Guild [Position]`, in /showname's type 2, turned to at the start; back in type 1, the position alone over the name). The shots' crop is the name under our feet. The party is left and the guild broken at the end.",
  "account": "",
  "slot": 0,
  "steps": [
@@ -8,6 +8,15 @@
   },
   {
    "settle": 1500
+  },
+  {
+   "type": "/showname"
+  },
+  {
+   "key": "Enter"
+  },
+  {
+   "wait": 300
   },
   {
    "move": [
@@ -122,6 +131,52 @@
   },
   {
    "shot": "hover-own-party-guild",
+   "crop": [
+    412,
+    284,
+    200,
+    200
+   ],
+   "threshold": 30
+  },
+  {
+   "type": "/showname"
+  },
+  {
+   "key": "Enter"
+  },
+  {
+   "wait": 300
+  },
+  {
+   "move": [
+    700,
+    600
+   ]
+  },
+  {
+   "wait": 300
+  },
+  {
+   "move": {
+    "unit": "{first}"
+   }
+  },
+  {
+   "wait": 1000
+  },
+  {
+   "expect": {
+    "state": {
+     "hover_name.lines": [
+      "GuildMaster",
+      "{first}"
+     ]
+    }
+   }
+  },
+  {
+   "shot": "hover-own-type-1",
    "crop": [
     412,
     284,

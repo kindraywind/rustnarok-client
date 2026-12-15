@@ -581,7 +581,7 @@ impl App {
                     window_docking: saved_switch("window", false),
                     chained: Vec::new(),
                     cashshop_button: saved_switch("cashshop", true),
-                    show_name: saved_switch("showname", true),
+                    show_name: overhead::show_name_at_login(saved_switch("showname", true), net::langtype()),
                     snaps: Snaps::load(),
                     cursor_at: [-1.0; 2],
                     attack: None,

@@ -227,6 +227,11 @@ impl Font {
         text.chars().map(|character| self.face(character).metrics(character, SIZE).advance_width).sum()
     }
 
+    /// `width` in bold (`render_bold`): a pixel more a letter.
+    pub fn bold_width(&self, text: &str) -> f32 {
+        self.width(text) + text.chars().filter(|&character| !is_thai_mark(character)).count() as f32
+    }
+
     /// One line of text, `line_height` tall and at least 1px wide.
     pub fn render(&self, text: &str, color: [u8; 3]) -> RgbaImage {
         self.render_sized(text, color, SIZE)
@@ -234,9 +239,23 @@ impl Font {
 
     /// One line at another pixel size (the client draws a few labels larger).
     pub fn render_sized(&self, text: &str, color: [u8; 3], size: f32) -> RgbaImage {
+        self.rasterize(text, color, size, 0)
+    }
+
+    /// One line in bold, `size` px: each letter drawn again a pixel (at `SIZE`) to its right, a pixel further on, as
+    /// the game's text drawing thickens a face that has no bold of its own.
+    // ponytail: thickened always, also where a bold face exists (the game draws that one: about a pixel narrower in
+    // ten letters); load the face beside the font's file if that ever matters.
+    pub fn render_bold(&self, text: &str, color: [u8; 3], size: f32) -> RgbaImage {
+        self.rasterize(text, color, size, (size / SIZE).round().max(1.0) as i32)
+    }
+
+    /// A line `size` px, each letter drawn `bold` px wider (and that much further on).
+    fn rasterize(&self, text: &str, color: [u8; 3], size: f32, bold: i32) -> RgbaImage {
         let line = self.first.horizontal_line_metrics(size);
         let ascent = line.map_or(size, |line| line.ascent).round() as i32;
-        let width: f32 = text.chars().map(|character| self.face(character).metrics(character, size).advance_width).sum();
+        let widened = text.chars().filter(|&character| !is_thai_mark(character)).count() as i32 * bold;
+        let width = text.chars().map(|character| self.face(character).metrics(character, size).advance_width).sum::<f32>() + widened as f32;
         let height = line.map_or(size, |line| line.new_line_size.ceil());
         let mut image = RgbaImage::new(width.ceil().max(1.0) as u32, height as u32);
         let mut pen = 0.0f32;
@@ -270,13 +289,16 @@ impl Font {
                 } else {
                     0
                 };
-                let x = left + (index % metrics.width) as i32;
                 let y = top + (index / metrics.width) as i32;
-                if alpha > 0 && x >= 0 && y >= 0 && (x as u32) < image.width() && (y as u32) < image.height() {
-                    image.put_pixel(x as u32, y as u32, Rgba([color[0], color[1], color[2], alpha]));
+                for x in (0..=bold).map(|right| left + right + (index % metrics.width) as i32) {
+                    if alpha > 0 && x >= 0 && y >= 0 && (x as u32) < image.width() && (y as u32) < image.height() {
+                        // A bold letter's second copy keeps the ink of its first where they meet.
+                        let alpha = if bold > 0 { alpha.max(image.get_pixel(x as u32, y as u32)[3]) } else { alpha };
+                        image.put_pixel(x as u32, y as u32, Rgba([color[0], color[1], color[2], alpha]));
+                    }
                 }
             }
-            pen += metrics.advance_width;
+            pen += metrics.advance_width + if is_thai_mark(character) { 0.0 } else { bold as f32 };
         }
         image
     }
@@ -326,6 +348,20 @@ mod tests {
         if super::choices().iter().any(|choice| choice.name == "Arial (English)") {
             assert_ne!(super::Font::named("Arial (English)").width("Prontera 123"), tahoma.width("Prontera 123"));
         }
+    }
+
+    /// Bold draws each letter a pixel wider and a pixel further on: the line is a pixel a letter wider, more inked.
+    #[test]
+    fn bold_widens_each_letter_by_a_pixel() {
+        let font = super::Font::load();
+        let (plain, bold) = (font.render("Poring", [0, 0, 0]), font.render_bold("Poring", [0, 0, 0], super::SIZE));
+        assert_eq!(font.bold_width("Poring"), font.width("Poring") + 6.0);
+        assert_eq!(bold.width(), font.bold_width("Poring").ceil() as u32);
+        assert_eq!(bold.height(), plain.height());
+        let inked = |image: &image::RgbaImage| image.pixels().filter(|pixel| pixel.0[3] > 0).count();
+        assert!(inked(&bold) > inked(&plain) + 20, "{} vs {}", inked(&bold), inked(&plain));
+        // Twice the size, two pixels a letter.
+        assert_eq!(font.render_bold("Poring", [0, 0, 0], 24.0).width(), (font.render_sized("Poring", [0, 0, 0], 24.0).width() as i32 + 12) as u32);
     }
 
     #[test]

@@ -1428,9 +1428,9 @@ impl App {
         };
 
         // A monster or another player under the pointer shows its name at its feet (NPCs show theirs always). A
-        // player's is a block: `[Title] Name (Party)` over `Guild [Position]`, their guild's (or our clan's) emblem left
-        // of both lines (drawn with the names below); the server tells those each time the pointer comes onto them, as
-        // what it sends unasked can be stale.
+        // player's is a block: `[Title] Name (Party)` over `Guild [Position]` (in /showname's type 1 the position over
+        // the name), their guild's (or our clan's) emblem left of the lines (drawn with the names below); the server
+        // tells those each time the pointer comes onto them, as what it sends unasked can be stale.
         let mut name_block = None;
         // Over a window, the chat or a dialog the pointer is on the interface: nothing in the world under it is named
         // (nor asked for), as a click there doesn't reach the world either.
@@ -1455,6 +1455,9 @@ impl App {
             _ => None,
         };
         let pointed_id = pointed.map(|(id, ..)| id);
+        // /showname: names in bold without the party (type 1), or thin with it (type 2).
+        let bold = overhead::bold_names(game.show_name, net::langtype());
+        let name_width = |text: &str| if bold { font.bold_width(text) } else { font.width(text) };
         if let Some((id, actor, feet)) = pointed {
             let tag = game.name_tags.get(&id).filter(|_| actor.kind == PLAYER);
             let color = name_color(actor.kind, actor.job, actor.level, our_summons.contains(&Some(id)), own_level);
@@ -1463,7 +1466,11 @@ impl App {
             match tag {
                 Some(tag) => {
                     let title = title_names.get(&tag.title).map(String::as_str);
-                    let lines = overhead::name_lines(shown_name, title, &tag.party, &tag.guild, &tag.position);
+                    let lines = if bold {
+                        overhead::bold_name_lines(shown_name, &tag.position)
+                    } else {
+                        overhead::name_lines(shown_name, title, &tag.party, &tag.guild, &tag.position)
+                    };
                     // A guild's emblem; without a guild, rathena tells a clan as the position with no guild name, and
                     // only our own clan's emblem is known.
                     // ponytail: a clanmate is told apart by our clan's name in that field.
@@ -1497,8 +1504,8 @@ impl App {
         for (name, feet, color) in &labels {
             let name = crate::actor::shown_name(name);
             if let Some(point) = sprite_point(*feet, overhead::NAME_BELOW) {
-                let [x, y] = overhead::label_corner(point, font.width(name), font.line_height(), screen());
-                base.outlined_in(name, [x, y + overhead::NAME_TEXT_TOP], *color);
+                let [x, y] = overhead::label_corner(point, name_width(name), font.line_height(), screen());
+                base.outlined_in_style(name, [x, y + overhead::NAME_TEXT_TOP], *color, bold);
             }
         }
         // The hovered player's block: the emblem (and on siege maps its frame) at the left, centred on the lines, the
@@ -1510,11 +1517,11 @@ impl App {
         {
             let frame = assets.guild.emblem_frame();
             let layout = overhead::block_layout(emblem.is_some(), siege.then_some(frame.size[0]));
-            let text_width = lines.iter().map(|line| font.width(line)).fold(0.0, f32::max);
+            let text_width = lines.iter().map(|line| name_width(line)).fold(0.0, f32::max);
             let height = overhead::NAME_TEXT_TOP + overhead::NAME_LINE * lines.len() as f32;
             let [left, top] = overhead::label_corner(point, layout.text_x + text_width, height, screen());
             for (row, line) in lines.iter().enumerate() {
-                base.outlined_in(line, [left + layout.text_x, top + overhead::NAME_TEXT_TOP + overhead::NAME_LINE * row as f32], *color);
+                base.outlined_in_style(line, [left + layout.text_x, top + overhead::NAME_TEXT_TOP + overhead::NAME_LINE * row as f32], *color, bold);
             }
             if let Some(frame_x) = layout.frame_x {
                 base.sprites.push((frame, [left + frame_x, top + overhead::centred_on_lines(lines.len(), frame.size[1])], frame.size));

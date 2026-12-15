@@ -136,7 +136,7 @@ pub struct Gpu {
 }
 
 /// Lines of text (with their color and pixel size) as textures, with the frame each was last drawn in.
-type TextCache = HashMap<(String, [u8; 3], u32), (Texture, u64)>;
+type TextCache = HashMap<(String, [u8; 3], u32, bool), (Texture, u64)>;
 
 /// How many frames a line of text stays rasterized without being drawn.
 const TEXT_FRAMES: u64 = 120;
@@ -297,15 +297,24 @@ impl Gpu {
 
     /// The same at another pixel size (an announcement comes in the server's own).
     pub fn text_sized(&self, font: &Font, line: &str, color: [u8; 3], size: f32) -> Texture {
+        self.text_styled(font, line, color, size, false)
+    }
+
+    /// A line of UI text in bold (`Font::render_bold`).
+    pub fn bold_text(&self, font: &Font, line: &str, color: [u8; 3]) -> Texture {
+        self.text_styled(font, line, color, text::SIZE, true)
+    }
+
+    fn text_styled(&self, font: &Font, line: &str, color: [u8; 3], size: f32, bold: bool) -> Texture {
         let frame = self.frame.get();
         let mut texts = self.texts.borrow_mut();
-        let key = (line.to_owned(), color, size.to_bits());
+        let key = (line.to_owned(), color, size.to_bits(), bold);
         if let Some((texture, drawn)) = texts.get_mut(&key) {
             *drawn = frame;
             return texture.clone();
         }
         let scale = self.ui_scale();
-        let image = font.render_sized(line, color, size * scale);
+        let image = if bold { font.render_bold(line, color, size * scale) } else { font.render_sized(line, color, size * scale) };
         let mut texture = self.texture(&image, scale != 1.0);
         texture.size = [image.width() as f32 / scale, image.height() as f32 / scale];
         texts.insert(key, (texture.clone(), frame));
