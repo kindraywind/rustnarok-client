@@ -1623,6 +1623,7 @@ fn game_state(app: &App, game: &Game) -> Value {
             game.quest_window.button_boxes(&game.quests, &app.quest_texts).into_iter().map(|(name, area)| json!({"kind": "button", "name": name, "box": area})),
         )
         .chain(crate::roulette::offered().then(|| json!({"kind": "button", "name": "roulette", "box": crate::roulette::icon_box()})))
+        .chain(game.cashshop_button().map(|area| json!({"kind": "button", "name": "cashshop", "box": area})))
         .chain(game.gold_pc.as_ref().and_then(crate::goldpc::GoldPc::area).map(|area| json!({"kind": "button", "name": "gold_pc", "box": area})))
         .chain(game.roulette.iter().flat_map(|window| window.button_boxes(now())).map(|(name, area)| json!({"kind": "button", "name": name, "box": area})))
         .chain(
@@ -2119,6 +2120,7 @@ fn game_state(app: &App, game: &Game) -> Value {
         "switches": json!({
             "miss": game.show_miss, "stateinfo": game.state_info, "minimap": game.minimap_buttons, "monsterhp": game.monster_bars,
             "q1": game.quick_spell, "q2": game.quick_wheel, "tingonly": app.sound.ting_only, "window": game.window_docking,
+            "cashshop": game.cashshop_button,
             "showname": game.show_name,
         }),
         // The name in the chat's whisper box.

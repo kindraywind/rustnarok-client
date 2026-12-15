@@ -30,10 +30,9 @@
       "wait": 300
     },
     {
-      "type": "/cashshop"
-    },
-    {
-      "key": "Enter"
+      "click_on": {
+        "menu_item": "shop"
+      }
     },
     {
       "wait_for": {

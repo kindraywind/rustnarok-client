@@ -20,6 +20,8 @@ const HOUR: i32 = 3600;
 /// The box's corner: this far left of the screen's right edge, the picture's width included, and down.
 const FROM_RIGHT: f32 = 340.0;
 const TOP: f32 = 12.0;
+/// Where it goes instead when the cash shop button was there as it was made: 292 px left of the right edge, 11 down.
+const BY_BUTTON: [f32; 2] = [292.0, 11.0];
 /// The box's size: the plain picture's (54 × 49), which the game sizes and places it by.
 const SIZE: [f32; 2] = [54.0, 49.0];
 /// The time's top, centred in the width; the points' right edge in from the right and their top up from the bottom.
@@ -53,13 +55,17 @@ pub struct GoldPc {
     /// Seconds to the next point when the server last said, and when that was.
     left: i32,
     since: Instant,
+    /// Made while the cash shop button was there: it sits further right (`BY_BUTTON`).
+    by_button: bool,
 }
 
 impl GoldPc {
     /// The window as a ZC_GOLDPCCAFE_POINT leaves it (made by the first one): inactive hides it and keeps the rest;
     /// active takes the new numbers and shows it if /goldpc is on.
-    pub fn update(window: Option<Self>, active: bool, mode: i8, points: i32, played: i32, switched_on: bool, now: Instant) -> Self {
-        let mut window = window.unwrap_or(Self { shown: switched_on, mode: 1, points: 0, left: 0, since: now });
+    /// `by_button`: the cash shop button is there when the box is made (`area`).
+    #[allow(clippy::too_many_arguments)]
+    pub fn update(window: Option<Self>, active: bool, mode: i8, points: i32, played: i32, switched_on: bool, by_button: bool, now: Instant) -> Self {
+        let mut window = window.unwrap_or(Self { shown: switched_on, mode: 1, points: 0, left: 0, since: now, by_button });
         window.shown = active && switched_on;
         if active {
             window.mode = mode;
@@ -87,7 +93,8 @@ impl GoldPc {
 
     /// The box on screen when it shows.
     pub fn area(&self) -> Option<[f32; 4]> {
-        self.shown.then_some([screen()[0] - SIZE[0] - FROM_RIGHT, TOP, SIZE[0], SIZE[1]])
+        let [x, y] = if self.by_button { [screen()[0] - BY_BUTTON[0], BY_BUTTON[1]] } else { [screen()[0] - SIZE[0] - FROM_RIGHT, TOP] };
+        self.shown.then_some([x, y, SIZE[0], SIZE[1]])
     }
 
     pub fn covers(&self, cursor: [f32; 2]) -> bool {
@@ -131,31 +138,42 @@ mod tests {
     fn counts_down_to_the_next_point() {
         let now = Instant::now();
         // 2446 s of the hour played: 19 min 14 s to go.
-        let window = GoldPc::update(None, true, 1, 2, 2446, true, now);
+        let window = GoldPc::update(None, true, 1, 2, 2446, true, false, now);
         assert!(window.shown);
         assert_eq!(window.time_text(now), "19 : 14");
         assert_eq!(window.time_text(now + Duration::from_millis(1999)), "19 : 13");
         assert_eq!(window.left_at(now + Duration::from_secs(5000)), 0);
         assert_eq!(window.time_text(now + Duration::from_secs(5000)), "00 : 00");
         // Over an hour played still reads 0.
-        assert_eq!(GoldPc::update(None, true, 1, 2, 4000, true, now).left_at(now), 0);
+        assert_eq!(GoldPc::update(None, true, 1, 2, 4000, true, false, now).left_at(now), 0);
     }
 
     #[test]
     fn full_points_show_dashes() {
         let now = Instant::now();
-        assert_eq!(GoldPc::update(None, true, 2, MAX_POINTS, 10, true, now).time_text(now), "-- : --");
-        assert_eq!(GoldPc::update(None, true, 2, MAX_POINTS - 1, 3540, true, now).time_text(now), "01 : 00");
+        assert_eq!(GoldPc::update(None, true, 2, MAX_POINTS, 10, true, false, now).time_text(now), "-- : --");
+        assert_eq!(GoldPc::update(None, true, 2, MAX_POINTS - 1, 3540, true, false, now).time_text(now), "01 : 00");
     }
 
     #[test]
     fn inactive_or_switched_off_hides_it() {
         let now = Instant::now();
-        let window = GoldPc::update(None, true, 2, 7, 0, true, now);
-        let window = GoldPc::update(Some(window), false, 1, 0, 0, true, now);
+        let window = GoldPc::update(None, true, 2, 7, 0, true, false, now);
+        let window = GoldPc::update(Some(window), false, 1, 0, 0, true, false, now);
         // Hidden, the last numbers kept.
         assert!(!window.shown);
         assert_eq!((window.mode, window.points), (2, 7));
-        assert!(!GoldPc::update(Some(window), true, 1, 8, 0, false, now).shown);
+        assert!(!GoldPc::update(Some(window), true, 1, 8, 0, false, false, now).shown);
+    }
+
+    #[test]
+    fn sits_further_right_by_the_cash_shop_button() {
+        let now = Instant::now();
+        let width = screen()[0];
+        assert_eq!(GoldPc::update(None, true, 1, 0, 0, true, false, now).area(), Some([width - 394.0, 12.0, 54.0, 49.0]));
+        let window = GoldPc::update(None, true, 1, 0, 0, true, true, now);
+        assert_eq!(window.area(), Some([width - 292.0, 11.0, 54.0, 49.0]));
+        // Where it was made it stays.
+        assert_eq!(GoldPc::update(Some(window), true, 1, 1, 0, true, false, now).area(), Some([width - 292.0, 11.0, 54.0, 49.0]));
     }
 }

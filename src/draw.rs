@@ -2597,6 +2597,9 @@ impl App {
             pointer,
         );
         // ponytail: the roulette's icon stands left of the minimap; where the real client puts it isn't known.
+        if game.cashshop_button().is_some() {
+            cashshop::draw_button(shop_layer.window_of(Top::CashShopButton), &assets.cashshop);
+        }
         roulette::draw_icon(shop_layer.window_of(Top::RouletteIcon), &mut tooltip, &assets.chrome, &assets.roulette, font, messages, pointer.0);
         if let Some(window) = &game.gold_pc {
             window.draw(shop_layer.window_of(Top::GoldPc), &mut tooltip, &assets.chrome, &assets.gold_pc, font, messages, pointer.0, control::now());

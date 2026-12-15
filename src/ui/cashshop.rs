@@ -124,6 +124,8 @@ pub struct Assets {
     thumb: Option<Texture>,
     fill: Texture,
     field: Texture,
+    /// The cash shop button's picture.
+    call: Option<Texture>,
 }
 
 impl Assets {
@@ -151,7 +153,32 @@ impl Assets {
             thumb: image("shop_bar_mid"),
             fill: gpu.solid([0xF5, 0xF5, 0xF5, 0xFF]),
             field: gpu.solid([0xCE, 0xD6, 0xEB, 0xFF]),
+            call: gpu.try_load_texture(grf, &format!("{UI}basic_interface\\nc_cashshop.bmp"), false).ok(),
         }
+    }
+}
+
+/// The cash shop button: 43 × 43, 187 px left of the screen's right edge and 16 down. Shown while /cashshop is on.
+const BUTTON_FROM_RIGHT: f32 = 187.0;
+const BUTTON_TOP: f32 = 16.0;
+const BUTTON_SIZE: [f32; 2] = [43.0, 43.0];
+
+/// Whether the game makes the cash shop button on `map` (a map key): on every map but new_event.
+pub fn has_button(map: &str) -> bool {
+    map != "new_event"
+}
+
+/// The cash shop button's box on a screen `screen` big.
+pub fn button_box(screen: [f32; 2]) -> [f32; 4] {
+    [screen[0] - BUTTON_FROM_RIGHT, BUTTON_TOP, BUTTON_SIZE[0], BUTTON_SIZE[1]]
+}
+
+/// The cash shop button; it looks the same pointed at or pressed.
+// ponytail: data without the picture gets no button drawn, though it still answers a click.
+pub fn draw_button<'a>(layer: &mut Layer<'a>, assets: &'a Assets) {
+    if let Some(picture) = &assets.call {
+        let [x, y, ..] = button_box(crate::screen());
+        layer.sprites.push((picture, [x, y], BUTTON_SIZE));
     }
 }
 
@@ -715,6 +742,14 @@ pub fn buy_result_message(result: u16) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_button_keeps_to_the_right_edge_but_not_on_new_event() {
+        assert_eq!(button_box([1024.0, 768.0]), [837.0, 16.0, 43.0, 43.0]);
+        assert_eq!(button_box([1920.0, 1080.0]), [1733.0, 16.0, 43.0, 43.0]);
+        assert!(has_button("prontera") && has_button("izlude"));
+        assert!(!has_button("new_event"));
+    }
 
     #[test]
     fn cart_accepts_amounts_one_through_ninety_nine() {

@@ -579,6 +579,7 @@ impl App {
                     quick_spell: saved_switch("q1", false),
                     quick_wheel: saved_switch("q2", false),
                     window_docking: saved_switch("window", false),
+                    cashshop_button: saved_switch("cashshop", true),
                     show_name: saved_switch("showname", true),
                     snaps: Snaps::load(),
                     cursor_at: [-1.0; 2],
@@ -3319,7 +3320,8 @@ impl App {
             MapEvent::TitleChanged { .. } => {}
             // The Gold PC Cafe points: the box is made by the first count and kept.
             MapEvent::GoldPcPoints { active, mode, points, played } => {
-                game.gold_pc = Some(goldpc::GoldPc::update(game.gold_pc.take(), active, mode, points, played, game.show_gold_pc, control::now()));
+                let by_button = cashshop::has_button(&map_key(&game.map));
+                game.gold_pc = Some(goldpc::GoldPc::update(game.gold_pc.take(), active, mode, points, played, game.show_gold_pc, by_button, control::now()));
             }
             // The Lucky Roulette: opened (asked or by @roulette), its prizes, a spin, a claim.
             MapEvent::RouletteOpen { prize, bonus, points } => {
