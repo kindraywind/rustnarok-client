@@ -3119,11 +3119,18 @@ impl Game {
             chat::Command::ShowEquipment => self.session.show_equipment(!self.equipment.shown),
             chat::Command::RaiseStat { stat, amount } => self.session.raise_stat(stat, amount),
             chat::Command::RaiseTrait { stat, amount } => self.session.raise_trait(stat, amount),
-            chat::Command::Miss | chat::Command::StateInfo | chat::Command::MinimapButtons | chat::Command::MonsterHp => {
+            chat::Command::Miss
+            | chat::Command::StateInfo
+            | chat::Command::MinimapButtons
+            | chat::Command::MonsterHp
+            | chat::Command::QuickSpell
+            | chat::Command::QuickWheel => {
                 let (name, on) = match command {
                     chat::Command::Miss => ("miss", &mut self.show_miss),
                     chat::Command::StateInfo => ("stateinfo", &mut self.state_info),
                     chat::Command::MinimapButtons => ("minimap", &mut self.minimap_buttons),
+                    chat::Command::QuickSpell => ("q1", &mut self.quick_spell),
+                    chat::Command::QuickWheel => ("q2", &mut self.quick_wheel),
                     _ => ("monsterhp", &mut self.monster_bars),
                 };
                 *on = !*on;

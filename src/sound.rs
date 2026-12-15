@@ -34,12 +34,14 @@ pub const MAX_VOLUME: u8 = 127;
 pub struct Settings {
     pub on: [bool; 2],
     pub volume: [u8; 2],
+    /// /tingonly: of the effects only the chat room's entry sound plays (not saved; /sound on ends it).
+    pub ting_only: bool,
 }
 
 /// A first run: music on at 100, effects on at 64.
 impl Default for Settings {
     fn default() -> Self {
-        Self { on: [true; 2], volume: [100, 64] }
+        Self { on: [true; 2], volume: [100, 64], ting_only: false }
     }
 }
 
@@ -53,7 +55,7 @@ impl Settings {
         let numbers: Vec<u8> = text.split_whitespace().filter_map(|number| number.parse().ok()).collect();
         match numbers[..] {
             [music_on, music, effects_on, effects] => {
-                Self { on: [music_on != 0, effects_on != 0], volume: [music, effects].map(|volume| volume.min(MAX_VOLUME)) }
+                Self { on: [music_on != 0, effects_on != 0], volume: [music, effects].map(|volume| volume.min(MAX_VOLUME)), ting_only: false }
             }
             _ => Self::default(),
         }
@@ -71,11 +73,16 @@ impl Settings {
     }
 
     /// The chat's sound commands: /bgm and /sound (and their Korean names, typed or in Korean letters on an English
-    /// keyboard) turn music or effects on and off, /bv and /v (0 to 127) set their volumes. None for any other text;
-    /// otherwise the message (by number) to show, if any.
+    /// keyboard) turn music or effects on and off, /bv and /v (0 to 127) set their volumes, /tingonly flips
+    /// `ting_only`. None for any other text; otherwise the message (by number) to show, if any.
     // ponytail: /bv and /v aren't the game's; they stay until the Game Settings sound rows (#326) set the volumes.
     pub fn command(&mut self, text: &str) -> Option<Option<usize>> {
         let (command, value) = text.split_once(' ').map_or((text, None), |(command, value)| (command, Some(value.trim())));
+        if command == "/tingonly" {
+            self.ting_only = !self.ting_only;
+            // "Chat room entry sound [ON]" / "[OFF]".
+            return Some(Some(if self.ting_only { 1498 } else { 1499 }));
+        }
         let kind = match command {
             "/bgm" | "/음악" | "/dmadkr" | "/ㅠ흐" | "/bv" => 0,
             "/sound" | "/효과음" | "/gyrhkdma" | "/v" => 1,
@@ -88,6 +95,8 @@ impl Settings {
             return Some(None);
         }
         self.on[kind] = !self.on[kind];
+        // Effects on again end /tingonly.
+        self.ting_only &= !(kind == 1 && self.on[1]);
         // "BGM On", "BGM Off", "Sound Effects On", "Sound Effects Off".
         Some(Some(match (kind, self.on[kind]) {
             (0, true) => 31,
@@ -156,6 +165,8 @@ pub struct Audio {
     effects: HashMap<String, Option<Samples>>,
     /// Music is on (/bgm): while off, no song starts.
     music_on: bool,
+    /// /tingonly: only the chat room's entry sound plays.
+    ting_only: bool,
 }
 
 impl Audio {
@@ -182,7 +193,7 @@ impl Audio {
             )
             .ok()?;
         stream.play().ok()?;
-        Some(Self { mixer, rate, _stream: stream, effects: HashMap::new(), music_on: settings.on[0] })
+        Some(Self { mixer, rate, _stream: stream, effects: HashMap::new(), music_on: settings.on[0], ting_only: settings.ting_only })
     }
 
     /// New settings: the song's volume changes at once (playing effects keep theirs); music off stops the song and
@@ -190,6 +201,7 @@ impl Audio {
     pub fn set(&mut self, settings: &Settings) {
         self.mixer.lock().unwrap().volumes = settings.gains();
         self.music_on = settings.on[0];
+        self.ting_only = settings.ting_only;
         if !self.music_on {
             self.play_music(None);
         }
@@ -242,7 +254,7 @@ impl Audio {
 
     /// Mixes in an effect that `play` or `play_file` decoded (none when it couldn't be).
     fn start(&mut self, name: &str, sound: Option<Samples>, volume: f32) {
-        let Some(sound) = sound else { return };
+        let Some(sound) = sound.filter(|_| plays(self.ting_only, name)) else { return };
         let mut mixer = self.mixer.lock().unwrap();
         // An effect keeps the effects' volume it starts with: /sound and a volume change reach only those after it.
         let volume = volume * mixer.volumes[1];
@@ -252,6 +264,11 @@ impl Audio {
         crate::control::sound_played(name);
         mixer.voices.push(Voice::new(sound, self.rate, volume, false));
     }
+}
+
+/// Whether an effect plays: while /tingonly is on, only the chat room's entry sound.
+fn plays(ting_only: bool, name: &str) -> bool {
+    !ting_only || name == crate::BUTTON_SOUND
 }
 
 /// The song to play: none while music is off.
@@ -352,7 +369,7 @@ mod tests {
     #[test]
     fn takes_the_chats_sound_commands() {
         let mut settings = Settings::default();
-        assert_eq!(settings, Settings { on: [true; 2], volume: [100, 64] });
+        assert_eq!(settings, Settings { on: [true; 2], volume: [100, 64], ting_only: false });
         // "BGM Off", "BGM On", ... by any of its names.
         for (name, shown) in [("/bgm", 32), ("/음악", 31), ("/dmadkr", 32), ("/ㅠ흐", 31)] {
             assert_eq!(settings.command(name), Some(Some(shown)));
@@ -364,7 +381,14 @@ mod tests {
         assert_eq!(settings.command("/v 300"), Some(None));
         assert_eq!(settings.command("/bv x"), Some(None));
         assert_eq!(settings.command("/sit"), None);
-        assert_eq!(settings, Settings { on: [true, false], volume: [100, MAX_VOLUME] });
+        assert_eq!(settings, Settings { on: [true, false], volume: [100, MAX_VOLUME], ting_only: false });
+        // /tingonly flips (its lines 1498 / 1499); /sound on ends it, /sound off doesn't.
+        assert_eq!(settings.command("/tingonly"), Some(Some(1498)));
+        assert!(plays(true, crate::BUTTON_SOUND) && !plays(true, "_hit_sword.wav") && plays(false, "_hit_sword.wav"));
+        assert_eq!((settings.command("/sound"), settings.ting_only), (Some(Some(27)), false));
+        assert_eq!(settings.command("/tingonly"), Some(Some(1498)));
+        assert_eq!((settings.command("/sound"), settings.ting_only), (Some(Some(28)), true));
+        assert_eq!(settings.command("/tingonly"), Some(Some(1499)));
         assert_eq!(settings.gains(), [100.0 / 127.0, 0.0]);
         // While music is off no song starts.
         let song = Path::new("BGM/08.mp3");

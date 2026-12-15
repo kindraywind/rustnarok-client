@@ -2765,6 +2765,9 @@ pub enum Command {
     StateInfo,
     MinimapButtons,
     MonsterHp,
+    /// /q1: a right press also presses F9; /q2: the wheel presses F7 and F8. Each on or off.
+    QuickSpell,
+    QuickWheel,
     /// /str+ N and the other stats: put N status points into `stat` (13 STR to 18 LUK).
     RaiseStat {
         stat: u16,
@@ -2892,6 +2895,8 @@ pub fn option_lines(name: &str) -> Option<[usize; 2]> {
         "stateinfo" => [1702, 1703],
         "minimap" => [2862, 2863],
         "monsterhp" => [2180, 2181],
+        "q1" => [765, 766],
+        "q2" => [768, 769],
         _ => return None,
     })
 }
@@ -2966,6 +2971,8 @@ pub fn command(text: &str) -> Option<Command> {
         "/stateinfo" | "/상태정보" => Command::StateInfo,
         "/minimap" => Command::MinimapButtons,
         "/monsterhp" | "/ㅡㅐㅜㄴㅅㄷ고ㅔ" => Command::MonsterHp,
+        "/q1" | "/quickspell" => Command::QuickSpell,
+        "/q2" | "/quickspell2" => Command::QuickWheel,
         // A number must follow (only its leading digits count, the low byte is sent); alone it isn't the command.
         "/str+" | "/agi+" | "/vit+" | "/int+" | "/dex+" | "/luk+" if !name.is_empty() => {
             let stat = ["/str+", "/agi+", "/vit+", "/int+", "/dex+", "/luk+"].iter().position(|each| *each == command).unwrap_or(0) as u16 + 13;
@@ -4097,6 +4104,7 @@ mod tests {
         assert_eq!(option_text(&messages, "nothing", false), "nothing: Off");
         assert_eq!(option_lines("aura2"), Some([2994, 2995]));
         assert_eq!(["miss", "stateinfo", "minimap", "monsterhp"].map(option_lines), [[317, 318], [1702, 1703], [2862, 2863], [2180, 2181]].map(Some));
+        assert_eq!(["q1", "q2"].map(option_lines), [[765, 766], [768, 769]].map(Some));
         let help: Vec<usize> = emotion_help().collect();
         assert_eq!((help.len(), help[..3].to_vec(), help.last()), (33, vec![605, 548, 555], Some(&783)));
         assert_eq!(where_line("Prontera", "prontera", [156, 180]), "Prontera(prontera) : 156, 180");
@@ -4176,6 +4184,10 @@ mod tests {
         assert_eq!(
             ["/miss", "/stateinfo", "/상태정보", "/minimap", "/monsterhp", "/ㅡㅐㅜㄴㅅㄷ고ㅔ"].map(command),
             [Command::Miss, Command::StateInfo, Command::StateInfo, Command::MinimapButtons, Command::MonsterHp, Command::MonsterHp].map(Some)
+        );
+        assert_eq!(
+            ["/q1", "/quickspell", "/q2", "/quickspell2"].map(command),
+            [Command::QuickSpell, Command::QuickSpell, Command::QuickWheel, Command::QuickWheel].map(Some)
         );
         assert_eq!(command("/crt+ 2 more"), Some(Command::RaiseTrait { stat: 224, amount: 2 }));
         assert_eq!(command("/con+ 70000"), Some(Command::RaiseTrait { stat: 223, amount: 4464 }), "the low 16 bits");
