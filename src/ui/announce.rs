@@ -1,5 +1,5 @@
-//! The announcement bar: server broadcasts in boxes across the top of the screen, as well as in the chat; three at
-//! most, each for 20 seconds.
+//! The announcement bar: server broadcasts in boxes across the top of the screen, as well as in the chat, and under
+//! them the chat lines it also shows (an administrator's whisper); three of each at most, each for 20 seconds.
 
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
@@ -19,6 +19,11 @@ const LINE_BYTES: usize = 72;
 const INSET: f32 = 6.0;
 const LINE_GAP: f32 = 4.0;
 const MESSAGE_GAP: f32 = 10.0;
+/// The chat lines' boxes start this much further down once a broadcast has come (the broadcasts' list stays, empty or
+/// not).
+const GROUP_GAP: f32 = 7.0;
+/// The chat lines' colour.
+const CHAT_LINE_COLOR: [u8; 3] = [255, 255, 0];
 pub const SIZE: u16 = 12;
 /// Each box: black at a quarter opacity inside a 1 px grey border with cut corners. Its text has a black shadow 1 px
 /// right and down.
@@ -26,6 +31,8 @@ const FILL: [u8; 4] = [0, 0, 0, 0x40];
 const EDGE: [u8; 4] = [0x5C, 0x5C, 0x5C, 0xFF];
 
 struct Announcement {
+    /// Broadcasts (0) or chat lines (1).
+    group: usize,
     text: String,
     color: [u8; 3],
     size: u16,
@@ -37,6 +44,8 @@ struct Announcement {
 #[derive(Default)]
 pub struct Bar {
     messages: VecDeque<Announcement>,
+    /// Which groups have had a message.
+    groups: [bool; 2],
     /// The fill and the border.
     background: Option<[Texture; 2]>,
 }
@@ -58,12 +67,24 @@ pub fn wrap(text: &str) -> Vec<String> {
 }
 
 impl Bar {
-    /// A broadcast: the oldest goes when there are already three.
+    /// A broadcast: the oldest broadcast goes when there are already three.
     pub fn push(&mut self, text: String, color: [u8; 3], size: u16, now: Instant) {
-        if self.messages.len() == MOST {
-            self.messages.pop_front();
+        self.add(Announcement { group: 0, text, color, size, at: now, lines: None });
+    }
+
+    /// A chat line the bar also shows, in yellow: the oldest such line goes when there are already three.
+    pub fn push_chat_line(&mut self, text: String, now: Instant) {
+        self.add(Announcement { group: 1, text, color: CHAT_LINE_COLOR, size: SIZE, at: now, lines: None });
+    }
+
+    fn add(&mut self, message: Announcement) {
+        let group = message.group;
+        if self.messages.iter().filter(|message| message.group == group).count() == MOST {
+            let oldest = self.messages.iter().position(|message| message.group == group);
+            oldest.and_then(|at| self.messages.remove(at));
         }
-        self.messages.push_back(Announcement { text, color, size, at: now, lines: None });
+        self.groups[group] = true;
+        self.messages.push_back(message);
     }
 
     /// Takes off the messages whose time is up.
@@ -96,7 +117,13 @@ impl Bar {
     pub fn draw<'a>(&'a self, layer: &mut Layer<'a>) {
         let Some([fill, edge]) = &self.background else { return };
         let mut top = TOP;
-        for message in &self.messages {
+        let groups = (0..self.groups.len()).filter(|group| self.groups[*group]);
+        let messages = groups.flat_map(|group| self.messages.iter().filter(move |message| message.group == group).map(Some).chain([None]));
+        for message in messages {
+            let Some(message) = message else {
+                top += GROUP_GAP;
+                continue;
+            };
             let Some(lines) = &message.lines else { continue };
             let width = lines.iter().map(|[_, line]| line.size[0]).fold(0.0, f32::max) + 2.0 * INSET;
             let height: f32 = lines.iter().map(|[_, line]| line.size[1] + LINE_GAP).sum::<f32>() + 2.0 * INSET - LINE_GAP;
@@ -141,5 +168,23 @@ mod tests {
         assert_eq!(bar.texts(), ["Three", "Four"], "Two came at 1 s");
         bar.expire(now + Duration::from_secs(24));
         assert!(bar.texts().is_empty());
+    }
+
+    #[test]
+    fn keeps_three_chat_lines_beside_three_broadcasts() {
+        let mut bar = Bar::default();
+        let now = Instant::now();
+        bar.push("broadcast".into(), [255, 255, 0], SIZE, now);
+        for text in ["One", "Two", "Three", "Four"] {
+            bar.push_chat_line(text.into(), now);
+        }
+        // A fourth chat line takes the oldest chat line's place, never a broadcast's; and the other way round.
+        assert_eq!(bar.texts(), ["broadcast", "Two", "Three", "Four"]);
+        for text in ["b2", "b3", "b4"] {
+            bar.push(text.into(), [255, 255, 0], SIZE, now);
+        }
+        assert_eq!(bar.texts(), ["Two", "Three", "Four", "b2", "b3", "b4"]);
+        assert_eq!(bar.entries()[0], ("Two", [255, 255, 0], SIZE));
+        assert_eq!(bar.groups, [true, true]);
     }
 }
