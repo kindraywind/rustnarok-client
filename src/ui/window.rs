@@ -138,15 +138,52 @@ const HOLD_EASE: Duration = Duration::from_millis(267);
 /// A second press on the title bar this soon collapses or opens a window that does that.
 const TITLE_DOUBLE_CLICK: Duration = Duration::from_millis(500);
 
-/// Where a window `size` big goes when dragged to `to`: an edge within MAGNET of the screen's snaps flush, and it
-/// stays where it can be grabbed again (the title bar on screen, KEEP_SHOWING of its width).
-pub fn dragged_to(to: [f32; 2], size: [f32; 2]) -> [f32; 2] {
-    docked_to(to, size, &[])
+thread_local! {
+    /// What a window dragged now docks to (/window): the other windows shown and not moving, [x, y, width, height]
+    /// each, set for one pointer move (`set_docking`).
+    static DOCKING: std::cell::RefCell<Vec<[f32; 4]>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
-/// `dragged_to` with /window's docking to the `others` ([x, y, width, height] each): an axis the screen didn't snap
-/// moves by the first of them that `docks` it.
-pub fn docked_to(to: [f32; 2], size: [f32; 2], others: &[[f32; 4]]) -> [f32; 2] {
+/// What windows dragged from now on dock to (`dragged_to`): the input sets it before it moves them, and clears it.
+pub fn set_docking(others: Vec<[f32; 4]>) {
+    DOCKING.set(others);
+}
+
+/// Where a window `size` big goes when dragged to `to`: an edge within MAGNET of the screen's snaps flush, else it
+/// docks to the other windows (`set_docking`); and it stays where it can be grabbed again (the title bar on screen,
+/// KEEP_SHOWING of its width).
+pub fn dragged_to(to: [f32; 2], size: [f32; 2]) -> [f32; 2] {
+    group_dragged_to(to, size, &[])
+}
+
+/// `dragged_to` for a window taking `members` along ([x, y, width, height] each, where they'd be moved with it
+/// unsnapped): each snaps as it would alone, and the whole group moves by the snap that goes farthest on each axis.
+pub fn group_dragged_to(to: [f32; 2], size: [f32; 2], members: &[[f32; 4]]) -> [f32; 2] {
+    DOCKING.with_borrow(|others| grouped_to(to, size, members, others))
+}
+
+/// `group_dragged_to` docking to `others`. On a tie the first member's snap wins, and a member's over the window's own.
+fn grouped_to(to: [f32; 2], size: [f32; 2], members: &[[f32; 4]], others: &[[f32; 4]]) -> [f32; 2] {
+    let shift = |[x, y, width, height]: [f32; 4]| {
+        let [snapped_x, snapped_y] = snapped([x, y], [width, height], others);
+        [snapped_x - x, snapped_y - y]
+    };
+    let mut by = [0.0f32; 2];
+    for shifted in members.iter().map(|&member| shift(member)).chain([shift([to[0], to[1], size[0], size[1]])]) {
+        for axis in [0, 1] {
+            if shifted[axis].abs() > by[axis].abs() {
+                by[axis] = shifted[axis];
+            }
+        }
+    }
+    let screen = screen();
+    let [x, y] = [to[0] + by[0], to[1] + by[1]];
+    [x.clamp(KEEP_SHOWING - size[0], screen[0] - KEEP_SHOWING), y.clamp(0.0, screen[1] - TITLE_HEIGHT)]
+}
+
+/// Where a window `size` big at `to` snaps: per axis, an edge within MAGNET of the screen's goes flush, else it moves
+/// by the first of the `others` that `docks` it.
+fn snapped(to: [f32; 2], size: [f32; 2], others: &[[f32; 4]]) -> [f32; 2] {
     let snap = |at: f32, length: f32, screen: f32| {
         if at.abs() <= MAGNET {
             Some(0.0)
@@ -164,8 +201,30 @@ pub fn docked_to(to: [f32; 2], size: [f32; 2], others: &[[f32; 4]]) -> [f32; 2] 
             snapped[axis] = snapped[axis].or(moved[axis].map(|by| to[axis] + by));
         }
     }
-    let [x, y] = [0, 1].map(|axis| snapped[axis].unwrap_or(to[axis]));
-    [x.clamp(KEEP_SHOWING - size[0], screen[0] - KEEP_SHOWING), y.clamp(0.0, screen[1] - TITLE_HEIGHT)]
+    [0, 1].map(|axis| snapped[axis].unwrap_or(to[axis]))
+}
+
+/// Which of `members` are chained to `head` ([x, y, width, height] each): those with an edge on an edge of it (side by
+/// side, their other ranges overlapping or touching), or on one chained already.
+pub fn chained(head: [f32; 4], members: &[[f32; 4]]) -> Vec<usize> {
+    let touching = |[x, y, width, height]: [f32; 4], [other_x, other_y, other_width, other_height]: [f32; 4]| {
+        let meet = |at: f32, to: f32| (at - to).abs() < 0.5;
+        let overlap = |at: f32, length: f32, other: f32, other_length: f32| at <= other + other_length && other <= at + length;
+        (meet(x, other_x + other_width) || meet(x + width, other_x)) && overlap(y, height, other_y, other_height)
+            || (meet(y, other_y + other_height) || meet(y + height, other_y)) && overlap(x, width, other_x, other_width)
+    };
+    let mut chained: Vec<usize> = Vec::new();
+    let mut grew = true;
+    while grew {
+        grew = false;
+        for (at, &member) in members.iter().enumerate() {
+            if !chained.contains(&at) && (touching(member, head) || chained.iter().any(|&other| touching(member, members[other]))) {
+                chained.push(at);
+                grew = true;
+            }
+        }
+    }
+    chained
 }
 
 /// How far /window's docking moves a window at `me` to `other` (both [x, y, width, height]), per axis. Where they
@@ -320,15 +379,18 @@ impl Frame {
 
     /// Follows the pointer while dragged (see `dragged_to`); returns whether it is.
     pub fn drag_to(&mut self, cursor: [f32; 2], height: f32) -> bool {
-        self.drag_docked(cursor, height, &[])
+        let [_, _, width, height] = self.rect(height);
+        self.drag_group(cursor, [width, height], &[]).is_some()
     }
 
-    /// `drag_to`, docking to the `others` (`docked_to`).
-    pub fn drag_docked(&mut self, cursor: [f32; 2], height: f32, others: &[[f32; 4]]) -> bool {
-        let Some(grab) = self.drag else { return false };
-        let [_, _, width, height] = self.rect(height);
-        self.position = docked_to([cursor[0] - grab[0], cursor[1] - grab[1]], [width, height], others);
-        true
+    /// `drag_to` for a window `size` big taking `members` along (where they are; `group_dragged_to`): how far it
+    /// moved, while dragged.
+    pub fn drag_group(&mut self, cursor: [f32; 2], size: [f32; 2], members: &[[f32; 4]]) -> Option<[f32; 2]> {
+        let grab = self.drag?;
+        let ([x, y], to) = (self.position, [cursor[0] - grab[0], cursor[1] - grab[1]]);
+        let members: Vec<[f32; 4]> = members.iter().map(|&[left, top, width, height]| [left + to[0] - x, top + to[1] - y, width, height]).collect();
+        self.position = group_dragged_to(to, size, &members);
+        Some([self.position[0] - x, self.position[1] - y])
     }
 
     /// Where it is on screen, [x, y, width, height], `height` tall when not minimized.
@@ -915,10 +977,43 @@ mod tests {
         assert_eq!(docks([220.0, 200.0, 280.0, 100.0], other), [None, None]);
         // The screen's snap goes first; then the first window that docks an axis; then nothing moves it.
         let size = [280.0, 100.0];
-        assert_eq!(docked_to([214.0, 204.0], size, &[other]), [220.0, 200.0]);
-        assert_eq!(docked_to([5.0, 204.0], size, &[[290.0, 200.0, 50.0, 50.0]]), [0.0, 200.0]);
-        assert_eq!(docked_to([214.0, 204.0], size, &[other, [494.0, 210.0, 10.0, 10.0]]), [220.0, 200.0]);
-        assert_eq!(docked_to([214.0, 204.0], size, &[]), dragged_to([214.0, 204.0], size));
+        assert_eq!(grouped_to([214.0, 204.0], size, &[], &[other]), [220.0, 200.0]);
+        assert_eq!(grouped_to([5.0, 204.0], size, &[], &[[290.0, 200.0, 50.0, 50.0]]), [0.0, 200.0]);
+        assert_eq!(grouped_to([214.0, 204.0], size, &[], &[other, [494.0, 210.0, 10.0, 10.0]]), [220.0, 200.0]);
+        assert_eq!(grouped_to([214.0, 204.0], size, &[], &[]), dragged_to([214.0, 204.0], size));
+        // What `set_docking` gives is what a drag docks to, until it's cleared.
+        set_docking(vec![other]);
+        assert_eq!(dragged_to([214.0, 204.0], size), [220.0, 200.0]);
+        set_docking(Vec::new());
+        assert_eq!(dragged_to([214.0, 204.0], size), [214.0, 204.0]);
+    }
+
+    #[test]
+    fn a_group_moves_by_the_farthest_snap() {
+        let size = [220.0, 134.0];
+        // Alone: no edge near anything.
+        assert_eq!(grouped_to([300.0, 200.0], size, &[], &[]), [300.0, 200.0]);
+        // A member 7 px from the screen's bottom pulls the whole group down 7; one 4 px from its left edge pulls it left.
+        assert_eq!(grouped_to([300.0, 200.0], size, &[[300.0, 334.0, 280.0, 427.0]], &[]), [300.0, 207.0]);
+        assert_eq!(grouped_to([304.0, 200.0], size, &[[4.0, 334.0, 280.0, 100.0]], &[]), [300.0, 200.0]);
+        // The window's own 3 px snap loses to a member's 6; a member's 5 beats the window's 5 the other way.
+        let (beside, below) = ([600.0, 300.0, 100.0, 100.0], [600.0, 434.0, 100.0, 100.0]);
+        assert_eq!(grouped_to([377.0, 300.0], size, &[[300.0, 434.0, 294.0, 100.0]], &[beside, below]), [383.0, 300.0]);
+        let over = [590.0, 300.0, 100.0, 100.0];
+        assert_eq!(grouped_to([375.0, 300.0], size, &[[311.0, 434.0, 284.0, 100.0]], &[over, below]), [380.0, 300.0]);
+    }
+
+    #[test]
+    fn windows_chain_by_shared_edges() {
+        let head = [0.0, 0.0, 220.0, 134.0];
+        // Right of the fourth; right of it touching only its bottom corner; under it; right of it; 1 px under the third.
+        let members =
+            [[300.0, 0.0, 100.0, 50.0], [220.0, 134.0, 280.0, 100.0], [0.0, 134.0, 280.0, 100.0], [220.0, 0.0, 80.0, 134.0], [0.0, 235.0, 50.0, 50.0]];
+        assert_eq!(chained(head, &members), vec![1, 2, 3, 0]);
+        // A chain comes back through members found later: the first one touches only the fourth.
+        assert_eq!(chained(head, &[[300.0, 0.0, 100.0, 50.0], [220.0, 0.0, 80.0, 134.0]]), vec![1, 0]);
+        // Side by side but with no range in common: not chained.
+        assert_eq!(chained(head, &[[220.0, 135.0, 100.0, 50.0]]), Vec::<usize>::new());
     }
 
     #[test]

@@ -2014,16 +2014,9 @@ impl App {
             if game.right_press.is_some_and(|(from, _)| moved_off(from, cursor)) {
                 game.right_moved = true;
             }
-            // Every window held by its frame follows the pointer (`Game::frames`); with /window on it docks to the
-            // other open ones.
-            let others: Vec<[f32; 4]> = if game.window_docking {
-                game.frames().iter().filter(|framed| framed.shown && !framed.frame.dragging()).map(|framed| framed.frame.rect(framed.height)).collect()
-            } else {
-                Vec::new()
-            };
-            for framed in game.frames() {
-                framed.frame.drag_docked(cursor, framed.height, &others);
-            }
+            // With /window on, every window dragged now docks to the others shown (cleared at the end).
+            window::set_docking(if game.window_docking { game.dock_rects() } else { Vec::new() });
+            game.drag_frames(cursor);
             // The windows that keep their own place or more than a frame, the corner grips and the scroll thumbs.
             game.chat.drag_to(self.cursor);
             game.inventory.resize_to(self.cursor);
@@ -2112,6 +2105,7 @@ impl App {
             if let Some(window) = &mut game.shortcuts_window {
                 window.drag_to(self.cursor);
             }
+            window::set_docking(Vec::new());
             game.camera_goal.pointer_moved(cursor);
             game.camera_goal.drag(self.cursor, self.modifiers);
             if let Some((_, start, moved)) = &mut game.dragging {
@@ -3801,7 +3795,10 @@ impl App {
                 }
             }
             match id {
-                Panel::BasicInfo if game.basic_info.hit(cursor) == Some(basic_info::Hit::Title) => game.basic_info.frame.start_drag(cursor),
+                Panel::BasicInfo if game.basic_info.hit(cursor) == Some(basic_info::Hit::Title) => {
+                    game.basic_info.frame.start_drag(cursor);
+                    game.chained = game.chain();
+                }
                 Panel::Hotkeys if game.hotkeys.grabbed(cursor) => game.hotkeys.frame.start_drag(cursor),
                 Panel::Hotkeys if game.hotkeys.hit(cursor) == Some(hotkeys::Hit::QuickGrip) => game.hotkeys.quick_window.start_drag(cursor),
                 Panel::Inventory if game.inventory.hit(cursor) == Some(inventory::Hit::Title(TitleHit::Title)) => game.inventory.frame.start_drag(cursor),
