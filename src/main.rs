@@ -4853,6 +4853,8 @@ struct App {
     print_screen: Option<std::path::PathBuf>,
     /// The file a screenshot was just saved to, for its chat line.
     shot_saved: Option<String>,
+    /// The session's screenshot count, which the next shot's number starts from.
+    shot_number: u32,
     /// The FPS and ping corner's numbers (Extras > FPS and ping).
     meter: meter::Meter,
     cursor_look: cursor::Cursor,
@@ -6108,6 +6110,7 @@ fn main() {
         keybinds,
         print_screen: None,
         shot_saved: None,
+        shot_number: 0,
         meter: meter::Meter::default(),
         cursor_look,
         loading_images,

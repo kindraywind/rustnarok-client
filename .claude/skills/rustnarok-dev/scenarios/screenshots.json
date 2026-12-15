@@ -1,10 +1,10 @@
 {
-  "about": "Screenshots (issue #181): Print Screen (on its release) and Scroll Lock each save the next frame as a JPEG in ScreenShot/ next to the client, numbered screen<server>000.jpg up from the first free number, and say so in the chat in green: \"<file> is Saved.\" The folder is gitignored.",
+  "about": "Screenshots (issues #181, #1603): Print Screen (on its release) and Scroll Lock each save the next frame as a JPEG in ScreenShot/ next to the client, named screen<server><NNN>.jpg on one count for the whole session from 000 (stepping past names already taken), and say so in the chat in green with the file's full path: \"<path> is Saved.\" The saved picture (not the screen) carries the date and time in its bottom-left corner, white with a black edge, and where the langtype is 0 the character's coded id after it. The folder is gitignored.",
   "account": "",
   "slot": 0,
   "steps": [
     {
-      "say": "@warp prontera 100 300"
+      "say": "@warp payon 160 230"
     },
     {
       "settle": 1500
@@ -23,7 +23,7 @@
     },
     {
       "expect": {
-        "chat": "jpg is Saved."
+        "chat": "/ScreenShot/screen"
       }
     },
     {
