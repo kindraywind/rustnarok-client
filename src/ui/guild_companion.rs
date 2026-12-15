@@ -31,9 +31,9 @@ pub const ORANGE: [u8; 3] = [0xFF, 0x96, 0x6E];
 pub const CYAN: [u8; 3] = [0x00, 0xFF, 0xFF];
 pub const YELLOW: [u8; 3] = [0xFF, 0xFF, 0x00];
 
-const COMPANION_SIZE: [f32; 2] = [200.0, 100.0];
-const CREATE_SIZE: [f32; 2] = [150.0, 100.0];
-const TIP_SIZE: [f32; 2] = [330.0, 230.0];
+pub const COMPANION_SIZE: [f32; 2] = [200.0, 100.0];
+pub const CREATE_SIZE: [f32; 2] = [150.0, 100.0];
+pub const TIP_SIZE: [f32; 2] = [330.0, 230.0];
 const FOOTER: f32 = 29.0;
 const BUTTON: [f32; 2] = [42.0, 20.0];
 const HELP_AT: ([f32; 2], [f32; 2]) = ([8.0, 76.0], [54.0, 20.0]);

@@ -14,7 +14,7 @@ use crate::sound::{MAX_VOLUME, Settings};
 use crate::window::{self, Chrome, Frame, TITLE_HEIGHT};
 use crate::{Layer, UI, contains};
 
-const SIZE: [f32; 2] = [400.0, 350.0];
+pub const SIZE: [f32; 2] = [400.0, 350.0];
 const TITLE: usize = 2374;
 /// The tabs (x, width), 18 high at y 17 and overlapping by a pixel: the game's Basic, Effect, Control, Graphics and
 /// Other, 72 wide, then this client's Extras in the 45 px left.

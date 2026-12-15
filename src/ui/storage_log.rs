@@ -184,8 +184,13 @@ impl Log {
 
     pub fn drag_to(&mut self, cursor: [f32; 2]) {
         if let Some(grab) = self.drag {
-            self.position = window::dragged_to(cursor, grab);
+            self.position = window::dragged_to(offset(cursor, grab.map(|value| -value)), SIZE);
         }
+    }
+
+    /// Where it is, x, y, width, height, while it isn't held: what /window docks others to.
+    pub fn dock_rect(&self) -> Option<[f32; 4]> {
+        self.drag.is_none().then_some([self.position[0], self.position[1], SIZE[0], SIZE[1]])
     }
 
     pub fn drop_drag(&mut self) -> bool {
@@ -323,5 +328,20 @@ mod tests {
         assert_eq!(log.hit(at([360.0, 230.0])), Some(Hit::Close));
         assert_eq!(log.hit(at([200.0, 120.0])), Some(Hit::Window));
         assert_eq!(log.hit(at([401.0, 120.0])), None);
+    }
+
+    #[test]
+    fn keeps_where_it_was_held_while_dragged() {
+        let mut log = Log::new(Vec::new(), [1024.0, 768.0]);
+        // Held 200 px in from its left edge: it keeps that hold, and goes flush to the screen's left edge from 6 px.
+        log.press(Hit::Window, [412.0, 169.0]);
+        log.drag_to([450.0, 300.0]);
+        assert_eq!(log.position, [250.0, 290.0]);
+        log.drag_to([206.0, 300.0]);
+        assert_eq!(log.position, [0.0, 290.0]);
+        // Others dock to it only while it isn't held.
+        assert_eq!(log.dock_rect(), None);
+        assert!(log.drop_drag());
+        assert_eq!(log.dock_rect(), Some([0.0, 290.0, SIZE[0], SIZE[1]]));
     }
 }

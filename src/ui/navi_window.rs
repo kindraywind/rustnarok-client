@@ -599,6 +599,11 @@ impl Window {
         self.sides[side as usize].as_ref()
     }
 
+    /// The side windows open: each one's frame and height.
+    pub fn side_frames(&self) -> impl Iterator<Item = (&Frame, f32)> + '_ {
+        Side::ALL.into_iter().filter_map(|side| self.side(side).map(|frame| (frame, side.size()[1])))
+    }
+
     /// Opens one of the side windows, or closes it: the help where it always opens, the arrow sets over the main
     /// window's corner, the route list at its right edge (only while the route has ways).
     fn toggle_side(&mut self, side: Side) {

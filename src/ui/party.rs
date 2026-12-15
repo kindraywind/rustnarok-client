@@ -608,7 +608,7 @@ pub enum DialogKind {
 }
 
 impl DialogKind {
-    fn size(self) -> [f32; 2] {
+    pub fn size(self) -> [f32; 2] {
         match self {
             Self::Setup => [130.0, 245.0],
             Self::Create => [130.0, 220.0],

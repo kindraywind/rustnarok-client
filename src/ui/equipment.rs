@@ -400,7 +400,7 @@ fn drop_slots(location: u32) -> Vec<(usize, usize)> {
 impl Equipment {
     /// Another player's equipment, open, at the game's place for the screen size.
     pub fn of(name: String, screen: [f32; 2]) -> Self {
-        let mut frame = Frame::new(crate::escape::menu_origin(screen), WIDTH);
+        let mut frame = Frame::new(crate::escape::menu_origin(screen), WIDTH).collapsing();
         frame.open = true;
         Self { frame, owner: Some(name), ..Self::default() }
     }

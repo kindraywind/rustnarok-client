@@ -1,0 +1,3 @@
+// A shop beside the docking spot, for /window docking to the shop windows. Loaded and unloaded by
+// scenarios/window-docking-more.json.
+izlude,131,112,4	shop	Dock Seller	4_M_01,501:-1,502:-1,601:-1

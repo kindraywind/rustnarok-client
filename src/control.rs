@@ -2144,6 +2144,8 @@ fn game_state(app: &App, game: &Game) -> Value {
         "chat_locked": game.chat.locked,
         "chat_corner": game.chat.corner_moved(),
         "cashshop_at": game.cashshop.as_ref().map(|shop| shop.frame.position),
+        // Another player's equipment window's top left corner.
+        "other_equipment_at": game.viewing.as_ref().map(|viewed| viewed.window.frame.position),
         "chat_input": game.chat.input,
         // The ten macro lines, Alt+1 to Alt+0.
         "macro_lines": game.macro_lines,
@@ -2706,6 +2708,7 @@ const FIELD_GRADES: &[(&str, Grade)] = {
         ("inventory_window", Fair),
         ("item_window", Fair),
         ("item_window_box", Fair),
+        ("other_equipment_at", Fair),
         ("level_ups", Fair),
         ("macro_lines", Fair),
         ("emotion_shown", Fair),

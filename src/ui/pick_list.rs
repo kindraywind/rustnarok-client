@@ -194,7 +194,7 @@ impl PickList {
         !self.text_list
     }
 
-    fn height(&self) -> f32 {
+    pub fn height(&self) -> f32 {
         if self.text_list { TEXT_HEIGHT } else { ICON_SIZE[1] }
     }
 

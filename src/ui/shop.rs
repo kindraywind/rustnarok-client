@@ -549,7 +549,7 @@ impl Shop {
         shop
     }
 
-    fn height(&self, window: usize) -> f32 {
+    pub fn height(&self, window: usize) -> f32 {
         height(self.rows[window])
     }
 
@@ -1160,10 +1160,10 @@ pub fn group(number: u64) -> String {
 /// or Cancel; either closes it.
 pub struct Confirm {
     pub shop: Shop,
-    frame: Frame,
+    pub frame: Frame,
 }
 
-const CONFIRM_SIZE: [f32; 2] = [300.0, 150.0];
+pub const CONFIRM_SIZE: [f32; 2] = [300.0, 150.0];
 const CONFIRM_TITLE: usize = 2326;
 /// "Below is the total cost:", "<total> Zeny", "Press buy to confirm." at (10, 20 + 20k).
 const CONFIRM_LINES: [usize; 3] = [2327, 2328, 2329];

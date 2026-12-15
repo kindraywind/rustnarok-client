@@ -4152,7 +4152,7 @@ impl Game {
         let details = self.quest_window.frame.open && self.quest_window.picked.is_some();
         let said = self.dialog.as_ref().is_some_and(|dialog| dialog.say_window());
         // The basic info window first (`drag_frames`), and its group's members: the hotkey bar, the inventory, the
-        // equipment and the status window.
+        // equipment, the status window and another player's equipment.
         let mut frames = vec![
             own(&mut self.basic_info.frame, info),
             own(&mut self.hotkeys.frame, hotkeys).member(),
@@ -4179,6 +4179,12 @@ impl Game {
             own(&mut self.deal_frame, shop::DEAL_SIZE[1]),
             title(&mut self.queue_window.frame, battle_queue::HEIGHT, Top::Esc(BattleQueue)),
         ];
+        // Another player's equipment, a member too, ahead of the other windows that come and go (`chained` keeps
+        // places in this list from a press on the basic info window).
+        if let Some(viewed) = &mut self.viewing {
+            let height = viewed.window.height();
+            frames.push(title(&mut viewed.window.frame, height, Top::Esc(OtherEquipment)).member());
+        }
         for category in &mut self.storage.categories {
             let height = category.height();
             frames.push(own(&mut category.frame, height));
@@ -4299,7 +4305,8 @@ impl Game {
         let members: Vec<[f32; 4]> = chained.iter().map(|&at| frames[at].frame.rect(frames[at].height)).collect();
         let moved = frames[0].frame.drag_group(cursor, [width, height], &members);
         for (at, framed) in frames.iter_mut().enumerate().skip(1) {
-            match moved.filter(|_| chained.contains(&at)) {
+            // A window that opened or closed since the press shifts the places after it: only members follow.
+            match moved.filter(|_| framed.member && chained.contains(&at)) {
                 Some(by) => framed.frame.position = offset(framed.frame.position, by),
                 None => _ = framed.frame.drag_to(cursor, framed.height),
             }
@@ -4339,27 +4346,50 @@ impl Game {
                 rects.push(framed.frame.rect(framed.height));
             }
         }
-        // The windows that keep their own place.
-        // ponytail: not yet the shop's, the mail's, Game Settings', the key settings', the Guild Companion's, the pick
-        // lists', the NPC menu, the item descriptions or the guild storage log; each needs its size from its module.
-        rects.extend(self.chat.dock_rect());
-        rects.extend(self.chat.torn.iter().filter(|window| !window.dragging()).map(|window| window.rect()));
-        rects.extend(self.talks.dock_rects());
-        if let Some(window) = &self.navi_window
-            && !window.frame.dragging()
-        {
-            rects.push(window.frame.rect(window.size()[1]));
-        }
-        if let Some(window) = &self.merge
-            && !window.frame.dragging()
-        {
-            rects.push(window.frame.rect(window.size()[1]));
+        // The frames their own modules move (`FRAMES`' last column, each a `kept` here), `height` tall unless minimized.
+        let kept = |frame: &window::Frame, height: f32| (frame.open && !frame.dragging()).then(|| frame.rect(height));
+        let menu = self.dialog.as_ref().and_then(|dialog| dialog.menu.as_ref());
+        let party_dialog = self.party_dialog.as_ref().filter(|_| self.party_window.frame.open && !self.party_window.frame.dragging());
+        let mut kept_rects = vec![
+            self.chat.settings.as_ref().and_then(|settings| kept(&settings.frame, chat::SETTINGS_HEIGHT)),
+            self.settings_window.as_ref().and_then(|window| kept(&window.frame, game_settings::SIZE[1])),
+            self.shortcuts_window.as_ref().and_then(|window| kept(&window.frame, shortcut_window::SIZE[1])),
+            kept(&self.guild_companion.frame, guild_companion::COMPANION_SIZE[1]),
+            self.guild_companion.tip.as_ref().and_then(|tip| kept(tip, guild_companion::TIP_SIZE[1])),
+            self.guild_companion.create.as_ref().and_then(|create| kept(&create.frame, guild_companion::CREATE_SIZE[1])),
+            kept(&self.mail.list.frame, mail::LIST_SIZE[1]),
+            self.mail.letter.as_ref().and_then(|letter| kept(&letter.frame, mail::LETTER_SIZE[1])),
+            self.mail.compose.as_ref().and_then(|compose| kept(&compose.frame, mail::LETTER_SIZE[1])),
+            self.merge.as_ref().and_then(|merge| kept(&merge.frame, merge.size()[1])),
+            self.navi_window.as_ref().and_then(|window| kept(&window.frame, window.size()[1])),
+            // It sits right of the party window, and follows it there.
+            party_dialog.and_then(|dialog| kept(&dialog.frame, dialog.kind.size()[1])),
+            self.pick.as_ref().and_then(|(list, _)| kept(&list.frame, list.height())),
+            self.roulette.as_ref().and_then(|window| kept(&window.frame, roulette::HEIGHT)),
+            self.deal_confirm.as_ref().and_then(|confirm| kept(&confirm.frame, shop::CONFIRM_SIZE[1])),
+            // A `Game` field: the NPC menu's place (or the warp list's own).
+            menu.and_then(|menu| kept(menu.frame(&self.npc_menu), menu.size()[1])),
+        ];
+        if let Some(window) = &self.navi_window {
+            kept_rects.extend(window.side_frames().map(|(frame, height)| kept(frame, height)));
         }
         for (list, owner) in [(&self.mercenary_skill_list, self.mercenary.is_some()), (&self.homunculus_skill_list, self.homunculus.is_some())] {
-            if owner && list.frame.open && !list.frame.dragging() {
-                rects.push(list.frame.rect(list.height()));
-            }
+            kept_rects.push(kept(&list.frame, list.height()).filter(|_| owner));
         }
+        if let Some(shop) = &self.shop {
+            kept_rects.extend((0..2).map(|window| kept(&shop.frames[window], shop.height(window))));
+        }
+        kept_rects.extend(self.talks.frames().map(|(frame, height)| kept(frame, height)));
+        rects.extend(kept_rects.into_iter().flatten());
+        // The windows that keep their place without a `Frame`: the chat window, its torn-off tabs, the item and card
+        // descriptions, the card's picture and the guild storage log.
+        rects.extend(self.chat.dock_rect());
+        rects.extend(self.chat.torn.iter().filter(|window| !window.dragging()).map(|window| window.rect()));
+        for window in [&self.item_window, &self.card_window].into_iter().flatten() {
+            rects.extend((!window.dragging()).then(|| window.area()));
+        }
+        rects.extend(self.card_view.as_ref().filter(|view| !view.dragging()).map(iteminfo::CardView::area));
+        rects.extend(self.storage_log.as_ref().and_then(storage_log::Log::dock_rect));
         rects
     }
 
@@ -5820,8 +5850,13 @@ mod tests {
         let source = include_str!("game.rs");
         let body = &source[source.find("pub(crate) fn frames(").unwrap()..source.find("pub(crate) fn esc_open(").unwrap()];
         let entries = body.matches("own(&mut ").count() + body.matches("title(&mut ").count();
-        // The storage's Search window is a second `Category`, and Change Material and Upgrade share one window type.
-        assert_eq!(entries, FRAMES.iter().map(|&(_, here, _)| here).sum::<usize>() + 1 + 2);
+        // The storage's Search window is a second `Category`, Change Material and Upgrade share one window type, and
+        // another player's equipment is a second `Equipment`.
+        assert_eq!(entries, FRAMES.iter().map(|&(_, here, _)| here).sum::<usize>() + 1 + 2 + 1);
+        // The frames their modules move are docked to too: one `kept` each in `dock_rects`, and the NPC menu's (a
+        // `Game` field).
+        let docked = &source[source.find("pub(crate) fn dock_rects(").unwrap()..source.find("pub(crate) fn esc_open(").unwrap()];
+        assert_eq!(docked.matches("kept(").count(), FRAMES.iter().map(|&(_, _, own)| own).sum::<usize>() + 1, "a frame its module moves isn't in `dock_rects`");
     }
 
     use super::*;
