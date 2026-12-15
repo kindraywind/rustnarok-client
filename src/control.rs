@@ -2434,6 +2434,7 @@ fn game_state(app: &App, game: &Game) -> Value {
         "item_options": app.graphics.item_options, "cooldown_numbers": app.graphics.cooldown_numbers, "exp_hundredths": app.graphics.exp_hundredths,
         "kill_exp": app.graphics.kill_exp, "ui_scale": app.graphics.ui_scale, "ui_size": app.graphics.ui_size,
         "wasd_walk": app.graphics.wasd_walk, "wheel_target": app.graphics.wheel_target, "target_ring": app.graphics.target_ring,
+        "start_maximized": app.graphics.start_maximized,
         "fps_ping": app.graphics.fps_ping, "meter": {"fps": app.meter.fps, "ping_ms": app.meter.ping.map(|ping| ping.as_millis() as u64), "frame_ms": app.meter.frame_ms},
         "navi_icons": app.graphics.navi_icons,
         "extended_damage": app.graphics.extended_damage, "font": app.graphics.font,
