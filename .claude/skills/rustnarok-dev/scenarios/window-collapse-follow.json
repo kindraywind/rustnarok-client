@@ -1,5 +1,5 @@
 {
-  "about": "Windows under a window of the basic info window's group follow it when it collapses or expands (issue #1616). With /window on, the inventory (280 x 255) docked flush under the basic info window at (0, 134) comes up to (0, 55) when Alt+V switches the basic info window to its mini mode, and goes back to (0, 134) when it's full again. The equipment window docked under the inventory at (0, 389) comes up to (0, 151) when the inventory shuts to its title bar (a double click there, under the basic info window's menu strip), and goes back down when it opens. A column that ends at the screen's bottom keeps its bottom: the inventory flush with the bottom at (700, 513) and the basic info window flush above it at (700, 379), Alt+V brings the basic info window down to (700, 458), and back up to (700, 379). Main left every window where it was.",
+  "about": "Windows under a window of the basic info window's group follow it when it collapses or expands (issue #1616). With /window on, the inventory (280 x 255) docked flush under the basic info window at (0, 134) comes up to (0, 55) when Alt+V switches the basic info window to its mini mode, and goes back to (0, 134) when it's full again. A double click on the basic info window's title bar does the same both ways. The equipment window docked under the inventory at (0, 389) comes up to (0, 151) when the inventory shuts to its title bar (a double click there, under the basic info window's menu strip), and goes back down when it opens. A column that ends at the screen's bottom keeps its bottom: the inventory flush with the bottom at (700, 513) and the basic info window flush above it at (700, 379), Alt+V brings the basic info window down to (700, 458), and back up to (700, 379). Main left every window where it was.",
   "account": "",
   "slot": 0,
   "steps": [
@@ -14,6 +14,12 @@
     {"move": [900, 700]},
     {"shot": "mini-pulls-up", "crop": [0, 0, 300, 400], "threshold": 5},
     {"key": "Alt+V"}, {"wait": 300},
+    {"expect": {"state": {"basic_info.minimized": false, "inventory_window.position": [0.0, 134.0]}}},
+    {"click": [100, 8], "count": 2}, {"wait": 300},
+    {"expect": {"state": {"basic_info.minimized": true, "inventory_window.position": [0.0, 55.0]}}},
+    {"move": [900, 700]},
+    {"shot": "title-double-click-mini", "crop": [0, 0, 300, 400], "threshold": 5},
+    {"click": [100, 8], "count": 2}, {"wait": 300},
     {"expect": {"state": {"basic_info.minimized": false, "inventory_window.position": [0.0, 134.0]}}},
     {"key": "Alt+Q"}, {"wait": 500},
     {"expect": {"windows_open": ["Equipment"], "state": {"equipment_at": [185.0, 300.0]}}},
