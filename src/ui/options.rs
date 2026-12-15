@@ -32,6 +32,8 @@ pub struct GraphicsSettings {
     pub min_effect: bool,
     /// Full screen (the Graphics page's screen mode).
     pub fullscreen: bool,
+    /// The window opens maximised whichever way it was left (the Graphics page's Start maximized; `window_place`).
+    pub start_maximized: bool,
     /// /fog: the map's depth fog.
     pub fog: bool,
     /// /mable: Spirit Marble's spirits drawn.
@@ -79,6 +81,7 @@ impl Default for GraphicsSettings {
             quake: true,
             min_effect: false,
             fullscreen: false,
+            start_maximized: false,
             fog: true,
             mable: true,
             extended_damage: true,
@@ -127,7 +130,7 @@ impl GraphicsSettings {
 
     pub fn load_from(path: &Path) -> Self {
         let text = std::fs::read_to_string(path).unwrap_or_default();
-        // The switches, the UI size, the navigation's arrow set and the switches added after those, then the font's name and the skin's, each on a line
+        // The switches, the UI size, the navigation's arrow set and the switches added after those (Start maximized the last), then the font's name and the skin's, each on a line
         // of its own. (A file from when a switch followed the size reads as the first set.)
         let mut lines = text.split('\n');
         let (switches, font, skin) = (lines.next().unwrap_or(""), lines.next().unwrap_or(""), lines.next().unwrap_or(""));
@@ -158,6 +161,7 @@ impl GraphicsSettings {
             wasd_walk: words.next().is_some_and(|value| value != "0"),
             wheel_target: words.next().is_some_and(|value| value != "0"),
             target_ring: words.next().is_some_and(|value| value != "0"),
+            start_maximized: words.next().is_some_and(|value| value != "0"),
             font: Some(font.trim()).filter(|font| !font.is_empty()).unwrap_or(DEFAULT_FONT).to_owned(),
             skin: skin.trim_end_matches('\r').to_owned(),
         }
@@ -190,7 +194,7 @@ impl GraphicsSettings {
             + &self.ui_size.to_string()
             + " "
             + &self.navi_icons.to_string()
-            + &[self.fps_ping, self.wasd_walk, self.wheel_target, self.target_ring].map(|on| if on { " 1" } else { " 0" }).concat()
+            + &[self.fps_ping, self.wasd_walk, self.wheel_target, self.target_ring, self.start_maximized].map(|on| if on { " 1" } else { " 0" }).concat()
             + "\n"
             + &self.font
             + "\n"
@@ -241,6 +245,7 @@ mod tests {
             quake: false,
             min_effect: true,
             fullscreen: true,
+            start_maximized: true,
             fog: false,
             mable: false,
             monster_hp: true,
@@ -289,6 +294,9 @@ mod tests {
             GraphicsSettings::load_from(&path),
             GraphicsSettings { navi_icons: 5, fps_ping: true, wheel_target: true, target_ring: true, ..GraphicsSettings::default() }
         );
+        // Start maximized follows them, off in a file from before it.
+        std::fs::write(&path, "1 1 0 1 0 0 1 1 0 0 0 0 0 1 1 0 0 0 768 1 0 0 0 0 1\nTahoma").unwrap();
+        assert_eq!(GraphicsSettings::load_from(&path), GraphicsSettings { start_maximized: true, ..GraphicsSettings::default() });
         let _ = std::fs::remove_file(path);
     }
 

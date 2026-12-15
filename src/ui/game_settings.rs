@@ -1,6 +1,6 @@
 //! Game Settings (2374): one 400×350 window, centred and made fresh each time it opens, with the game's five tabs and
 //! this client's Extras. Basic has the music and effect sound rows, Effect the effect switches this client has,
-//! Control the Quick Slots switch, Graphics the screen mode; Other stays empty here. Extras has switches the game
+//! Control the Quick Slots switch, Graphics the screen mode and Start maximized; Other stays empty here. Extras has switches the game
 //! doesn't have, all off at first, the UI scale's size and the font the text is drawn in.
 
 use std::path::{Path, PathBuf};
@@ -130,6 +130,11 @@ const FONT_MORE: f32 = ROW_TEXT + ROW_TEXT_WIDTH - ARROW;
 const SCREEN_TOP: f32 = 160.0;
 const SCREEN_TITLE: (usize, &str) = (4183, "Screen mode");
 const SCREEN_RADIOS: [(f32, (usize, &str)); 2] = [(150.0, (4184, "Full screen")), (270.0, (4185, "Window"))];
+/// This client's Start maximized under them, in the group at (150, 36): its box, its words 17 px right (under the Full
+/// screen radio's). It takes effect at the next start.
+const MAXIMIZED: [f32; 2] = [150.0, 36.0];
+const MAXIMIZED_WIDTH: f32 = 120.0;
+const MAXIMIZED_TITLE: &str = "Start maximized";
 /// Reset asks first.
 pub const RESET_ASKS: usize = 3166;
 
@@ -179,6 +184,8 @@ pub enum Hit {
     Switch(usize),
     /// A screen mode radio: full screen or not.
     Screen(bool),
+    /// The Start maximized box.
+    Maximized,
     /// The font row's left (-1) or right (1) arrow.
     Font(isize),
     /// The UI size row's left (-1, smaller) or right (1, bigger) arrow.
@@ -295,6 +302,7 @@ impl GameSettings {
             GRAPHICS if (SCREEN_TOP..SCREEN_TOP + 32.0).contains(&y) => {
                 SCREEN_RADIOS.iter().position(|&(radio, _)| (radio..radio + 90.0).contains(&x)).map_or(Hit::Window, |radio| Hit::Screen(radio == 0))
             }
+            GRAPHICS if contains([MAXIMIZED[0], SCREEN_TOP + MAXIMIZED[1] - 2.0], [MAXIMIZED_WIDTH, 16.0], [x, y]) => Hit::Maximized,
             _ => Hit::Window,
         })
     }
@@ -356,7 +364,8 @@ impl GameSettings {
         false
     }
 
-    /// A click. The sound and the switches change at once; the screen mode waits for Apply.
+    /// A click. The sound and the switches change at once (Start maximized too: it waits for the next start anyway);
+    /// the screen mode waits for Apply.
     pub fn click(&mut self, hit: Hit, sound: &mut Settings, graphics: &mut GraphicsSettings) -> Option<Action> {
         // The skin list shuts at any click but on itself.
         let list = self.list.take();
@@ -408,6 +417,10 @@ impl GameSettings {
             Hit::Screen(fullscreen) => {
                 self.fullscreen = fullscreen;
                 None
+            }
+            Hit::Maximized => {
+                graphics.start_maximized = !graphics.start_maximized;
+                Some(Action::Graphics)
             }
             Hit::Font(by) => {
                 graphics.font = text::stepped(text::choices(), &graphics.font, by).to_owned();
@@ -475,9 +488,15 @@ impl GameSettings {
                     }
                 }
             }
-            GRAPHICS => boxes.extend(
-                SCREEN_RADIOS.iter().enumerate().map(|(radio, &(x, _))| (format!("screen:{radio}"), place([x, PAGE_TOP + SCREEN_TOP + 12.0], [12.0, 12.0]))),
-            ),
+            GRAPHICS => {
+                boxes.extend(
+                    SCREEN_RADIOS
+                        .iter()
+                        .enumerate()
+                        .map(|(radio, &(x, _))| (format!("screen:{radio}"), place([x, PAGE_TOP + SCREEN_TOP + 12.0], [12.0, 12.0]))),
+                );
+                boxes.push(("start_maximized".into(), place([MAXIMIZED[0], PAGE_TOP + SCREEN_TOP + MAXIMIZED[1] + 1.0], [12.0, 12.0])));
+            }
             _ => {}
         }
         boxes
@@ -597,6 +616,9 @@ impl GameSettings {
                     layer.sprites.push((image, group([x, 12.0]), image.size));
                     layer.texts.push((worded(label), group([x + 17.0, 12.0]), black));
                 }
+                let check = &options.check[usize::from(graphics.start_maximized)];
+                layer.sprites.push((check, group([MAXIMIZED[0], MAXIMIZED[1] + 1.0]), check.size));
+                layer.texts.push((MAXIMIZED_TITLE.to_owned(), group([MAXIMIZED[0] + 17.0, MAXIMIZED[1]]), black));
             }
             _ => {}
         }
@@ -668,10 +690,10 @@ fn skins_in(root: &Path) -> Vec<String> {
     names
 }
 
-/// Reset: the sound and the effect switches back to their defaults (the screen mode stays).
+/// Reset: the sound and the effect switches back to their defaults (the screen mode and Start maximized stay).
 pub fn reset(sound: &mut Settings, graphics: &mut GraphicsSettings) {
     *sound = Settings::default();
-    *graphics = GraphicsSettings { fullscreen: graphics.fullscreen, ..GraphicsSettings::default() };
+    *graphics = GraphicsSettings { fullscreen: graphics.fullscreen, start_maximized: graphics.start_maximized, ..GraphicsSettings::default() };
 }
 
 /// The UI size row's words for a size of `rows`: the 4:3 screen the interface is as large as on.
@@ -830,6 +852,14 @@ mod tests {
         assert_eq!(window.hit(at([152.0, PAGE_TOP + SCREEN_TOP + 14.0])), Some(Hit::Screen(true)));
         window.click(Hit::Screen(true), &mut sound, &mut graphics);
         assert_eq!(window.click(Hit::Apply, &mut sound, &mut graphics), Some(Action::Screen(true)));
+        // Start maximized, under the radios, changes at once; Reset keeps it.
+        assert_eq!(window.hit(at([152.0, PAGE_TOP + SCREEN_TOP + MAXIMIZED[1] + 5.0])), Some(Hit::Maximized));
+        assert_eq!(window.hit(at([200.0, PAGE_TOP + SCREEN_TOP + MAXIMIZED[1] + 5.0])), Some(Hit::Maximized), "its words too");
+        assert_eq!(window.click(Hit::Maximized, &mut sound, &mut graphics), Some(Action::Graphics));
+        assert!(graphics.start_maximized);
+        assert!(window.button_boxes().iter().any(|(name, _)| name == "start_maximized"));
+        reset(&mut sound, &mut graphics);
+        assert!(graphics.start_maximized);
         assert_eq!(window.click(Hit::Reset, &mut sound, &mut graphics), Some(Action::AskReset));
         assert_eq!(window.click(Hit::CloseButton, &mut sound, &mut graphics), Some(Action::Close));
         assert!(!window.frame.open);

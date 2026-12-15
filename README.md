@@ -256,9 +256,9 @@ Set up https://github.com/kindraywind/rustnarok-client for me and get it running
    - **Windows**: Visual Studio's C++ build tools (MSVC) and DirectX 12 or Vulkan. Text is Tahoma, with Malgun Gothic
      for Hangul.
 
-   Settings (saved ID, sound, chat macros) and `crash.log` are kept in the settings folder listed under
-   [Install a release](#-install-a-release). CI builds, tests and lints on Linux; Windows was last checked by CI in
-   PR #128.
+   Settings (saved ID, sound, chat macros, the window's place, size and screen) and `crash.log` are kept in the
+   settings folder listed under [Install a release](#-install-a-release). CI builds, tests and lints on Linux; Windows
+   was last checked by CI in PR #128.
 2. **Game data**: put an official kRO `data.grf` (2024 data is what's tested) in the repository folder, or point
    `RUSTNAROK_CLIENT_GRF` at one. iRO's full client works too: point `RUSTNAROK_CLIENT_GRF` at its data.grf, and its
    `System` folder beside it is read. Windows that iRO's data has no pictures for (the bank, the

@@ -17,7 +17,8 @@
 //! the equipment window), `RUSTNAROK_CLIENT_SHOT_LOADING=1` (screenshot the loading screen instead of the game),
 //! `RUSTNAROK_CLIENT_ATTENDANCE=<file>` (the attendance check's event from that Lua file, not the data's CheckAttendance.lub),
 //! `RUSTNAROK_CLIENT_PACKAGES=<file>` (the package boxes from that Lua file, not the data's SelectPackageItem_Cln.lub),
-//! `RUSTNAROK_CLIENT_WINDOW=<width>x<height>` (the window's size at start in points, which is also the canvas, e.g. 1365x768 for 16:9),
+//! `RUSTNAROK_CLIENT_WINDOW=<width>x<height>` (the window's size at start in points, which is also the canvas, e.g. 1365x768 for 16:9;
+//! its saved place is then neither used nor changed),
 //! `RUSTNAROK_CLIENT_SKILLS=1` (open the skill window), `RUSTNAROK_CLIENT_SKILL=<id>:<level>` (use a skill 3 seconds in, on oneself
 //! if it needs a target), `RUSTNAROK_CLIENT_HOTKEYS=<slot>[,<slot>...]` (press those hotkeys, one a second from 3 seconds in),
 //! `RUSTNAROK_CLIENT_DEAL=buy|sell[:<row>:<amount>]` (answer a shop's question at once, and make that deal),
@@ -26,7 +27,8 @@
 //! `RUSTNAROK_CLIENT_TRADE=ask:<name>|accept` (ask that player for a deal, or take the first one asked),
 //! `RUSTNAROK_CLIENT_TRADE_GIVE=<item>:<amount>[,...][,z<zeny>]` (once a deal opens, put those in, lock and exchange),
 //! `RUSTNAROK_CLIENT_ROOM=window|make:<title>` (open the chat room maker with that title, or make the room),
-//! `RUSTNAROK_CLIENT_KEEP_WINDOWS=1` (under the test driver, keep the basic info and chat windows between runs as a player's are),
+//! `RUSTNAROK_CLIENT_KEEP_WINDOWS=1` (under the test driver, keep the basic info and chat windows, and the game window's place, between
+//! runs as a player's are),
 //! `RUSTNAROK_CLIENT_STATUS=1` (open the status window), `RUSTNAROK_CLIENT_CART=1` (open the cart),
 //! `RUSTNAROK_CLIENT_VEND=<name>:<price>` (when the vending skill goes off, sell the whole cart at that price),
 //! `RUSTNAROK_CLIENT_FRIEND=accept` (befriend whoever asks), `RUSTNAROK_CLIENT_GUILD=accept,window` (join the first guild that invites, open the guild window),
@@ -82,6 +84,7 @@ mod sound;
 mod talk;
 mod tick;
 mod versus;
+mod window_place;
 mod world;
 
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -3604,11 +3607,18 @@ fn toggle_big_minimap(game: &mut Game, gpu: &render::Gpu, grf: &Grf, exceptions:
     game.sync_esc();
 }
 
-/// Whether the basic info and chat windows are kept between runs: always for a player, and for a client the test
-/// driver runs (`RUSTNAROK_CLIENT_CONTROL`) only with the dev switch `RUSTNAROK_CLIENT_KEEP_WINDOWS`, so one
-/// scenario's windows don't move the next one's.
+/// Whether the basic info and chat windows, and the game window's place (`window_place`), are kept between runs: always
+/// for a player, and for a client the test driver runs (`RUSTNAROK_CLIENT_CONTROL`) only with the dev switch
+/// `RUSTNAROK_CLIENT_KEEP_WINDOWS`, so one scenario's windows don't move the next one's.
 pub(crate) fn keeps_windows() -> bool {
     !mcp::scripted() || std::env::var_os("RUSTNAROK_CLIENT_KEEP_WINDOWS").is_some()
+}
+
+/// The window's size the dev switch `RUSTNAROK_CLIENT_WINDOW=<width>x<height>` asks for, in logical pixels.
+fn window_size() -> Option<[u32; 2]> {
+    let size = std::env::var("RUSTNAROK_CLIENT_WINDOW").ok()?;
+    let (width, height) = size.split_once('x')?;
+    Some([width.trim().parse().ok()?, height.trim().parse().ok()?])
 }
 
 /// Where the player's settings file `name` is kept: Application Support on a Mac, %APPDATA% on Windows, the XDG config
@@ -4864,6 +4874,8 @@ struct App {
     music: HashMap<String, String>,
     /// /effect: effects are drawn and heard; off, they still play, unseen and silent.
     graphics: options::GraphicsSettings,
+    /// The window's place on the desktop, kept for the next run.
+    window_place: window_place::Kept,
     /// Keys to actions, from the game's hotkey tables and the player's UserKeys file.
     keybinds: shortcuts::Shortcuts,
     /// Print Screen writes the next frame here and keeps running.
@@ -4949,6 +4961,21 @@ struct App {
 }
 
 impl App {
+    /// The window moved, changed size, or went full screen or back: its place is noted for the next run
+    /// (`window_place`), and full screen too, as the graphics settings' screen mode, whichever way it was entered.
+    fn window_changed(&mut self) {
+        let Some(gpu) = &self.gpu else { return };
+        if !self.window_place.on() {
+            return;
+        }
+        self.window_place.observe(&gpu.window, Instant::now());
+        let fullscreen = gpu.window.fullscreen().is_some();
+        if fullscreen != self.graphics.fullscreen {
+            self.graphics.fullscreen = fullscreen;
+            self.graphics.save();
+        }
+    }
+
     /// A map's music, as mp3nametable.txt names it, or off the maps the title's (bgm\01.mp3).
     fn play_music(&mut self, map: Option<&str>) {
         let Some(audio) = &mut self.audio else { return };
@@ -5471,16 +5498,16 @@ impl ApplicationHandler<NetEvent> for App {
         if self.gpu.is_some() {
             return;
         }
-        // RUSTNAROK_CLIENT_WINDOW=<width>x<height> opens the window at another size (wide screens in tests).
-        let size = std::env::var("RUSTNAROK_CLIENT_WINDOW").ok().and_then(|size| {
-            let (width, height) = size.split_once('x')?;
-            Some(LogicalSize::new(width.parse().ok()?, height.parse().ok()?))
-        });
-        let attributes = Window::default_attributes()
-            .with_title("Ragnarok")
-            .with_inner_size(size.unwrap_or(LogicalSize::new(1024.0, 768.0)))
-            .with_min_inner_size(LogicalSize::new(512.0, 384.0))
-            .with_fullscreen(self.graphics.fullscreen.then_some(winit::window::Fullscreen::Borderless(None)));
+        // The place it had last time, on the displays there are now; at the dev switch's size, the first place.
+        // Start maximized (the Graphics page) maximises it whichever way it was left.
+        let mut place = self.window_place.place.clone();
+        if let Some(size) = window_size() {
+            place = window_place::Place { size, ..window_place::Place::default() };
+        }
+        place.maximized |= self.window_place.on() && self.graphics.start_maximized;
+        let [width, height] = window_place::MIN_SIZE;
+        let attributes = Window::default_attributes().with_title("Ragnarok").with_min_inner_size(LogicalSize::new(width, height));
+        let attributes = place.apply(attributes, event_loop.available_monitors(), self.graphics.fullscreen);
         #[cfg(target_os = "macos")]
         set_dock_icon();
         let gpu = Gpu::new(Arc::new(event_loop.create_window(attributes).expect("create window")));
@@ -5529,8 +5556,14 @@ impl ApplicationHandler<NetEvent> for App {
         }
         match event {
             WindowEvent::CloseRequested => event_loop.exit(),
-            WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => gpu.resize(),
-            WindowEvent::Moved(_) => gpu.moved(),
+            WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => {
+                gpu.resize();
+                self.window_place.touch();
+            }
+            WindowEvent::Moved(_) => {
+                gpu.moved();
+                self.window_place.touch();
+            }
             // Driven over the control socket: the real mouse and keyboard would stray into the commands.
             WindowEvent::CursorMoved { .. } | WindowEvent::CursorLeft { .. } | WindowEvent::MouseInput { .. } | WindowEvent::MouseWheel { .. }
                 if control::driven() => {}
@@ -5604,10 +5637,20 @@ impl ApplicationHandler<NetEvent> for App {
         }
     }
 
+    /// The place the window is left in is written for the next run.
+    fn exiting(&mut self, _: &ActiveEventLoop) {
+        self.window_changed();
+        self.window_place.save();
+    }
+
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
         if self.quitting {
             return event_loop.exit();
         }
+        if self.window_place.touched() {
+            self.window_changed();
+        }
+        self.window_place.settle(Instant::now());
         // A loading screen is up: load now.
         if self.loading.as_ref().is_some_and(|loading| loading.shown) {
             match self.loading.take().unwrap().target {
@@ -6076,6 +6119,7 @@ fn main() {
     set_ui_rows(graphics.ui_rows());
     let font = Font::named(&graphics.font);
     let keybinds = shortcuts::Shortcuts::load(&grf);
+    let window_place = window_place::Kept::load(keeps_windows() && window_size().is_none());
     let mut app = App {
         grf,
         job_names,
@@ -6129,6 +6173,7 @@ fn main() {
         sound,
         music,
         graphics,
+        window_place,
         keybinds,
         print_screen: None,
         shot_saved: None,
