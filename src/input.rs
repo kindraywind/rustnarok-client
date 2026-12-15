@@ -1994,8 +1994,11 @@ impl App {
             }
             Scene::Quit => {}
         }
+        // A trade's shot is tagged "[Trade_<partner>]" (msg 1832) at the front of its file name.
         if trade_shot {
-            self.request_screenshot();
+            let partner = if let Scene::Game(game) = &self.scene { game.trade_with.clone() } else { String::new() };
+            let tag = rustnarok_client::messages::fill(self.messages.get(trade::SHOT_TAG).map_or("", String::as_str), &[&partner]);
+            self.request_screenshot(&tag);
         }
     }
 
@@ -4008,13 +4011,13 @@ impl App {
         }
     }
 
-    /// The next frame goes to ScreenShot/screen<server><NNN>.jpg in the folder the client runs in.
+    /// The next frame goes to ScreenShot/<tag>screen<server><NNN>.jpg in the folder the client runs in.
     // ponytail: "next to the client" taken as the folder it runs in (where its data is), not the executable's.
-    pub(crate) fn request_screenshot(&mut self) {
+    pub(crate) fn request_screenshot(&mut self, tag: &str) {
         let server = self.account.as_ref().and_then(|account| account.char_servers.get(self.char_server)).map(|server| server.name.clone()).unwrap_or_default();
         let folder = std::path::Path::new(screenshot::FOLDER);
         let _ = std::fs::create_dir_all(folder);
-        self.print_screen = Some(screenshot::next_path(folder, &server));
+        self.print_screen = Some(screenshot::next_path(folder, tag, &server));
     }
 
     /// The shortcut this key fires, if it has one. A repeat fires only for the key pressed last.
@@ -4049,7 +4052,7 @@ impl App {
             return true;
         }
         if fired == shortcuts::Action::Screenshot {
-            self.request_screenshot();
+            self.request_screenshot("");
             return true;
         }
         // Ctrl+Tab: nothing indoors or while the world map is open.
@@ -4255,7 +4258,7 @@ impl App {
             }
         };
         if shot {
-            self.request_screenshot();
+            self.request_screenshot("");
             return;
         }
         if event.state != ElementState::Pressed || event.logical_key == Key::Named(NamedKey::PrintScreen) {
