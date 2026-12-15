@@ -600,9 +600,9 @@ impl Talks {
         }
     }
 
-    /// Where the windows not held are (x, y, width, height): what /window docks others to.
-    pub fn dock_rects(&self) -> impl Iterator<Item = [f32; 4]> + '_ {
-        self.windows.iter().filter(|talk| !talk.frame.dragging()).map(|talk| talk.frame.rect(talk.size[1]))
+    /// Each window's frame and its height: what /window docks others to.
+    pub fn frames(&self) -> impl Iterator<Item = (&Frame, f32)> + '_ {
+        self.windows.iter().map(|talk| (&talk.frame, talk.size[1]))
     }
 
     /// Lets go of a held window; the next one opens where it was left.

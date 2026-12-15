@@ -11,7 +11,7 @@ use crate::window::{self, Chrome, Frame, TITLE_HEIGHT};
 use crate::{Layer, UI, contains, offset};
 
 // ponytail: the game's size comes from GetWindowInfo(0x9c), which this data lacks; 436 fits the layout.
-const SIZE: [f32; 2] = [436.0, 432.0];
+pub const SIZE: [f32; 2] = [436.0, 432.0];
 const TITLE: usize = 1494;
 /// The tabs at (3, 20): the table each lists, its label, and words for an empty label.
 const TABS: [(u8, usize, &str); 4] = [(1, 1491, "Hotkey Bar"), (4, 3595, "Hotkey Bar 2"), (2, 1492, "Interface"), (3, 1493, "Macros")];

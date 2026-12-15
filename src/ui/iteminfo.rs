@@ -11,7 +11,7 @@ use rustnarok_client::text::Font;
 use crate::inventory::{self, CardNames};
 use crate::links::{self, LinkedLines};
 use crate::render::{Gpu, Texture};
-use crate::window::Chrome;
+use crate::window::{self, Chrome};
 use crate::{Layer, UI, contains, offset, pickup};
 
 const WIDTH: f32 = 280.0;
@@ -458,6 +458,11 @@ impl ItemWindow {
         [self.position[0], self.position[1], WIDTH, self.total()]
     }
 
+    /// Held by its top band.
+    pub fn dragging(&self) -> bool {
+        self.drag.is_some()
+    }
+
     /// How many slots the item has.
     fn slots(&self, items: &HashMap<u32, ItemInfo>) -> usize {
         items.get(&self.shown.item).filter(|_| self.shown.identified).map_or(0, |info| usize::from(info.slots.min(4)))
@@ -558,10 +563,11 @@ impl ItemWindow {
         self.resizing = Some((cursor[1], self.height));
     }
 
-    /// Follows the pointer: the window by its top band, or its height by the grip (the width stays 280).
+    /// Follows the pointer: the window by its top band (`window::dragged_to`), or its height by the grip (the width
+    /// stays 280).
     pub fn drag_to(&mut self, cursor: [f32; 2]) {
         if let Some(grab) = self.drag {
-            self.position = offset(cursor, grab.map(|value| -value));
+            self.position = window::dragged_to(offset(cursor, grab.map(|value| -value)), [WIDTH, self.total()]);
         }
         if let Some((from, height)) = self.resizing {
             let least = if self.shown.has_strip() { LEAST_WITH_STRIP } else { BASE_HEIGHT };
@@ -822,8 +828,12 @@ impl CardView {
 
     pub fn drag_to(&mut self, cursor: [f32; 2]) {
         if let Some(grab) = self.drag {
-            self.position = offset(cursor, grab.map(|value| -value));
+            self.position = window::dragged_to(offset(cursor, grab.map(|value| -value)), CARD_VIEW);
         }
+    }
+
+    pub fn dragging(&self) -> bool {
+        self.drag.is_some()
     }
 
     pub fn drop_drag(&mut self) -> bool {
@@ -1054,6 +1064,14 @@ mod tests {
         // Where it comes back to: as saved, or the game's spot when that's off the screen.
         assert_eq!(restored_place([300.0, 200.0], [1024.0, 768.0]), [300.0, 200.0]);
         assert_eq!(restored_place([1500.0, 200.0], [1024.0, 768.0]), [472.0, 201.0]);
+        // Held, it follows the pointer as framed windows do: an edge within 10 px of the screen's goes flush.
+        let mut window = window;
+        window.start_drag(at([70.0, 5.0]));
+        assert!(window.dragging());
+        window.drag_to([76.0, 305.0]);
+        assert_eq!(window.position, [0.0, 300.0]);
+        window.drag_to([176.0, 305.0]);
+        assert_eq!(window.position, [106.0, 300.0]);
     }
 
     #[test]

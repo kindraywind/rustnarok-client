@@ -22,8 +22,8 @@ const LIST_POSITION: [f32; 2] = [140.0, 90.0];
 const LETTER_POSITION: [f32; 2] = [460.0, 100.0];
 const COMPOSE_POSITION: [f32; 2] = [490.0, 140.0];
 /// The backgrounds' sizes (bg_rodex_list.bmp, bg_rodex_read.bmp) and the new-mail icon's.
-const LIST_SIZE: [f32; 2] = [309.0, 416.0];
-const LETTER_SIZE: [f32; 2] = [300.0, 400.0];
+pub const LIST_SIZE: [f32; 2] = [309.0, 416.0];
+pub const LETTER_SIZE: [f32; 2] = [300.0, 400.0];
 const NOTICE_SIZE: [f32; 2] = [43.0, 43.0];
 const ROWS: usize = 6;
 const ROW_TOP: f32 = 113.0;

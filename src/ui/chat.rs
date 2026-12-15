@@ -2494,7 +2494,7 @@ pub struct Settings {
 }
 
 const SETTINGS_WIDTH: f32 = 280.0;
-const SETTINGS_HEIGHT: f32 = 200.0;
+pub const SETTINGS_HEIGHT: f32 = 200.0;
 const SETTINGS_ROW: f32 = 20.0;
 const SETTINGS_TOP: f32 = TITLE_HEIGHT + 5.0;
 const SETTINGS_SHOWN: usize = 8;
