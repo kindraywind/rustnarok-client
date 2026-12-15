@@ -1,5 +1,5 @@
 {
-  "about": "The tab settings window's picked row (issue #1587): the row the pointer rests on gets a 240x20 box, 1 px in the skin's colour around white, from 3 px over its text; a press picks the row too and the box stays when the pointer leaves the window. Opened for Public, the pointer rests on Whisper, then Party is pressed (unticked); switching the window to the Battle tab keeps the box on Party; resting on the title bar drops it. Party is ticked again and the window closed at the end.",
+  "about": "The tab settings window's picked row (issue #1587): the row the pointer rests on gets a 240x20 box, 1 px in the skin's colour around white, from 3 px over its text; a press picks the row too and the box stays when the pointer leaves the window. Opened for Public, the pointer rests on Whisper, then Party is pressed (unticked); switching the window to the Battle tab keeps the box on Party; resting on the title bar drops it. Party is ticked again and the window closed at the end. The window's frame (issue #1609): itemwin_left/right strips in 8 px pieces down its sides, a 1 px grey line at x 18 left of the icons, and the plain 21 px footer along its bottom under the all-on box.",
   "account": "",
   "slot": 0,
   "steps": [
