@@ -1,0 +1,28 @@
+{
+  "about": "The cash shop button (issue #1585): on every map but new_event a 43 x 43 button (basic_interface\\nc_cashshop.bmp) stands 187 px left of the right edge and 16 down; a click on it opens the cash shop (0x0b6d). /cashshop hides or shows it, saved and on unless turned off, with no chat line. Main had no button, and /cashshop opened the shop.",
+  "account": "",
+  "slot": 0,
+  "steps": [
+    {"say": "@warp izlude 128 110"}, {"settle": 1500},
+    {"expect": {"state": {"player.cell": [128, 110], "switches.cashshop": true}, "button": {"name": "cashshop", "box": [837.0, 16.0, 43.0, 43.0]}}},
+    {"move": [700, 500]},
+    {"shot": "button", "crop": [700, 0, 1024, 140], "threshold": 5},
+    {"click_on": {"button": "cashshop"}},
+    {"wait_for": {"sent": "0x0b6d", "ms": 2000}},
+    {"wait_for": {"packet": "0x0b6e", "ms": 5000}},
+    {"wait": 400},
+    {"expect": {"windows_open": ["CashShop"]}},
+    {"click_on": {"button": "cashshop_close"}},
+    {"wait": 300},
+    {"expect": {"windows_closed": ["CashShop"]}},
+    {"type": "/cashshop"}, {"key": "Enter"}, {"wait": 300},
+    {"expect": {"state": {"switches.cashshop": false}, "no_target": {"button": "cashshop"}, "windows_closed": ["CashShop"]}},
+    {"move": [700, 500]},
+    {"shot": "button-hidden", "crop": [700, 0, 1024, 140], "threshold": 5},
+    {"click": [858, 37]},
+    {"wait": 500},
+    {"expect": {"windows_closed": ["CashShop"]}},
+    {"type": "/cashshop"}, {"key": "Enter"}, {"wait": 300},
+    {"expect": {"state": {"switches.cashshop": true}, "button": {"name": "cashshop"}}}
+  ]
+}

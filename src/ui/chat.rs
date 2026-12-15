@@ -2753,9 +2753,7 @@ pub enum Command {
     Ranking(u16),
     /// /am, /automsg: the away message on (its box opens) or off.
     Away,
-    /// /cashshop: the cash shop; /battleground: the battleground queue, open or closed. The game opens them from
-    /// elsewhere than the menu.
-    // ponytail: the commands' names are ours.
+    /// /cashshop: the cash shop button shown or hidden.
     CashShop,
     /// /eqopen: whether others may see our equipment, flipped (as the equipment window's box).
     ShowEquipment,
@@ -2784,6 +2782,8 @@ pub enum Command {
         stat: u16,
         amount: u16,
     },
+    /// /battleground: the battleground queue, open or closed. The game opens it from elsewhere than the menu.
+    // ponytail: the command's name is ours.
     BattleQueue,
     /// /q: leave the chat room we're in. /chat: the room maker, as Alt+C opens it.
     LeaveRoom,

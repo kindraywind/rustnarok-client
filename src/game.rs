@@ -77,6 +77,8 @@ pub(crate) enum Top {
     Refine,
     RouletteIcon,
     GoldPc,
+    /// The cash shop button.
+    CashShopButton,
     ConfirmDeal,
     MakingMaterial,
     ItemMerge,
@@ -923,6 +925,7 @@ impl Game {
             esc(Roulette, self.roulette.as_ref().is_some_and(|window| window.hit(cursor).is_some())),
             esc(MonsterInfo, self.monster_window.as_ref().is_some_and(|window| window.hit(cursor).is_some())),
             roulette::icon_hit(cursor).then_some(Top::RouletteIcon),
+            self.cashshop_button_at(cursor).then_some(Top::CashShopButton),
             self.gold_pc.as_ref().is_some_and(|window| window.covers(cursor)).then_some(Top::GoldPc),
             esc(Achievements, self.achievement_window.covers(cursor)),
             esc(Quests, self.quest_window.covers(cursor)),
@@ -3157,8 +3160,12 @@ impl Game {
                 }
                 Ok(())
             }
+            // /cashshop shows or hides the cash shop button, saying nothing; with no button (new_event) it does nothing.
             chat::Command::CashShop => {
-                let _ = self.session.open_cashshop(0);
+                if cashshop::has_button(&map_key(&self.map)) {
+                    self.cashshop_button = !self.cashshop_button;
+                    save_switch("cashshop", self.cashshop_button);
+                }
                 Ok(())
             }
             // The battleground queue; while queued, how many wait is asked again.
@@ -4091,6 +4098,15 @@ impl Game {
             Panel::HomunculusSkills => self.homunculus.is_some() && self.homunculus_skill_list.frame.open,
             Panel::Cutin => self.cutin.is_some(),
         }
+    }
+
+    /// The cash shop button, when it shows: on a map that has it, with /cashshop on.
+    pub(crate) fn cashshop_button(&self) -> Option<[f32; 4]> {
+        (self.cashshop_button && cashshop::has_button(&map_key(&self.map))).then(|| cashshop::button_box(screen()))
+    }
+
+    fn cashshop_button_at(&self, cursor: [f32; 2]) -> bool {
+        self.cashshop_button().is_some_and(|[x, y, width, height]| contains([x, y], [width, height], cursor))
     }
 
     /// Token of Siegfried (or Light of Regene): the dead menu offers standing up here.
