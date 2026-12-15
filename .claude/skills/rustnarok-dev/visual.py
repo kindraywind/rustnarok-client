@@ -65,8 +65,8 @@ characters' names, so a scenario runs on anyone's server;
 "{stamp}" a token of this run, and "{fresh}" (in "env" values: {"RUSTNAROK_CLIENT_SETTINGS": "{fresh}"}) a new empty temporary
 folder each time, removed when the scenario ends. Any other `{word}` fails the scenario before it launches.
 {"bmp": {"path": "emblem/x.bmp", "size": [24, 24]}} writes a plain one-colour BMP there, under the repository (where the
-client runs), for a file the client should pick up (a guild emblem); {"remove": "emblem/x.bmp"} deletes it, and its
-folder once empty.
+client runs), for a file the client should pick up (a guild emblem); {"gif": {"path": "emblem/x.gif", "size": [24, 24]}}
+the same as a one-colour GIF (orange, made with Pillow); {"remove": "emblem/x.bmp"} deletes it, and its folder once empty.
 {"relaunch": true} quits the client and starts it again as the same player with the same settings folder (what the client
 keeps between runs).
 Each scenario starts a fresh client; the clock is paused for every shot so frames repeat.
@@ -467,9 +467,18 @@ def write_bmp(path, width, height, color=(40, 120, 200)):
         file.write(header + info + pixels)
 
 
+def write_gif(path, width, height, color=(200, 100, 40)):
+    """A GIF of one colour, its logical screen width x height."""
+    from PIL import Image
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    Image.new("RGB", (width, height), color).save(path, "GIF")
+
+
 def step_on_client(action, shots_dir, name):
     if "bmp" in action:
         return write_bmp(repo_file(action["bmp"]["path"]), *action["bmp"]["size"])
+    if "gif" in action:
+        return write_gif(repo_file(action["gif"]["path"]), *action["gif"]["size"])
     if "remove" in action:
         path = repo_file(action["remove"])
         if os.path.exists(path):

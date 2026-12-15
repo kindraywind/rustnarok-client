@@ -851,10 +851,10 @@ pub fn decode_emblem(data: &[u8]) -> Option<RgbaImage> {
     decode_emblem_file(&bmp)
 }
 
-/// An emblem as the web server gives it: the BMP file itself.
-// ponytail: BMP only; rathena's web server also keeps GIF emblems, which need the image crate's gif feature.
-pub fn decode_emblem_file(bmp: &[u8]) -> Option<RgbaImage> {
-    let image = image::load_from_memory_with_format(bmp, image::ImageFormat::Bmp).ok()?;
+/// An emblem as the web server gives it: the BMP or GIF file itself (told apart by its first bytes).
+pub fn decode_emblem_file(file: &[u8]) -> Option<RgbaImage> {
+    let format = if file.starts_with(b"GIF") { image::ImageFormat::Gif } else { image::ImageFormat::Bmp };
+    let image = image::load_from_memory_with_format(file, format).ok()?;
     Some(crate::render::key_out(image.to_rgba8()))
 }
 
@@ -879,9 +879,7 @@ pub const CANT_REGISTER: usize = 3587;
 /// The most an emblem file may weigh: rathena's web server takes no more.
 const EMBLEM_FILE_MOST: usize = 50_000;
 
-/// The emblems in `folder` to offer, by name, sorted.
-// ponytail: BMP only. GIFs could go up too, but this client draws BMP emblems only (`decode_emblem_file`), so its own
-// player would see nothing; list them once the image crate's gif feature is in.
+/// The emblems in `folder` to offer, by name, sorted: its BMP and GIF files.
 pub fn emblem_files(folder: &std::path::Path) -> Vec<String> {
     let mut names: Vec<String> = std::fs::read_dir(folder)
         .into_iter()
@@ -889,17 +887,27 @@ pub fn emblem_files(folder: &std::path::Path) -> Vec<String> {
         .flatten()
         .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_file()))
         .filter_map(|entry| entry.file_name().into_string().ok())
-        .filter(|name| name.rsplit_once('.').is_some_and(|(_, extension)| extension.eq_ignore_ascii_case("bmp")))
+        .filter(|name| image_type(name).is_some())
         .collect();
     names.sort();
     names
 }
 
-/// Whether a picked file may go up: a BMP of exactly 24 x 24 (by its header) and no heavier than the web server takes;
-/// else the box to show.
-pub fn emblem_refusal(file: &[u8]) -> Option<usize> {
+/// An emblem file's type for the upload, from its name as the game takes it: the extension in capitals, "BMP" or "GIF".
+pub fn image_type(name: &str) -> Option<&'static str> {
+    let (_, extension) = name.rsplit_once('.')?;
+    ["BMP", "GIF"].into_iter().find(|kind| extension.eq_ignore_ascii_case(kind))
+}
+
+/// Whether a picked file of that type may go up: exactly 24 x 24 (by its header: a BMP's at 18 and 22, a GIF's logical
+/// screen at 6 and 8) and no heavier than the web server takes; else the box to show.
+pub fn emblem_refusal(file: &[u8], kind: &str) -> Option<usize> {
     let number = |at: usize| file.get(at..at + 4).map(|bytes| i32::from_le_bytes(bytes.try_into().unwrap()));
-    let square = file.starts_with(b"BM") && number(18) == Some(24) && number(22).map(i32::abs) == Some(24);
+    let short = |at: usize| file.get(at..at + 2).map(|bytes| u16::from_le_bytes(bytes.try_into().unwrap()));
+    let square = match kind {
+        "GIF" => file.starts_with(b"GIF") && short(6) == Some(24) && short(8) == Some(24),
+        _ => file.starts_with(b"BM") && number(18) == Some(24) && number(22).map(i32::abs) == Some(24),
+    };
     (!square || file.len() > EMBLEM_FILE_MOST).then_some(CANT_REGISTER)
 }
 
@@ -922,16 +930,16 @@ pub fn uploaded(body: &[u8]) -> Uploaded {
     }
 }
 
-/// The upload's form: the master's account and token, the world, the guild, the file and its type.
-fn upload_fields(auth: &crate::booking::Auth, guild: u32, file: Vec<u8>) -> [(&'static str, Vec<u8>); 6] {
+/// The upload's form: the master's account and token, the world, the guild, the file and its type ("BMP" or "GIF").
+fn upload_fields(auth: &crate::booking::Auth, guild: u32, file: Vec<u8>, kind: &str) -> [(&'static str, Vec<u8>); 6] {
     let [account, token, world, guild] = emblem_fields(auth, guild).map(|(name, value)| (name, value.into_bytes()));
-    [account, token, world, guild, ("Img", file), ("ImgType", b"BMP".to_vec())]
+    [account, token, world, guild, ("Img", file), ("ImgType", kind.as_bytes().to_vec())]
 }
 
 /// Uploads the guild's new emblem to rathena's web server (`/emblem/upload`), the master only. A refusal (rathena
 /// answers 400) reads as `Nothing`. It waits on the network: call it off the frame.
-pub fn upload_emblem(address: &str, auth: &crate::booking::Auth, guild: u32, file: Vec<u8>) -> Uploaded {
-    crate::booking::post(address, "/emblem/upload", &upload_fields(auth, guild, file)).map_or(Uploaded::Nothing, |body| uploaded(&body))
+pub fn upload_emblem(address: &str, auth: &crate::booking::Auth, guild: u32, file: Vec<u8>, kind: &str) -> Uploaded {
+    crate::booking::post(address, "/emblem/upload", &upload_fields(auth, guild, file, kind)).map_or(Uploaded::Nothing, |body| uploaded(&body))
 }
 
 /// A cell of the grid (column, row 0 the header): (5 + Σ(w + 1), 46 + 19·row, w, 18), kept inside the grid.
@@ -1727,24 +1735,53 @@ mod tests {
         for name in ["b.bmp", "A.BMP", "c.gif", "notes.txt"] {
             std::fs::write(folder.join(name), b"").unwrap();
         }
-        assert_eq!(emblem_files(&folder), ["A.BMP", "b.bmp"]);
+        assert_eq!(emblem_files(&folder), ["A.BMP", "b.bmp", "c.gif"]);
         std::fs::remove_dir_all(&folder).unwrap();
+        // The type is the name's extension in capitals; other files have none.
+        assert_eq!(["a.bmp", "b.Gif", "c.png", "bmp"].map(image_type), [Some("BMP"), Some("GIF"), None, None]);
         // Exactly 24 x 24 (top-down too), a BMP, and no more than 50,000 bytes.
-        assert_eq!(emblem_refusal(&bmp(24, 24, 1728)), None);
-        assert_eq!(emblem_refusal(&bmp(24, -24, 1728)), None);
+        assert_eq!(emblem_refusal(&bmp(24, 24, 1728), "BMP"), None);
+        assert_eq!(emblem_refusal(&bmp(24, -24, 1728), "BMP"), None);
         for refused in [bmp(32, 32, 3072), bmp(24, 23, 1728), bmp(24, 24, 50_000), b"GIF89a".to_vec(), b"BM".to_vec()] {
-            assert_eq!(emblem_refusal(&refused), Some(CANT_REGISTER));
+            assert_eq!(emblem_refusal(&refused, "BMP"), Some(CANT_REGISTER));
         }
         let mut gif_named_bmp = bmp(24, 24, 1728);
         gif_named_bmp[..2].copy_from_slice(b"GI");
-        assert_eq!(emblem_refusal(&gif_named_bmp), Some(CANT_REGISTER));
+        assert_eq!(emblem_refusal(&gif_named_bmp, "BMP"), Some(CANT_REGISTER));
+        // A GIF: its logical screen 24 x 24, no more than 50,000 bytes; a BMP named .gif is refused.
+        assert_eq!(emblem_refusal(&gif(24, 24, 100), "GIF"), None);
+        for refused in [gif(32, 32, 100), gif(24, 23, 100), gif(24, 24, 50_000), bmp(24, 24, 1728), b"GIF89a".to_vec()] {
+            assert_eq!(emblem_refusal(&refused, "GIF"), Some(CANT_REGISTER));
+        }
+    }
+
+    /// A GIF's header with this logical screen, and `rest` bytes after it.
+    fn gif(width: u16, height: u16, rest: usize) -> Vec<u8> {
+        let mut file = b"GIF89a".to_vec();
+        file.extend(width.to_le_bytes());
+        file.extend(height.to_le_bytes());
+        file.extend(vec![0; 3 + rest]);
+        file
+    }
+
+    #[test]
+    fn draws_a_gif_emblem() {
+        use super::*;
+        let mut picture = image::RgbaImage::from_pixel(24, 24, image::Rgba([255, 0, 0, 255]));
+        picture.put_pixel(1, 0, image::Rgba([255, 0, 255, 255]));
+        let mut file = Vec::new();
+        image::codecs::gif::GifEncoder::new(&mut file).encode_frame(image::Frame::new(picture)).unwrap();
+        assert!(file.starts_with(b"GIF"));
+        let image = decode_emblem_file(&file).unwrap();
+        // Its own size, and magenta keyed out as in a BMP emblem.
+        assert_eq!((image.dimensions(), image.get_pixel(0, 0).0, image.get_pixel(1, 0).0[3]), ((24, 24), [255, 0, 0, 255], 0));
     }
 
     #[test]
     fn uploads_an_emblem_and_reads_the_answer() {
         use super::*;
         let auth = crate::booking::Auth { account: 2000001, token: "0123456789abcdef".into(), world: "rAthena".into() };
-        let fields = upload_fields(&auth, 7, vec![b'B', b'M', 0, 0xFF]);
+        let fields = upload_fields(&auth, 7, vec![b'B', b'M', 0, 0xFF], "BMP");
         let names = fields.each_ref().map(|(name, _)| *name);
         assert_eq!(names, ["AID", "AuthToken", "WorldName", "GDID", "Img", "ImgType"]);
         assert_eq!(
@@ -1754,6 +1791,7 @@ mod tests {
         // The file goes into the form as it is, bytes no text could hold included.
         let body = crate::booking::form(&fields, "x");
         assert!(body.windows(8).any(|window| window == b"\r\nBM\0\xFF\r\n"));
+        assert_eq!(upload_fields(&auth, 7, b"GIF89a".to_vec(), "GIF")[5].1, b"GIF");
         assert_eq!(uploaded(br#"{"Type":1,"version":3}"#), Uploaded::Version(3));
         assert_eq!([2, 3, 4].map(|kind| uploaded(format!(r#"{{"Type":{kind}}}"#).as_bytes())), [Uploaded::Busy, Uploaded::Busy, Uploaded::Busy]);
         for nothing in [&br#"{"Type":0}"#[..], b"Error", br#"{"Type":1}"#] {

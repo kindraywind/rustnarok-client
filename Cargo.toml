@@ -14,7 +14,7 @@ encoding_rs = "0.8"
 etagere = "0.3"
 flate2 = "1"
 fontdue = "0.9.4"
-image = { version = "0.25", default-features = false, features = ["bmp", "jpeg", "png", "tga"] }
+image = { version = "0.25", default-features = false, features = ["bmp", "gif", "jpeg", "png", "tga"] }
 lunify = "2"
 mlua = { version = "0.12", features = ["lua51", "vendored"] }
 pollster = "1.0"
