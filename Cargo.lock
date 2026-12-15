@@ -1940,7 +1940,7 @@ dependencies = [
 
 [[package]]
 name = "rustnarok-client"
-version = "0.6.1"
+version = "0.7.0"
 dependencies = [
  "arboard",
  "bytemuck",
