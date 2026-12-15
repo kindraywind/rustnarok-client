@@ -32,7 +32,7 @@ pub struct GraphicsSettings {
     pub min_effect: bool,
     /// Full screen (the Graphics page's screen mode).
     pub fullscreen: bool,
-    /// The window opens maximised whichever way it was left (the Graphics page's Start maximized; `window_place`).
+    /// The window opens maximised whichever way it was left (the Extras' Start maximized; `window_place`).
     pub start_maximized: bool,
     /// /fog: the map's depth fog.
     pub fog: bool,

@@ -2430,6 +2430,8 @@ fn game_state(app: &App, game: &Game) -> Value {
         "canvas": crate::screen(),
         "music": app.sound.on[0], "music_volume": app.sound.volume[0], "effects_sound": app.sound.on[1], "effects": app.graphics.effects_on,
         "aura_off": app.graphics.aura_off, "tab": game.settings_window.as_ref().map(|window| window.tab),
+        // The Extras page's first row shown (0 unscrolled).
+        "extras_first": game.settings_window.as_ref().map(|window| window.extras_first),
         "monster_hp": app.graphics.monster_hp, "monster_level": app.graphics.monster_level, "far_zoom": app.graphics.far_zoom,
         "item_options": app.graphics.item_options, "cooldown_numbers": app.graphics.cooldown_numbers, "exp_hundredths": app.graphics.exp_hundredths,
         "kill_exp": app.graphics.kill_exp, "ui_scale": app.graphics.ui_scale, "ui_size": app.graphics.ui_size,

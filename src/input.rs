@@ -3066,6 +3066,7 @@ impl App {
                     | game.merge.as_mut().is_some_and(merge::Merge::drop_drag)
                     | game.storage_log.as_mut().is_some_and(storage_log::Log::drop_drag)
                     | game.package_pick.as_mut().is_some_and(|pick| pick.thumb.stop())
+                    | game.settings_window.as_mut().is_some_and(game_settings::GameSettings::drop_thumb)
                     | game.shortcuts_window.as_mut().is_some_and(shortcut_window::ShortcutWindow::drop_drag)
                     | game.mercenary_skill_list.drop_drag()
                     | game.homunculus_skill_list.drop_drag()

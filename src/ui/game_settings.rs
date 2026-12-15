@@ -1,7 +1,8 @@
 //! Game Settings (2374): one 400×350 window, centred and made fresh each time it opens, with the game's five tabs and
 //! this client's Extras. Basic has the music and effect sound rows, Effect the effect switches this client has,
-//! Control the Quick Slots switch, Graphics the screen mode and Start maximized; Other stays empty here. Extras has switches the game
-//! doesn't have, all off at first, the UI scale's size and the font the text is drawn in.
+//! Control the Quick Slots switch, Graphics the screen mode; Other stays empty here. Extras has switches the game doesn't
+//! have, all off at first, the UI scale's size and the font the text is drawn in, more rows than its page shows: they
+//! scroll.
 
 use std::path::{Path, PathBuf};
 
@@ -11,7 +12,7 @@ use rustnarok_client::text::{self, Font};
 use crate::options::{self, GraphicsSettings};
 use crate::render::{Gpu, Texture};
 use crate::sound::{MAX_VOLUME, Settings};
-use crate::window::{self, Chrome, Frame, TITLE_HEIGHT};
+use crate::window::{self, Chrome, Frame, ScrollBar, TITLE_HEIGHT, Thumb};
 use crate::{Layer, UI, contains};
 
 pub const SIZE: [f32; 2] = [400.0, 350.0];
@@ -79,7 +80,7 @@ const OFF: (usize, &str) = (4148, "Off");
 /// The Effect page's rows, 387×26 from page y 1: the switch at (8, 5), the title at (47, 6), the description 252
 /// wide at (138, 6).
 const ROW: f32 = 26.0;
-/// The Extras page's rows are shorter, so its switches and the two value rows fit the page.
+/// The Extras page's rows are shorter, 14 of them on the page (`EXTRA_SHOWN`); the rest scroll.
 const EXTRA_ROW: f32 = 20.0;
 const SWITCH: [f32; 2] = [8.0, 5.0];
 const ROW_TITLE: f32 = 47.0;
@@ -102,7 +103,7 @@ const SWITCHES: [(Worded, Worded); 5] = [
 /// the quick slot window. Its words are ours; the game's come from GameSettings.lub, which this data lacks.
 const CONTROL_ROWS: [(&str, &str); 1] = [("Quick Slots", "The two quick slots in a window of their own")];
 /// The Extras page's rows, laid out as the Effect page's: title and description (`extras`, `extra`).
-const EXTRA_ROWS: [(&str, &str); 12] = [
+const EXTRA_ROWS: [(&str, &str); 13] = [
     ("Monster HP", "A hurt monster's HP in numbers under its bar"),
     ("Monster level", "A monster's level after its name"),
     ("Far zoom", "The camera goes out much further"),
@@ -115,6 +116,7 @@ const EXTRA_ROWS: [(&str, &str); 12] = [
     ("WASD walk", "W A S D walk while battle mode's chat is shut"),
     ("Wheel target", "The wheel picks a monster; Ctrl+wheel zooms"),
     ("Target ring", "A ring under the monster being attacked"),
+    ("Start maximized", "The window opens maximized at each start"),
 ];
 /// The Extras rows under the switches, each a value between a left and a right arrow that step through its choices:
 /// the UI scale's size (`options::UI_SIZES`, the right arrow a bigger interface), then the font's name
@@ -123,18 +125,20 @@ const SIZE_ROW: usize = EXTRA_ROWS.len();
 const SIZE_TITLE: &str = "UI size";
 const FONT_ROW: usize = SIZE_ROW + 1;
 const FONT_TITLE: &str = "Font";
+/// The Extras page's rows (the switches, the UI size and the font), the 14 its page shows from the one scrolled to, and
+/// its scroll bar at the page's right inside the outline: the descriptions and the value rows' arrows end the bar's
+/// width sooner than the Effect page's.
+const EXTRA_LINES: usize = FONT_ROW + 1;
+const EXTRA_SHOWN: usize = 14;
+const BAR_X: f32 = SIZE[0] - 1.0 - ScrollBar::WIDTH;
+const EXTRA_TEXT_WIDTH: f32 = ROW_TEXT_WIDTH - ScrollBar::WIDTH;
 const FONT_LESS: f32 = ROW_TEXT;
-const FONT_MORE: f32 = ROW_TEXT + ROW_TEXT_WIDTH - ARROW;
+const FONT_MORE: f32 = ROW_TEXT + EXTRA_TEXT_WIDTH - ARROW;
 /// The screen mode group, Graphics page y 160: "Screen mode", the Full screen and Window radios at (150, 12) and
 /// (270, 12), their labels 17 px right.
 const SCREEN_TOP: f32 = 160.0;
 const SCREEN_TITLE: (usize, &str) = (4183, "Screen mode");
 const SCREEN_RADIOS: [(f32, (usize, &str)); 2] = [(150.0, (4184, "Full screen")), (270.0, (4185, "Window"))];
-/// This client's Start maximized under them, in the group at (150, 36): its box, its words 17 px right (under the Full
-/// screen radio's). It takes effect at the next start.
-const MAXIMIZED: [f32; 2] = [150.0, 36.0];
-const MAXIMIZED_WIDTH: f32 = 120.0;
-const MAXIMIZED_TITLE: &str = "Start maximized";
 /// Reset asks first.
 pub const RESET_ASKS: usize = 3166;
 
@@ -184,8 +188,8 @@ pub enum Hit {
     Switch(usize),
     /// A screen mode radio: full screen or not.
     Screen(bool),
-    /// The Start maximized box.
-    Maximized,
+    /// The Extras page's scroll bar.
+    Bar,
     /// The font row's left (-1) or right (1) arrow.
     Font(isize),
     /// The UI size row's left (-1, smaller) or right (1, bigger) arrow.
@@ -223,6 +227,9 @@ pub struct GameSettings {
     skins: Vec<String>,
     /// The skin list while it's open: the rows scrolled past.
     list: Option<usize>,
+    /// The Extras page's first row shown, and its scroll bar's thumb while held.
+    pub extras_first: usize,
+    thumb: Thumb,
 }
 
 impl GameSettings {
@@ -230,7 +237,13 @@ impl GameSettings {
     pub fn new(screen: [f32; 2], fullscreen: bool) -> Self {
         let mut frame = Frame::new([((screen[0] - SIZE[0]) / 2.0).floor(), ((screen[1] - SIZE[1]) / 2.0).floor()], SIZE[0]);
         frame.open = true;
-        Self { frame, tab: BASIC, dragging: None, fullscreen, skins: skins().to_vec(), list: None }
+        Self { frame, tab: BASIC, dragging: None, fullscreen, skins: skins().to_vec(), list: None, extras_first: 0, thumb: Thumb::default() }
+    }
+
+    /// The Extras page's scroll bar on screen.
+    fn bar(&self) -> ScrollBar {
+        let at = self.frame.at([BAR_X, PAGE_TOP + 1.0]);
+        ScrollBar { at, height: PAGE_HEIGHT - 2.0, shown: EXTRA_SHOWN, rows: EXTRA_LINES, first: self.extras_first, size: ScrollBar::WIDTH }
     }
 
     /// The screen changed size under the window (the Extras' UI scale) and the pointer went from `pointer[0]` to
@@ -263,6 +276,9 @@ impl GameSettings {
                 return Some(hit);
             }
         }
+        if self.tab == EXTRAS && self.bar().hit(cursor).is_some() {
+            return Some(Hit::Bar);
+        }
         let [x, y] = [local[0], local[1] - PAGE_TOP];
         if self.tab == BASIC {
             if let Some(row) = self.list_row([x, y]) {
@@ -284,25 +300,30 @@ impl GameSettings {
                     _ => None,
                 })
                 .unwrap_or(Hit::Window),
-            EXTRAS if ((y - 1.0) / EXTRA_ROW).floor() >= SIZE_ROW as f32 => {
-                let row = ((y - 1.0) / EXTRA_ROW).floor();
-                let arrow = [(FONT_LESS, -1), (FONT_MORE, 1)]
-                    .into_iter()
-                    .find(|&(left, _)| (left..left + ARROW).contains(&x) && (5.0..5.0 + ARROW).contains(&(y - row_top(EXTRAS, row as usize))));
-                match (arrow, row as usize) {
-                    (Some((_, by)), SIZE_ROW) => Hit::Size(by),
-                    (Some((_, by)), FONT_ROW) => Hit::Font(by),
+            // The line on the page, and the row on it as scrolled.
+            EXTRAS => {
+                let line = ((y - 1.0) / EXTRA_ROW).floor();
+                let row = (0.0..EXTRA_SHOWN as f32).contains(&line).then(|| (line as usize, self.extras_first + line as usize));
+                let arrow = |line| {
+                    [(FONT_LESS, -1), (FONT_MORE, 1)]
+                        .into_iter()
+                        .find(|&(left, _)| (left..left + ARROW).contains(&x) && (5.0..5.0 + ARROW).contains(&(y - row_top(EXTRAS, line))))
+                        .map(|(_, by)| by)
+                };
+                match row {
+                    Some((line, SIZE_ROW)) => arrow(line).map_or(Hit::Window, Hit::Size),
+                    Some((line, FONT_ROW)) => arrow(line).map_or(Hit::Window, Hit::Font),
+                    Some((_, row)) if x < ROW_TITLE => Hit::Switch(row),
                     _ => Hit::Window,
                 }
             }
-            EFFECT | CONTROL | EXTRAS => {
-                let row = ((y - 1.0) / row_height(self.tab)).floor();
+            EFFECT | CONTROL => {
+                let row = ((y - 1.0) / ROW).floor();
                 if (0.0..row_count(self.tab) as f32).contains(&row) && x < ROW_TITLE { Hit::Switch(row as usize) } else { Hit::Window }
             }
             GRAPHICS if (SCREEN_TOP..SCREEN_TOP + 32.0).contains(&y) => {
                 SCREEN_RADIOS.iter().position(|&(radio, _)| (radio..radio + 90.0).contains(&x)).map_or(Hit::Window, |radio| Hit::Screen(radio == 0))
             }
-            GRAPHICS if contains([MAXIMIZED[0], SCREEN_TOP + MAXIMIZED[1] - 2.0], [MAXIMIZED_WIDTH, 16.0], [x, y]) => Hit::Maximized,
             _ => Hit::Window,
         })
     }
@@ -336,23 +357,36 @@ impl GameSettings {
         1 + self.skins.len()
     }
 
-    /// The mouse wheel over the open skin list scrolls it; returns whether it took the wheel.
-    pub fn wheel(&mut self, cursor: [f32; 2], rows: i32) -> bool {
-        let over = self.frame.local(cursor, SIZE[1]).is_some_and(|local| self.list_row([local[0], local[1] - PAGE_TOP]).is_some());
-        let most = self.list_len().saturating_sub(LIST_ROWS);
-        match &mut self.list {
-            Some(scroll) if over => {
-                *scroll = scroll.saturating_add_signed(rows as isize).min(most);
-                true
-            }
-            _ => false,
-        }
+    /// The Extras page's rows shown, each with its line on the page: (line, row).
+    fn extras_shown(&self) -> impl Iterator<Item = (usize, usize)> {
+        let first = self.extras_first;
+        (0..EXTRA_SHOWN).map(move |line| (line, first + line)).filter(|&(_, row)| row < EXTRA_LINES)
     }
 
-    /// A press: the title bar grabs the window, a track the thumb there. Returns whether the sound changed.
+    /// The mouse wheel over the open skin list scrolls it, and over the window on the Extras page, the page's rows, a
+    /// row a notch; returns whether it took the wheel.
+    pub fn wheel(&mut self, cursor: [f32; 2], rows: i32) -> bool {
+        let Some(local) = self.frame.local(cursor, SIZE[1]) else { return false };
+        let over = self.list_row([local[0], local[1] - PAGE_TOP]).is_some();
+        let most = self.list_len().saturating_sub(LIST_ROWS);
+        match &mut self.list {
+            Some(scroll) if over => *scroll = scroll.saturating_add_signed(rows as isize).min(most),
+            _ if self.tab == EXTRAS => self.extras_first = self.extras_first.saturating_add_signed(rows as isize).min(self.bar().range()),
+            _ => return false,
+        }
+        true
+    }
+
+    /// A press: the title bar grabs the window, a track the thumb there; on the Extras page's scroll bar, an arrow steps
+    /// a row, the track pages and the thumb is held. Returns whether the sound changed.
     pub fn press(&mut self, hit: Hit, cursor: [f32; 2], sound: &mut Settings) -> bool {
         match hit {
             Hit::Title => self.frame.start_drag(cursor),
+            Hit::Bar => {
+                if let Some(first) = self.bar().press(cursor, &mut self.thumb) {
+                    self.extras_first = first;
+                }
+            }
             // An Off sound doesn't move.
             Hit::Track(row, volume) if sound.on[row] => {
                 self.dragging = Some(row);
@@ -418,10 +452,6 @@ impl GameSettings {
                 self.fullscreen = fullscreen;
                 None
             }
-            Hit::Maximized => {
-                graphics.start_maximized = !graphics.start_maximized;
-                Some(Action::Graphics)
-            }
             Hit::Font(by) => {
                 graphics.font = text::stepped(text::choices(), &graphics.font, by).to_owned();
                 Some(Action::Graphics)
@@ -439,15 +469,23 @@ impl GameSettings {
     /// The held thumb (or the window) follows the pointer; returns whether the sound changed.
     pub fn drag_to(&mut self, cursor: [f32; 2], sound: &mut Settings) -> bool {
         self.frame.drag_to(cursor, SIZE[1]);
+        if let Some(first) = self.thumb.first(cursor[1]) {
+            self.extras_first = first;
+        }
         let Some(row) = self.dragging else { return false };
         let volume = Self::volume_at(cursor[0] - self.frame.position[0]);
         std::mem::replace(&mut sound.volume[row], volume) != volume
     }
 
-    /// Lets go of the thumb or the window; returns whether a thumb was held.
+    /// Lets go of a slider's thumb or the window; returns whether a slider's thumb was held.
     pub fn drop_drag(&mut self) -> bool {
         self.frame.drop_drag();
         self.dragging.take().is_some()
+    }
+
+    /// Lets go of the Extras page's scroll thumb; returns whether it was held.
+    pub fn drop_thumb(&mut self) -> bool {
+        self.thumb.stop()
     }
 
     /// The tabs and buttons on screen (for the test driver).
@@ -476,17 +514,29 @@ impl GameSettings {
                         .map(|(row, line)| (format!("skin:{row}"), place([COMBO[0] + 1.0, PAGE_TOP + list_row_top(line)], [LIST_WIDTH - 2.0, LIST_ROW]))),
                 );
             }
-            EFFECT | CONTROL | EXTRAS => {
+            EFFECT | CONTROL => {
                 boxes.extend(
                     (0..row_count(self.tab))
                         .map(|row| (format!("switch:{row}"), place([SWITCH[0], PAGE_TOP + row_top(self.tab, row) + SWITCH[1]], [20.0, 15.0]))),
                 );
-                if self.tab == EXTRAS {
-                    for (row, names) in [(SIZE_ROW, ["ui_size_less", "ui_size_more"]), (FONT_ROW, ["font_less", "font_more"])] {
-                        let top = PAGE_TOP + row_top(EXTRAS, row) + 5.0;
-                        boxes.extend(names.into_iter().zip([FONT_LESS, FONT_MORE]).map(|(name, x)| (name.to_owned(), place([x, top], [ARROW, ARROW]))));
-                    }
+            }
+            // The rows shown: the switches (`switch:<row>`, by their row in the page, scrolled or not), the UI size's
+            // and the font's arrows; and the scroll bar's `settings_scroll_up`, `_down` and `_thumb`.
+            EXTRAS => {
+                for (line, row) in self.extras_shown() {
+                    let top = PAGE_TOP + row_top(EXTRAS, line);
+                    let names = match row {
+                        SIZE_ROW => ["ui_size_less", "ui_size_more"],
+                        FONT_ROW => ["font_less", "font_more"],
+                        _ => {
+                            boxes.push((format!("switch:{row}"), place([SWITCH[0], top + SWITCH[1]], [20.0, 15.0])));
+                            continue;
+                        }
+                    };
+                    boxes.extend(names.into_iter().zip([FONT_LESS, FONT_MORE]).map(|(name, x)| (name.to_owned(), place([x, top + 5.0], [ARROW, ARROW]))));
                 }
+                let bar = self.bar().boxes().into_iter().flatten();
+                boxes.extend(["settings_scroll_up", "settings_scroll_down", "settings_scroll_thumb"].into_iter().map(str::to_owned).zip(bar));
             }
             GRAPHICS => {
                 boxes.extend(
@@ -495,7 +545,6 @@ impl GameSettings {
                         .enumerate()
                         .map(|(radio, &(x, _))| (format!("screen:{radio}"), place([x, PAGE_TOP + SCREEN_TOP + 12.0], [12.0, 12.0]))),
                 );
-                boxes.push(("start_maximized".into(), place([MAXIMIZED[0], PAGE_TOP + SCREEN_TOP + MAXIMIZED[1] + 1.0], [12.0, 12.0])));
             }
             _ => {}
         }
@@ -581,23 +630,31 @@ impl GameSettings {
                     CONTROL => CONTROL_ROWS.iter().map(|&(title, text)| (title.to_owned(), text.to_owned(), graphics.quick_slot)).collect(),
                     _ => EXTRA_ROWS.iter().zip(extras(graphics)).map(|(&(title, text), on)| (title.to_owned(), text.to_owned(), on)).collect(),
                 };
-                for (row, (title, text, on)) in rows.into_iter().enumerate() {
-                    let top = row_top(self.tab, row);
-                    let check = &options.check[usize::from(on)];
+                // Each row on its line: Extras' as scrolled, narrower by the scroll bar.
+                let (lines, width): (Vec<(usize, usize)>, _) = if self.tab == EXTRAS {
+                    (self.extras_shown().collect(), EXTRA_TEXT_WIDTH)
+                } else {
+                    ((0..rows.len()).map(|row| (row, row)).collect(), ROW_TEXT_WIDTH)
+                };
+                for &(line, row) in &lines {
+                    let Some((title, text, on)) = rows.get(row) else { continue };
+                    let top = row_top(self.tab, line);
+                    let check = &options.check[usize::from(*on)];
                     layer.sprites.push((check, page([SWITCH[0], top + SWITCH[1] + 2.0]), check.size));
-                    layer.texts.push((window::fit(font, &title, ROW_TEXT - ROW_TITLE - 4.0), page([ROW_TITLE, top + 6.0]), black));
-                    layer.texts.push((window::fit(font, &text, ROW_TEXT_WIDTH), page([ROW_TEXT, top + 6.0]), black));
+                    layer.texts.push((window::fit(font, title, ROW_TEXT - ROW_TITLE - 4.0), page([ROW_TITLE, top + 6.0]), black));
+                    layer.texts.push((window::fit(font, text, width), page([ROW_TEXT, top + 6.0]), black));
                 }
                 if self.tab == EXTRAS {
                     // The UI size (the 4:3 screen the interface is as large as on) and the font's name, each centred
-                    // between its arrows.
+                    // between its arrows, when shown.
                     let choices = text::choices();
                     let values = [
                         (SIZE_ROW, SIZE_TITLE, size_label(graphics.ui_size)),
                         (FONT_ROW, FONT_TITLE, choices[text::index_of(choices, &graphics.font)].name.clone()),
                     ];
                     for (row, title, value) in values {
-                        let top = row_top(EXTRAS, row);
+                        let Some(&(line, _)) = lines.iter().find(|&&(_, shown)| shown == row) else { continue };
+                        let top = row_top(EXTRAS, line);
                         layer.texts.push((title.to_owned(), page([ROW_TITLE, top + 6.0]), black));
                         let [less, more] = &options.arrows;
                         layer.sprites.push((less, page([FONT_LESS, top + 5.0]), less.size));
@@ -606,6 +663,7 @@ impl GameSettings {
                         let value = window::fit(font, &value, room - 4.0);
                         layer.texts.push((value.clone(), page([FONT_LESS + ARROW + ((room - font.width(&value)) / 2.0).floor(), top + 6.0]), black));
                     }
+                    self.bar().draw(layer, chrome);
                 }
             }
             GRAPHICS => {
@@ -616,9 +674,6 @@ impl GameSettings {
                     layer.sprites.push((image, group([x, 12.0]), image.size));
                     layer.texts.push((worded(label), group([x + 17.0, 12.0]), black));
                 }
-                let check = &options.check[usize::from(graphics.start_maximized)];
-                layer.sprites.push((check, group([MAXIMIZED[0], MAXIMIZED[1] + 1.0]), check.size));
-                layer.texts.push((MAXIMIZED_TITLE.to_owned(), group([MAXIMIZED[0] + 17.0, MAXIMIZED[1]]), black));
             }
             _ => {}
         }
@@ -690,10 +745,10 @@ fn skins_in(root: &Path) -> Vec<String> {
     names
 }
 
-/// Reset: the sound and the effect switches back to their defaults (the screen mode and Start maximized stay).
+/// Reset: the sound, the effect switches and the Extras back to their defaults (the screen mode stays).
 pub fn reset(sound: &mut Settings, graphics: &mut GraphicsSettings) {
     *sound = Settings::default();
-    *graphics = GraphicsSettings { fullscreen: graphics.fullscreen, start_maximized: graphics.start_maximized, ..GraphicsSettings::default() };
+    *graphics = GraphicsSettings { fullscreen: graphics.fullscreen, ..GraphicsSettings::default() };
 }
 
 /// The UI size row's words for a size of `rows`: the 4:3 screen the interface is as large as on.
@@ -706,19 +761,16 @@ fn row_height(tab: usize) -> f32 {
     if tab == EXTRAS { EXTRA_ROW } else { ROW }
 }
 
-/// Where a row's 26 px layout starts, its contents centred in the page's row height (`row_height`).
-fn row_top(tab: usize, row: usize) -> f32 {
+/// Where the 26 px layout of the row on a page's `line` starts, its contents centred in the page's row height
+/// (`row_height`).
+fn row_top(tab: usize, line: usize) -> f32 {
     let height = row_height(tab);
-    1.0 + row as f32 * height - (ROW - height) / 2.0
+    1.0 + line as f32 * height - (ROW - height) / 2.0
 }
 
-/// How many switch rows a page has: Effect's, Control's, Extras'.
+/// How many switch rows Effect or Control has.
 fn row_count(tab: usize) -> usize {
-    match tab {
-        EFFECT => SWITCHES.len(),
-        CONTROL => CONTROL_ROWS.len(),
-        _ => EXTRA_ROWS.len(),
-    }
+    if tab == EFFECT { SWITCHES.len() } else { CONTROL_ROWS.len() }
 }
 
 /// Whether an Effect page switch is on: effects shown, the aura shown, the mini aura, the screen shaking, the extended
@@ -735,8 +787,8 @@ pub fn switch_on(graphics: &GraphicsSettings, row: usize) -> bool {
 
 /// The Extras page's switches, in its rows' order: monster HP, monster level, far zoom, item options, cooldown numbers,
 /// exp to a hundredth, exp over monsters, the interface's scale, the frames a second and ping, WASD walking, the
-/// wheel's target, the target ring.
-fn extras(graphics: &GraphicsSettings) -> [bool; 12] {
+/// wheel's target, the target ring, the window maximized at the start.
+fn extras(graphics: &GraphicsSettings) -> [bool; 13] {
     [
         graphics.monster_hp,
         graphics.monster_level,
@@ -750,6 +802,7 @@ fn extras(graphics: &GraphicsSettings) -> [bool; 12] {
         graphics.wasd_walk,
         graphics.wheel_target,
         graphics.target_ring,
+        graphics.start_maximized,
     ]
 }
 
@@ -766,7 +819,8 @@ fn extra(graphics: &mut GraphicsSettings, row: usize) -> &mut bool {
         8 => &mut graphics.fps_ping,
         9 => &mut graphics.wasd_walk,
         10 => &mut graphics.wheel_target,
-        _ => &mut graphics.target_ring,
+        11 => &mut graphics.target_ring,
+        _ => &mut graphics.start_maximized,
     }
 }
 
@@ -852,14 +906,9 @@ mod tests {
         assert_eq!(window.hit(at([152.0, PAGE_TOP + SCREEN_TOP + 14.0])), Some(Hit::Screen(true)));
         window.click(Hit::Screen(true), &mut sound, &mut graphics);
         assert_eq!(window.click(Hit::Apply, &mut sound, &mut graphics), Some(Action::Screen(true)));
-        // Start maximized, under the radios, changes at once; Reset keeps it.
-        assert_eq!(window.hit(at([152.0, PAGE_TOP + SCREEN_TOP + MAXIMIZED[1] + 5.0])), Some(Hit::Maximized));
-        assert_eq!(window.hit(at([200.0, PAGE_TOP + SCREEN_TOP + MAXIMIZED[1] + 5.0])), Some(Hit::Maximized), "its words too");
-        assert_eq!(window.click(Hit::Maximized, &mut sound, &mut graphics), Some(Action::Graphics));
-        assert!(graphics.start_maximized);
-        assert!(window.button_boxes().iter().any(|(name, _)| name == "start_maximized"));
-        reset(&mut sound, &mut graphics);
-        assert!(graphics.start_maximized);
+        // Nothing under the radios, as in the game: Start maximized is in the Extras.
+        assert_eq!(window.hit(at([152.0, PAGE_TOP + SCREEN_TOP + 41.0])), Some(Hit::Window));
+        assert!(!window.button_boxes().iter().any(|(name, _)| name == "start_maximized" || name.starts_with("switch:")));
         assert_eq!(window.click(Hit::Reset, &mut sound, &mut graphics), Some(Action::AskReset));
         assert_eq!(window.click(Hit::CloseButton, &mut sound, &mut graphics), Some(Action::Close));
         assert!(!window.frame.open);
@@ -892,7 +941,10 @@ mod tests {
         window.click(Hit::Tab(EXTRAS), &mut sound, &mut graphics);
         let corner = window.frame.position;
         let at = |local: [f32; 2]| [corner[0] + local[0], corner[1] + local[1]];
-        let row = PAGE_TOP + 1.0 + FONT_ROW as f32 * EXTRA_ROW + 6.0;
+        // The last row: past the page's end until the page scrolls to it.
+        assert!(!window.button_boxes().iter().any(|(target, _)| target == "font_more"));
+        assert!(window.wheel(at([200.0, 200.0]), 1));
+        let row = PAGE_TOP + 1.0 + (FONT_ROW - window.extras_first) as f32 * EXTRA_ROW + 6.0;
         assert_eq!(window.hit(at([FONT_LESS + 3.0, row])), Some(Hit::Font(-1)));
         assert_eq!(window.hit(at([FONT_MORE + 3.0, row])), Some(Hit::Font(1)));
         assert_eq!(window.hit(at([FONT_LESS + 40.0, row])), Some(Hit::Window), "the name itself does nothing");
@@ -926,11 +978,10 @@ mod tests {
         let row = PAGE_TOP + 1.0 + SIZE_ROW as f32 * EXTRA_ROW + 6.0;
         assert_eq!(window.hit(at([FONT_LESS + 3.0, row])), Some(Hit::Size(-1)));
         assert_eq!(window.hit(at([FONT_MORE + 3.0, row])), Some(Hit::Size(1)));
-        assert_eq!(window.hit(at([FONT_MORE + 3.0, row + EXTRA_ROW])), Some(Hit::Font(1)), "the font row under it");
-        // Under it the page ends (the footer's Close button is there): no third row of arrows.
-        assert!(!matches!(window.hit(at([FONT_MORE + 3.0, row + 2.0 * EXTRA_ROW])), Some(Hit::Size(_) | Hit::Font(_))), "no third row");
+        // The font row under it is past the page's end until the page scrolls (`the_extras_page_scrolls_to_its_last_row`).
+        assert_eq!(window.hit(at([FONT_MORE + 3.0, row + EXTRA_ROW])), Some(Hit::Window), "the font row out of sight");
         assert_eq!(window.hit(at([FONT_LESS + 40.0, row])), Some(Hit::Window));
-        assert!(["ui_size_less", "ui_size_more", "font_less", "font_more"].iter().all(|name| window.button_boxes().iter().any(|(target, _)| target == name)));
+        assert!(["ui_size_less", "ui_size_more"].iter().all(|name| window.button_boxes().iter().any(|(target, _)| target == name)));
         // A smaller size, and the UI scale is on at it.
         assert_eq!(window.click(Hit::Size(-1), &mut sound, &mut graphics), Some(Action::Graphics));
         assert_eq!((graphics.ui_scale, graphics.ui_size, graphics.ui_rows()), (true, 864, Some(864.0)));
@@ -1012,16 +1063,17 @@ mod tests {
     fn extras_start_off_and_switch_on_their_own_page() {
         let mut window = GameSettings::new([1024.0, 768.0], false);
         let (mut sound, mut graphics) = (Settings::default(), GraphicsSettings::default());
-        assert_eq!(extras(&graphics), [false; 12]);
+        assert_eq!(extras(&graphics), [false; 13]);
         window.click(Hit::Tab(EXTRAS), &mut sound, &mut graphics);
         let corner = window.frame.position;
         let at = |local: [f32; 2]| [corner[0] + local[0], corner[1] + local[1]];
         let row = |row: f32| PAGE_TOP + 1.0 + row * EXTRA_ROW + 6.0;
         assert_eq!(window.hit(at([12.0, row(2.0)])), Some(Hit::Switch(2)));
-        assert_eq!(window.hit(at([12.0, row(11.0)])), Some(Hit::Switch(11)));
-        assert_eq!(window.hit(at([12.0, row(12.0)])), Some(Hit::Window), "twelve switches only");
-        // The last row (the font) still ends inside the page.
-        assert!(row_top(EXTRAS, FONT_ROW) + ROW - (ROW - EXTRA_ROW) / 2.0 <= PAGE_HEIGHT);
+        assert_eq!(window.hit(at([12.0, row(12.0)])), Some(Hit::Switch(12)));
+        assert_eq!(window.hit(at([12.0, row(13.0)])), Some(Hit::Window), "thirteen switches, then the UI size");
+        // The last line shown still ends inside the page, and one more wouldn't.
+        let bottom = |line| row_top(EXTRAS, line) + ROW - (ROW - EXTRA_ROW) / 2.0;
+        assert!(bottom(EXTRA_SHOWN - 1) <= PAGE_HEIGHT && bottom(EXTRA_SHOWN) > PAGE_HEIGHT);
         assert_eq!(window.click(Hit::Switch(2), &mut sound, &mut graphics), Some(Action::Graphics));
         assert!(graphics.far_zoom);
         window.click(Hit::Switch(0), &mut sound, &mut graphics);
@@ -1031,10 +1083,10 @@ mod tests {
         window.click(Hit::Switch(5), &mut sound, &mut graphics);
         window.click(Hit::Switch(6), &mut sound, &mut graphics);
         window.click(Hit::Switch(7), &mut sound, &mut graphics);
-        for switch in 8..12 {
+        for switch in 8..13 {
             window.click(Hit::Switch(switch), &mut sound, &mut graphics);
         }
-        assert_eq!(extras(&graphics), [true; 12]);
+        assert_eq!(extras(&graphics), [true; 13]);
         // The Effect page's switches didn't move.
         let all = GraphicsSettings {
             monster_hp: true,
@@ -1049,11 +1101,67 @@ mod tests {
             wasd_walk: true,
             wheel_target: true,
             target_ring: true,
+            start_maximized: true,
             ..GraphicsSettings::default()
         };
         assert_eq!(graphics, all);
         assert!(window.button_boxes().iter().any(|(name, _)| name == "switch:2"));
         reset(&mut sound, &mut graphics);
-        assert_eq!(extras(&graphics), [false; 12]);
+        assert_eq!(extras(&graphics), [false; 13]);
+    }
+
+    /// Extras has a row more than its page shows: the scroll bar's arrows and thumb and the wheel over the window
+    /// scroll it a row at a time, and a row's switch or arrows are where it's drawn.
+    #[test]
+    fn the_extras_page_scrolls_to_its_last_row() {
+        let mut window = GameSettings::new([1024.0, 768.0], false);
+        let (mut sound, mut graphics) = (Settings::default(), GraphicsSettings::default());
+        let corner = window.frame.position;
+        let at = |local: [f32; 2]| [corner[0] + local[0], corner[1] + local[1]];
+        let line = |line: usize| PAGE_TOP + 1.0 + line as f32 * EXTRA_ROW + 6.0;
+        let named = |window: &GameSettings, name: &str| {
+            window.button_boxes().into_iter().find(|(target, _)| target == name).map(|(_, [x, y, width, height])| [x + width / 2.0, y + height / 2.0])
+        };
+        // Not on the other pages: no bar, and the wheel isn't taken.
+        assert_eq!(named(&window, "settings_scroll_down"), None);
+        assert!(!window.wheel(at([200.0, line(3)]), 1));
+        window.click(Hit::Tab(EXTRAS), &mut sound, &mut graphics);
+        assert_eq!(EXTRA_LINES, EXTRA_SHOWN + 1);
+        // Unscrolled: Start maximized on line 12, the UI size on 13, the font out of sight.
+        assert_eq!(window.hit(at([12.0, line(12)])), Some(Hit::Switch(12)));
+        assert!(named(&window, "switch:12").is_some() && named(&window, "font_more").is_none());
+        // The bar's down arrow scrolls a row, and no further.
+        let down = named(&window, "settings_scroll_down").unwrap();
+        assert_eq!(window.hit(down), Some(Hit::Bar));
+        window.press(Hit::Bar, down, &mut sound);
+        assert_eq!(window.extras_first, 1);
+        window.press(Hit::Bar, down, &mut sound);
+        assert_eq!(window.extras_first, 1, "the last row shown");
+        // Each row a line up: Start maximized on line 11, the arrows on the last two, the first switch out of sight.
+        assert_eq!(window.hit(at([12.0, line(11)])), Some(Hit::Switch(12)));
+        assert_eq!(window.hit(at([FONT_LESS + 3.0, line(12)])), Some(Hit::Size(-1)));
+        assert_eq!(window.hit(at([FONT_MORE + 3.0, line(13)])), Some(Hit::Font(1)));
+        assert!(named(&window, "font_more").is_some() && named(&window, "switch:0").is_none());
+        assert_eq!(window.click(Hit::Switch(12), &mut sound, &mut graphics), Some(Action::Graphics));
+        assert_eq!(graphics, GraphicsSettings { start_maximized: true, ..GraphicsSettings::default() }, "nothing else moved");
+        // The wheel over the window scrolls, a row a notch, from the top to the end.
+        assert!(window.wheel(at([200.0, line(3)]), -3));
+        assert_eq!(window.extras_first, 0);
+        assert!(window.wheel(at([200.0, 10.0]), 9), "the title bar too");
+        assert_eq!(window.extras_first, 1);
+        assert!(!window.wheel([0.0, 0.0], -1), "not over the window");
+        // The thumb, held, follows the pointer by whole rows until let go.
+        let thumb = named(&window, "settings_scroll_thumb").unwrap();
+        assert_eq!(window.hit(thumb), Some(Hit::Bar));
+        window.press(Hit::Bar, thumb, &mut sound);
+        window.drag_to([thumb[0], thumb[1] - 200.0], &mut sound);
+        assert_eq!(window.extras_first, 0);
+        assert!(window.drop_thumb());
+        window.drag_to(thumb, &mut sound);
+        assert_eq!(window.extras_first, 0, "let go");
+        assert!(!window.drop_thumb());
+        // Reset turns Start maximized off with the other Extras.
+        reset(&mut sound, &mut graphics);
+        assert!(!graphics.start_maximized);
     }
 }

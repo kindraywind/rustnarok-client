@@ -5499,7 +5499,7 @@ impl ApplicationHandler<NetEvent> for App {
             return;
         }
         // The place it had last time, on the displays there are now; at the dev switch's size, the first place.
-        // Start maximized (the Graphics page) maximises it whichever way it was left.
+        // Start maximized (in the Extras) maximises it whichever way it was left.
         let mut place = self.window_place.place.clone();
         if let Some(size) = window_size() {
             place = window_place::Place { size, ..window_place::Place::default() };
