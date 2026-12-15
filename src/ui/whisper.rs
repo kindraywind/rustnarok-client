@@ -180,8 +180,7 @@ pub fn received_kind(admin: bool) -> crate::chat::Kind {
 
 /// What an administrator's whisper also puts in the announcement bar: "[ name ] : text" when a 1:1 window took it, else
 /// the chat's line, unless it is in the player's own name (the chat line for that isn't the game's either). Nothing
-/// for anyone else's whisper.
-// ponytail: links in the text stay tags here; the game shows their words.
+/// for anyone else's whisper. The bar shows its links as their words (`announce::words`).
 pub fn bar_line(admin: bool, taken: bool, from: &str, text: &str, shown: &str, me: &str) -> Option<String> {
     match (admin, taken) {
         (false, _) => None,

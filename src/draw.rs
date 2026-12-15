@@ -2145,7 +2145,7 @@ impl App {
         }
         // Announcements under the windows.
         game.announcements.expire(now);
-        game.announcements.prepare(gpu, font);
+        game.announcements.prepare(gpu, font, &|item: &links::ItemLink| inventory::item_name(items, item.id, true, item.refine));
         if let Some(window) = &mut game.attendance {
             window.prepare(gpu, font);
         }

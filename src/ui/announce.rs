@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 
 use rustnarok_client::text::Font;
 
+use crate::links::{self, ItemLink};
 use crate::render::{Gpu, Texture};
 use crate::{Layer, overhead, screen};
 
@@ -15,7 +16,8 @@ const LASTS: Duration = Duration::from_secs(20);
 const MOST: usize = 3;
 /// Wrapped at this many bytes a line (EUC-KR, as the client counts).
 const LINE_BYTES: usize = 72;
-/// Text starts this far inside its box; lines are the text's height plus `LINE_GAP` apart; messages `MESSAGE_GAP`.
+/// Text starts `INSET` in and `LINE_GAP` down inside its box; lines are the text's height plus `LINE_GAP` apart, and
+/// `LINE_GAP` is left under the last; messages are `MESSAGE_GAP` apart.
 const INSET: f32 = 6.0;
 const LINE_GAP: f32 = 4.0;
 const MESSAGE_GAP: f32 = 10.0;
@@ -104,12 +106,12 @@ impl Bar {
     }
 
     /// The lines' textures for this frame: the UI's text, at the screen's own pixel size (and so as sharp as the chat's
-    /// on a scaled canvas), kept by `gpu` between frames.
-    pub fn prepare(&mut self, gpu: &Gpu, font: &Font) {
+    /// on a scaled canvas), kept by `gpu` between frames. Links show as their words (`words`), items named by `name_of`.
+    pub fn prepare(&mut self, gpu: &Gpu, font: &Font, name_of: &dyn Fn(&ItemLink) -> String) {
         self.background.get_or_insert_with(|| [gpu.solid(FILL), gpu.solid(EDGE)]);
         for message in &mut self.messages {
             let (color, size) = (message.color, f32::from(message.size));
-            let lines = wrap(&message.text).into_iter().map(|line| [[0; 3], color].map(|color| gpu.text_sized(font, &line, color, size)));
+            let lines = wrap(&words(&message.text, name_of)).into_iter().map(|line| [[0; 3], color].map(|color| gpu.text_sized(font, &line, color, size)));
             message.lines = Some(lines.collect());
         }
     }
@@ -125,14 +127,13 @@ impl Bar {
                 continue;
             };
             let Some(lines) = &message.lines else { continue };
-            let width = lines.iter().map(|[_, line]| line.size[0]).fold(0.0, f32::max) + 2.0 * INSET;
-            let height: f32 = lines.iter().map(|[_, line]| line.size[1] + LINE_GAP).sum::<f32>() + 2.0 * INSET - LINE_GAP;
+            let [width, height] = box_size(&lines.iter().map(|[_, line]| line.size).collect::<Vec<_>>());
             let left = ((screen()[0] - width) / 2.0).floor();
             layer.sprites.push((fill, [left + 1.0, top + 1.0], [width - 2.0, height - 2.0]));
             for (at, size) in overhead::border([width, height]) {
                 layer.sprites.push((edge, [left + at[0], top + at[1]], size));
             }
-            let mut y = top + INSET;
+            let mut y = top + LINE_GAP;
             for [shadow, line] in lines {
                 layer.sprites.push((shadow, [left + INSET + 1.0, y + 1.0], shadow.size));
                 layer.sprites.push((line, [left + INSET, y], line.size));
@@ -143,9 +144,42 @@ impl Bar {
     }
 }
 
+/// A line as the bar shows it: its item links (`<ITEML>`) as the item's words and its shared places (`<NAVIL>`) as
+/// "<map x,y>"; other tags stay as they came.
+// ponytail: every such link becomes words. The game turns only the first shared place or two of a line into words, and
+// none in a whisper's "[ name ] : text" line that holds no item link.
+pub fn words(text: &str, name_of: &dyn Fn(&ItemLink) -> String) -> String {
+    links::split(&links::mark_only(text, name_of, &["ITEML", "NAVIL"])).0
+}
+
+/// A box around lines of these sizes: the widest and `INSET` each side, the lines and `LINE_GAP` above each and under
+/// the last.
+fn box_size(lines: &[[f32; 2]]) -> [f32; 2] {
+    let width = lines.iter().map(|line| line[0]).fold(0.0, f32::max) + 2.0 * INSET;
+    [width, lines.iter().map(|line| line[1] + LINE_GAP).sum::<f32>() + LINE_GAP]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn boxes_lines_4_px_down_and_6_in() {
+        assert_eq!(box_size(&[[100.0, 15.0]]), [112.0, 23.0]);
+        assert_eq!(box_size(&[[100.0, 15.0], [80.0, 15.0]]), [112.0, 42.0]);
+    }
+
+    #[test]
+    fn shows_item_links_and_places_as_their_words() {
+        let name_of = |item: &ItemLink| format!("Item {}", item.id);
+        assert_eq!(words("see <ITEML>00000085</ITEML> at <NAVIL>payon2a3b</NAVIL>!", &name_of), "see Item 501 at <payon 134,197>!");
+        // A place with no cell.
+        assert_eq!(words("<NAVIL>payong8g8</NAVIL>", &name_of), "<payon>");
+        // Other tags, and text with none, stay as they came.
+        let web = "<URL>site<INFO>http://example.test</INFO></URL> and <ITEM>Apple<INFO>512</INFO></ITEM>";
+        assert_eq!(words(web, &name_of), web);
+        assert_eq!(words("plain < text >", &name_of), "plain < text >");
+    }
 
     #[test]
     fn wraps_at_72_bytes() {
