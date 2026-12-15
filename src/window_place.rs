@@ -117,8 +117,9 @@ impl Screen {
     /// to grab.
     fn holds(&self, [x, y]: [i32; 2], size: [u32; 2]) -> bool {
         let [left, top, width, height] = self.rect;
-        let overlap = (x + self.units(size)[0]).min(left + width) - x.max(left);
-        overlap >= GRIP[0] && y >= top - TOP_SLACK && y + GRIP[1] <= top + height
+        // Saturating: a file edited by hand may hold any position.
+        let overlap = x.saturating_add(self.units(size)[0]).min(left + width) - x.max(left);
+        overlap >= GRIP[0] && y >= top - TOP_SLACK && y.saturating_add(GRIP[1]) <= top + height
     }
 
     /// A window of `size` (shrunk to fit, if it must) in this display's middle.
@@ -150,7 +151,11 @@ fn placed(place: &Place, screens: &[Screen], fullscreen: bool) -> Placed {
     let whole = place.maximized || fullscreen;
     match (holding, named) {
         (Some(on), Some(named)) if whole && screens[on].name != screens[named].name => Placed { screen: Some(named), ..screens[named].centred(place.size) },
-        (Some(on), named) => Placed { position: place.position, size: place.size, screen: named.or(Some(on)) },
+        // Two displays of one model share a name (on a Mac): the one it's on, when that's the name.
+        (Some(on), named) => {
+            let screen = if screens[on].name == place.monitor { on } else { named.unwrap_or(on) };
+            Placed { position: place.position, size: place.size, screen: Some(screen) }
+        }
         (None, Some(named)) => Placed { screen: Some(named), ..screens[named].centred(place.size) },
         (None, None) => Placed { position: None, size: place.size, screen: None },
     }
@@ -208,8 +213,10 @@ impl Kept {
             let size = window.inner_size().to_logical::<f64>(scale);
             place.size = [size.width, size.height].map(|side| side.round() as u32);
             place.size = [0, 1].map(|axis| place.size[axis].max(MIN_SIZE[axis]));
-            place.position =
-                window.outer_position().ok().map(|position| [position.x, position.y].map(|at| (f64::from(at) / desktop_scale(scale)).round() as i32));
+            // Where `with_position` puts it back: the frame's corner, but on a Mac the drawing area's (winit's docs), else
+            // the window opens a title bar higher each run.
+            let position = if cfg!(target_os = "macos") { window.inner_position() } else { window.outer_position() };
+            place.position = position.ok().map(|position| [position.x, position.y].map(|at| (f64::from(at) / desktop_scale(scale)).round() as i32));
         }
         if place != self.place {
             self.place = place;
@@ -301,6 +308,16 @@ mod tests {
         assert_eq!(placed(&place(Some([100, 50]), false, "side"), &screens, true).screen, Some(1));
         // A window as it is, across the two, isn't moved.
         assert_eq!(placed(&place(Some([100, 50]), false, "side"), &screens, false).position, Some([100, 50]));
+        // Two displays of one model, one name: full screen on the one it's on, not the first.
+        let twins = [screen("twin", [0, 0, 1920, 1080], 1.0), screen("twin", [1920, 0, 1920, 1080], 1.0)];
+        assert_eq!(placed(&place(Some([2000, 50]), false, "twin"), &twins, true).screen, Some(1));
+    }
+
+    #[test]
+    fn a_position_edited_out_of_range_comes_back() {
+        let screens = [screen("main", [0, 0, 1920, 1080], 1.0)];
+        let far = Place::parse("1280 960 0 2147483647 2147483647\nmain").unwrap();
+        assert_eq!(placed(&far, &screens, false).position, Some([320, 60]));
     }
 
     #[test]
