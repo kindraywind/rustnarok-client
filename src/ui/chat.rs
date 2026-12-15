@@ -865,6 +865,9 @@ pub struct Assets {
     /// The tab settings window's rows, on and off, and its "all on" box, off and on; the box around its picked row.
     shown_kind: [Texture; 2],
     row_box: Texture,
+    /// The tab settings window's side strips (left, right) and the line left of its rows.
+    settings_sides: [Texture; 2],
+    settings_line: Texture,
     pub all_box: [Texture; 2],
 }
 
@@ -872,6 +875,7 @@ impl Assets {
     pub fn load(gpu: &Gpu, grf: &Grf) -> Self {
         let basic = format!("{UI}basic_interface\\");
         let image = |name: &str| gpu.load_texture(grf, &format!("{basic}{name}.bmp"), false);
+        let chip = crate::render::load_image(grf, &format!("{UI}colorchip.bmp")).ok();
         Self {
             input: image("dialog_bg"),
             list: image("dialog_btn0"),
@@ -900,9 +904,9 @@ impl Assets {
             selection: gpu.solid([0xA8, 0xC8, 0xF0, 0xFF]),
             mode_icon: [image("chatmode_on"), image("chatmode_off")],
             shown_kind: [image("grp_online"), image("grp_offline")],
-            row_box: gpu.solid(row_box_color(
-                crate::render::load_image(grf, &format!("{UI}colorchip.bmp")).ok().and_then(|chip| chip.get_pixel_checked(6, 2).map(|pixel| pixel.0)),
-            )),
+            row_box: gpu.solid(chip_color(chip.as_ref(), [6, 2], ROW_BOX_COLOR)),
+            settings_sides: ["itemwin_left", "itemwin_right"].map(image),
+            settings_line: gpu.solid(chip_color(chip.as_ref(), [14, 6], SETTINGS_LINE_COLOR)),
             all_box: ["checkbox_0", "checkbox_1"].map(|name| gpu.load_texture(grf, &format!("{UI}{name}.bmp"), false)),
         }
     }
@@ -2495,6 +2499,12 @@ const SETTINGS_ALL: ([f32; 2], [f32; 2]) = ([20.0, SETTINGS_HEIGHT - 16.0], [70.
 /// white, as wide as the window less 40.
 const ROW_BOX: [f32; 4] = [25.0, -3.0, SETTINGS_WIDTH - 40.0, 20.0];
 const ROW_BOX_COLOR: [u8; 4] = [0x70, 0x9F, 0xED, 0xFF];
+/// The 1 px line left of the rows, at (18, 17) down to 21 px above the bottom: colorchip.bmp's pixel (14, 6) (#C8C8C8
+/// without it).
+const SETTINGS_LINE: [f32; 4] = [18.0, 17.0, 1.0, SETTINGS_HEIGHT - 21.0];
+const SETTINGS_LINE_COLOR: [u8; 4] = [0xC8, 0xC8, 0xC8, 0xFF];
+/// The plain footer strip's height.
+const SETTINGS_FOOTER: f32 = 21.0;
 /// The message after the tab's name in the title.
 const SETTINGS_TITLE: usize = 1777;
 /// The kinds the settings window lists, in the game's order. Party search stays a kind; the game skips that row.
@@ -2622,11 +2632,19 @@ impl Settings {
         if self.frame.minimized {
             return;
         }
-        layer.sprites.push((&chrome.white, at([0.0, TITLE_HEIGHT]), [SETTINGS_WIDTH, SETTINGS_HEIGHT - TITLE_HEIGHT]));
-        for x in [0.0, SETTINGS_WIDTH - 1.0] {
-            layer.sprites.push((&chrome.border, at([x, TITLE_HEIGHT]), [1.0, SETTINGS_HEIGHT - TITLE_HEIGHT]));
+        // The body, the side strips (8 px pieces down each side), the line left of the rows, then the footer over
+        // their lower ends.
+        chrome.draw_body(layer, at([0.0, 0.0]), [SETTINGS_WIDTH, SETTINGS_HEIGHT]);
+        let [left, right] = &assets.settings_sides;
+        let [lefts, rights] = side_pieces(SETTINGS_HEIGHT);
+        for (piece, x, top, count) in [(left, 0.0, 19.0, lefts), (right, SETTINGS_WIDTH - right.size[0], 17.0, rights)] {
+            for step in 0..count {
+                layer.sprites.push((piece, at([x, top + step as f32 * 8.0]), piece.size));
+            }
         }
-        layer.sprites.push((&chrome.border, at([0.0, SETTINGS_HEIGHT - 1.0]), [SETTINGS_WIDTH, 1.0]));
+        let [x, y, width, height] = SETTINGS_LINE;
+        layer.sprites.push((&assets.settings_line, at([x, y]), [width, height]));
+        chrome.draw_footer(layer, at([0.0, SETTINGS_HEIGHT]), SETTINGS_WIDTH, SETTINGS_FOOTER);
         // Each row: the picked one's box, the on or off icon at x 27, its label at x 50.
         for (row, kind) in self.rows() {
             let y = SETTINGS_TOP + row as f32 * SETTINGS_ROW;
@@ -2653,9 +2671,18 @@ impl Settings {
     }
 }
 
-/// The picked row's box colour, given colorchip.bmp's pixel when there is one.
-fn row_box_color(chip: Option<[u8; 4]>) -> [u8; 4] {
-    chip.map_or(ROW_BOX_COLOR, |[red, green, blue, _]| [red, green, blue, 255])
+/// colorchip.bmp's pixel `at`, opaque, or `fallback` without the picture.
+fn chip_color(chip: Option<&image::RgbaImage>, [x, y]: [u32; 2], fallback: [u8; 4]) -> [u8; 4] {
+    chip.and_then(|chip| chip.get_pixel_checked(x, y)).map_or(fallback, |pixel| {
+        let [red, green, blue, _] = pixel.0;
+        [red, green, blue, 255]
+    })
+}
+
+/// How many 8 px pieces of the left and right side strips the tab settings window draws at `height`: the left from
+/// y 19, ⌈(h − 42) / 8⌉ of them, the right from y 17, ⌈(h − 38) / 8⌉.
+fn side_pieces(height: f32) -> [usize; 2] {
+    [42.0, 38.0].map(|less| ((height - less) / 8.0).ceil().max(0.0) as usize)
 }
 
 /// The "all on" box's press: all on, or all off when they were.
@@ -3556,6 +3583,15 @@ mod tests {
         assert!(Settings::new(0).button_boxes().iter().all(|(name, _)| name != "tab_party_search"));
     }
 
+    /// The tab settings window's side strips: 20 pieces down the left, 21 down the right at its 200 px; none on a
+    /// window too short for them.
+    #[test]
+    fn counts_the_settings_side_strip_pieces() {
+        assert_eq!(side_pieces(SETTINGS_HEIGHT), [20, 21]);
+        assert_eq!(side_pieces(50.0), [1, 2]);
+        assert_eq!(side_pieces(30.0), [0, 0]);
+    }
+
     #[test]
     fn boxes_the_row_the_pointer_rests_on() {
         let mut settings = Settings::new(0);
@@ -3581,8 +3617,11 @@ mod tests {
         settings.rest(at(&settings, [150.0, SETTINGS_HEIGHT - 10.0]));
         assert_eq!(settings.picked, None);
         // The box's colour is the skin's, else #709FED.
-        assert_eq!(row_box_color(None), [0x70, 0x9F, 0xED, 0xFF]);
-        assert_eq!(row_box_color(Some([1, 2, 3, 0])), [1, 2, 3, 255]);
+        assert_eq!(chip_color(None, [6, 2], ROW_BOX_COLOR), [0x70, 0x9F, 0xED, 0xFF]);
+        let chip = image::RgbaImage::from_fn(32, 32, |x, y| image::Rgba([x as u8, y as u8, 3, 0]));
+        assert_eq!(chip_color(Some(&chip), [6, 2], ROW_BOX_COLOR), [6, 2, 3, 255]);
+        assert_eq!(chip_color(Some(&chip), [14, 6], SETTINGS_LINE_COLOR), [14, 6, 3, 255]);
+        assert_eq!(chip_color(Some(&chip), [40, 6], SETTINGS_LINE_COLOR), SETTINGS_LINE_COLOR, "off the picture");
         assert_eq!(ROW_BOX, [25.0, -3.0, 240.0, 20.0]);
     }
 
