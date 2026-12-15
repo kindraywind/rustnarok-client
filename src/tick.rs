@@ -76,7 +76,9 @@ impl App {
             game.pet_talk(pet::ACT_STAND, hunger);
         }
 
-        // Where the windows were left is kept for next time.
+        // Windows under one of the basic info window's group that collapsed or expanded follow it; where the windows
+        // were left is kept for next time.
+        game.follow_collapses();
         game.save_places();
         game.save_small_windows();
 

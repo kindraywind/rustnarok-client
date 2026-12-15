@@ -580,6 +580,7 @@ impl App {
                     quick_wheel: saved_switch("q2", false),
                     window_docking: saved_switch("window", false),
                     chained: Vec::new(),
+                    group_seen: Vec::new(),
                     cashshop_button: saved_switch("cashshop", true),
                     show_name: overhead::show_name_at_login(saved_switch("showname", true), net::langtype()),
                     snaps: Snaps::load(),

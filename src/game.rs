@@ -4332,6 +4332,34 @@ impl Game {
         window::chained(head, &rects).into_iter().map(|index| members[index].0).collect()
     }
 
+    /// The windows chained to a window of the basic info window's group follow it when it collapses or expands
+    /// (`window::collapsed`), seen as its minimised flag changing since the last frame: every way it toggles (its title
+    /// bar, its button, Alt+V, a level-up button) goes through here.
+    pub(crate) fn follow_collapses(&mut self) {
+        let head = self.basic_info.rect();
+        let group: Vec<(usize, bool, [f32; 4])> = self
+            .frames()
+            .iter()
+            .enumerate()
+            .filter(|(at, framed)| (*at == 0 || framed.member) && framed.shown)
+            .map(|(at, framed)| (at, framed.frame.minimized, if at == 0 { head } else { framed.frame.rect(framed.height) }))
+            .collect();
+        let seen = std::mem::replace(&mut self.group_seen, group.clone());
+        // A window that opened or closed since starts the group afresh.
+        let same = seen.len() == group.len() && seen.iter().zip(&group).all(|(was, is)| was.0 == is.0);
+        let Some(at) = (0..group.len()).find(|&at| same && seen[at].1 != group[at].1) else { return };
+        let rects: Vec<[f32; 4]> = seen.iter().map(|&(_, _, rect)| rect).collect();
+        let moved = window::collapsed(&rects, (group[0].0 == 0).then_some(0), at, group[at].2[3], crate::screen()[1]);
+        let mut frames = self.frames();
+        for (&(place, ..), by) in group.iter().zip(&moved) {
+            frames[place].frame.position[1] += by;
+        }
+        drop(frames);
+        for (seen, by) in self.group_seen.iter_mut().zip(moved) {
+            seen.2[1] += by;
+        }
+    }
+
     /// What a dragged window docks to with /window on (`window::set_docking`): every window shown and not moving now.
     pub(crate) fn dock_rects(&mut self) -> Vec<[f32; 4]> {
         let moving = if self.basic_info.frame.dragging() { self.chained.clone() } else { Vec::new() };
