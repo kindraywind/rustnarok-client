@@ -1594,6 +1594,8 @@ struct Game {
     /// presses F7 (toward you) and F8 (away) instead of zooming (each saved; off unless turned on).
     quick_spell: bool,
     quick_wheel: bool,
+    /// /window: a dragged window docks to the other open ones (saved; off unless turned on).
+    window_docking: bool,
     /// /snap, /itemsnap, /skillsnap (saved; only /skillsnap on unless changed).
     snaps: Snaps,
     /// Where the cursor is drawn: the pointer, or the middle of what it snapped to.

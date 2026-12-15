@@ -36,6 +36,8 @@ pub(crate) struct Framed<'a> {
     /// Its height when not minimized: a dragged window stays on the screen by it.
     pub height: f32,
     pub grab: Grab,
+    /// Drawn: open, and for a companion's or a guild's window, its owner there (what /window docks to).
+    pub shown: bool,
 }
 
 impl Framed<'_> {
@@ -43,6 +45,12 @@ impl Framed<'_> {
     pub fn grabbed(&self, top: Option<Top>, cursor: [f32; 2]) -> bool {
         let Grab::Title(key) = self.grab else { return false };
         top == Some(key) && self.frame.local(cursor, self.height).is_some_and(|local| self.frame.title_hit(local) == Some(window::TitleHit::Title))
+    }
+
+    /// Shown only while `owner` is there too.
+    fn owned(mut self, owner: bool) -> Self {
+        self.shown &= owner;
+        self
     }
 }
 
@@ -3124,13 +3132,15 @@ impl Game {
             | chat::Command::MinimapButtons
             | chat::Command::MonsterHp
             | chat::Command::QuickSpell
-            | chat::Command::QuickWheel => {
+            | chat::Command::QuickWheel
+            | chat::Command::WindowDocking => {
                 let (name, on) = match command {
                     chat::Command::Miss => ("miss", &mut self.show_miss),
                     chat::Command::StateInfo => ("stateinfo", &mut self.state_info),
                     chat::Command::MinimapButtons => ("minimap", &mut self.minimap_buttons),
                     chat::Command::QuickSpell => ("q1", &mut self.quick_spell),
                     chat::Command::QuickWheel => ("q2", &mut self.quick_wheel),
+                    chat::Command::WindowDocking => ("window", &mut self.window_docking),
                     _ => ("monsterhp", &mut self.monster_bars),
                 };
                 *on = !*on;
@@ -4090,16 +4100,18 @@ impl Game {
         use escape::WindowId::*;
         // A window with a `Top` is grabbed here, by its title bar; the others by their own press code (`Grab::Own`).
         fn title(frame: &mut window::Frame, height: f32, top: Top) -> Framed<'_> {
-            Framed { frame, height, grab: Grab::Title(top) }
+            Framed { shown: frame.open, frame, height, grab: Grab::Title(top) }
         }
         fn own(frame: &mut window::Frame, height: f32) -> Framed<'_> {
-            Framed { frame, height, grab: Grab::Own }
+            Framed { shown: frame.open, frame, height, grab: Grab::Own }
         }
         let resurrect = self.can_resurrect();
         let (info, hotkeys, inventory, equipment) = (self.basic_info.height(), self.hotkeys.height(), self.inventory.height(), self.equipment.height());
         let (skills, storage, party, guild) = (self.skill_window.height(), self.storage.height(), self.party_window.height(), self.guild_window.height());
         let (clan, cart, memorial, say) = (self.clan_window.height(), self.cart.height(), self.memorial.height(), self.say.size()[1]);
         let search = self.storage.search_window.height();
+        let owners =
+            [self.guild.is_some(), self.clan.is_some(), self.cart.cart.is_some(), self.pet.is_some(), self.mercenary.is_some(), self.homunculus.is_some()];
         let mut frames = vec![
             own(&mut self.basic_info.frame, info),
             own(&mut self.hotkeys.frame, hotkeys),
@@ -4111,12 +4123,12 @@ impl Game {
             own(&mut self.storage.search_window.frame, search),
             own(&mut self.party_window.frame, party),
             own(&mut self.status_window.frame, self.status_height),
-            own(&mut self.guild_window.frame, guild),
-            own(&mut self.clan_window.frame, clan),
-            own(&mut self.cart.frame, cart),
-            own(&mut self.pet_window.frame, pet::PetWindow::height()),
-            own(&mut self.mercenary_window.frame, mercenary::Window::height()),
-            own(&mut self.homunculus_window.frame, homunculus::Window::height()),
+            own(&mut self.guild_window.frame, guild).owned(owners[0]),
+            own(&mut self.clan_window.frame, clan).owned(owners[1]),
+            own(&mut self.cart.frame, cart).owned(owners[2]),
+            own(&mut self.pet_window.frame, pet::PetWindow::height()).owned(owners[3]),
+            own(&mut self.mercenary_window.frame, mercenary::Window::height()).owned(owners[4]),
+            own(&mut self.homunculus_window.frame, homunculus::Window::height()).owned(owners[5]),
             own(&mut self.quest_window.frame, quest::HEIGHT),
             own(&mut self.quest_window.detail, quest::DETAIL_HEIGHT),
             own(&mut self.minimap_window.frame, minimap_window::HEIGHT),

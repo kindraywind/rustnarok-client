@@ -578,6 +578,7 @@ impl App {
                     monster_bars: saved_switch("monsterhp", true),
                     quick_spell: saved_switch("q1", false),
                     quick_wheel: saved_switch("q2", false),
+                    window_docking: saved_switch("window", false),
                     snaps: Snaps::load(),
                     cursor_at: [-1.0; 2],
                     attack: None,
