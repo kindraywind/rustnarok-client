@@ -221,6 +221,11 @@ pub fn has_links(text: &str) -> bool {
 /// The text with its item and navigation links made into marked runs, items named by `name_of` where the link carries
 /// no words (`<ITEML>`). Runs already marked stay as they are (a shared place's target holds its `<NAVIL>` tag).
 pub fn mark(text: &str, name_of: &dyn Fn(&ItemLink) -> String) -> String {
+    mark_only(text, name_of, &["ITEMLINK", "ITEML", "ITEM", "NAVI", "NAVIL", "URL", "QUEST", "TIPBOX"])
+}
+
+/// `mark` for these tags only (without their brackets); the others stay as they came.
+pub fn mark_only(text: &str, name_of: &dyn Fn(&ItemLink) -> String, tags: &[&str]) -> String {
     let mut shown = String::new();
     let mut rest = text;
     'scan: while let Some(open) = rest.find('<') {
@@ -230,7 +235,7 @@ pub fn mark(text: &str, name_of: &dyn Fn(&ItemLink) -> String) -> String {
             rest = &rest[end..];
             continue;
         }
-        for tag in ["ITEMLINK", "ITEML", "ITEM", "NAVI", "NAVIL", "URL", "QUEST", "TIPBOX"] {
+        for &tag in tags {
             let start = format!("<{tag}>");
             let end = format!("</{tag}>");
             if let Some(inner) = rest[open..].strip_prefix(start.as_str())

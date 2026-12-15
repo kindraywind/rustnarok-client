@@ -1,5 +1,5 @@
 {
-  "about": "An administrator's whisper also shows in the announcement bar across the top, in yellow for 20 seconds (issue #1578); both test characters are GMs. Taken by a 1:1 window (Friend Setup's default) the bar says \"[ Name ] : text\"; with the setup's boxes off it goes to the chat, and the bar shows the chat's line \"[ Name (code) ] : text\". After `@adjgroup 0` for the second's session, a whisper is a plain one and the bar gets nothing.",
+  "about": "An administrator's whisper also shows in the announcement bar across the top, in yellow for 20 seconds (issue #1578); both test characters are GMs. Taken by a 1:1 window (Friend Setup's default) the bar says \"[ Name ] : text\"; with the setup's boxes off it goes to the chat, and the bar shows the chat's line \"[ Name (code) ] : text\". A line with an item link and a shared place shows them in the bar as their words, \"Red Potion\" and \"<payon 134,197>\", not as tags, its text 4 px below its box's top (issue #1610). After `@adjgroup 0` for the second's session, a whisper is a plain one and the bar gets nothing.",
   "account": "",
   "slot": 0,
   "second": {"account": "2", "slot": 0},
@@ -24,10 +24,16 @@
     {"expect": {"chat_shown": "[ {second} (", "windows_closed": ["Whisper:{second}"], "state": {"announcements.0": "[ {second} ] : admin in a window", "announcements.2": null}}},
     {"move": [900, 420]},
     {"shot": "bar-chat-line", "threshold": 5, "crop": [200, 45, 624, 70]},
+    {"as": "second", "click_on": {"button": "whisper_input:{first}"}},
+    {"as": "second", "type": "see <ITEML>00000085</ITEML> at <NAVIL>payon2a3b</NAVIL>"}, {"as": "second", "key": "Enter"},
+    {"wait_for": {"event": "Whisper", "ms": 5000}}, {"wait": 300},
+    {"expect": {"chat_shown": "] : see <ITEML>00000085</ITEML> at <NAVIL>payon2a3b</NAVIL>", "state": {"announcements.3": null}}},
+    {"move": [900, 420]},
+    {"shot": "bar-links", "threshold": 5, "crop": [200, 45, 624, 110]},
     {"as": "second", "say": "@adjgroup 0"}, {"as": "second", "wait": 500},
     {"as": "second", "click_on": {"button": "whisper_input:{first}"}},
     {"as": "second", "type": "not an admin"}, {"as": "second", "key": "Enter"},
     {"wait_for": {"event": "Whisper", "ms": 5000}}, {"wait": 300},
-    {"expect": {"chat_shown": "( From {second} [", "state": {"announcements.0": "[ {second} ] : admin in a window", "announcements.2": null}}}
+    {"expect": {"chat_shown": "( From {second} [", "state": {"announcements.0": "[ {second} ] : admin in a window", "announcements.3": null}}}
   ]
 }
