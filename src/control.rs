@@ -2115,10 +2115,11 @@ fn game_state(app: &App, game: &Game) -> Value {
         // The hovered player's name block: its lines and its emblem's box, or null.
         "hover_name": game.hover_block.as_ref().map(|(lines, emblem)| json!({"lines": lines, "emblem": emblem})),
         "show_emblems": game.show_emblems,
-        // The option commands' switches: /miss, /stateinfo, /minimap, /monsterhp, /q1, /q2, /tingonly, /window.
+        // The option commands' switches: /miss, /stateinfo, /minimap, /monsterhp, /q1, /q2, /tingonly, /window, /showname.
         "switches": json!({
             "miss": game.show_miss, "stateinfo": game.state_info, "minimap": game.minimap_buttons, "monsterhp": game.monster_bars,
             "q1": game.quick_spell, "q2": game.quick_wheel, "tingonly": app.sound.ting_only, "window": game.window_docking,
+            "showname": game.show_name,
         }),
         // The name in the chat's whisper box.
         "whisper_name": game.chat.whisper,

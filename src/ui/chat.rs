@@ -2770,6 +2770,10 @@ pub enum Command {
     QuickWheel,
     /// /window: windows dock to each other, or not.
     WindowDocking,
+    /// /showname: the name style, type 1 or type 2 (only the switch and its line so far; issue #1599 has the look).
+    ShowName,
+    /// /set1, /set2, /set3 and /q3: each of these commands in turn, as if typed (so each flips and says its line).
+    Bundle(&'static [&'static str]),
     /// /str+ N and the other stats: put N status points into `stat` (13 STR to 18 LUK).
     RaiseStat {
         stat: u16,
@@ -2900,6 +2904,7 @@ pub fn option_lines(name: &str) -> Option<[usize; 2]> {
         "q1" => [765, 766],
         "q2" => [768, 769],
         "window" => [850, 851],
+        "showname" => [722, 723],
         _ => return None,
     })
 }
@@ -2977,6 +2982,11 @@ pub fn command(text: &str) -> Option<Command> {
         "/q1" | "/quickspell" => Command::QuickSpell,
         "/q2" | "/quickspell2" => Command::QuickWheel,
         "/window" | "/wi" => Command::WindowDocking,
+        "/showname" | "/이름표시" => Command::ShowName,
+        "/set1" => Command::Bundle(&["/skillfail", "/showname", "/noctrl", "/window"]),
+        "/set2" => Command::Bundle(&["/skillfail", "/showname", "/noctrl", "/q1", "/q2", "/window"]),
+        "/set3" => Command::Bundle(&["/skillfail", "/showname", "/noctrl", "/window", "/loginout", "/bm", "/shopping"]),
+        "/q3" => Command::Bundle(&["/q1", "/q2"]),
         // A number must follow (only its leading digits count, the low byte is sent); alone it isn't the command.
         "/str+" | "/agi+" | "/vit+" | "/int+" | "/dex+" | "/luk+" if !name.is_empty() => {
             let stat = ["/str+", "/agi+", "/vit+", "/int+", "/dex+", "/luk+"].iter().position(|each| *each == command).unwrap_or(0) as u16 + 13;
@@ -4110,6 +4120,16 @@ mod tests {
         assert_eq!(["miss", "stateinfo", "minimap", "monsterhp"].map(option_lines), [[317, 318], [1702, 1703], [2862, 2863], [2180, 2181]].map(Some));
         assert_eq!(["q1", "q2", "window"].map(option_lines), [[765, 766], [768, 769], [850, 851]].map(Some));
         assert_eq!(["/window", "/wi"].map(command), [Some(Command::WindowDocking), Some(Command::WindowDocking)]);
+        assert_eq!(
+            (command("/showname"), command("/이름표시"), option_lines("showname")),
+            (Some(Command::ShowName), Some(Command::ShowName), Some([722, 723]))
+        );
+        // Each bundled command is a command of its own.
+        for bundle in ["/set1", "/set2", "/set3", "/q3"] {
+            let Some(Command::Bundle(each)) = command(bundle) else { panic!("{bundle}") };
+            assert!(each.iter().all(|name| command(name).is_some_and(|each| !matches!(each, Command::Bundle(_)))), "{bundle}");
+        }
+        assert_eq!(command("/q3"), Some(Command::Bundle(&["/q1", "/q2"])));
         let help: Vec<usize> = emotion_help().collect();
         assert_eq!((help.len(), help[..3].to_vec(), help.last()), (33, vec![605, 548, 555], Some(&783)));
         assert_eq!(where_line("Prontera", "prontera", [156, 180]), "Prontera(prontera) : 156, 180");

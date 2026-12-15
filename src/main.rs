@@ -1596,6 +1596,8 @@ struct Game {
     quick_wheel: bool,
     /// /window: a dragged window docks to the other open ones (saved; off unless turned on).
     window_docking: bool,
+    /// /showname: type 1 (on, the default) or type 2. Saved; nothing draws by it yet (issue #1599).
+    show_name: bool,
     /// /snap, /itemsnap, /skillsnap (saved; only /skillsnap on unless changed).
     snaps: Snaps,
     /// Where the cursor is drawn: the pointer, or the middle of what it snapped to.
