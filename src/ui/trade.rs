@@ -35,6 +35,8 @@ const SHOT_BOX: [f32; 2] = [105.0, 359.0];
 const SHOT_BOX_SIZE: [f32; 2] = [10.0, 10.0];
 const SHOT_LABEL: [f32; 2] = [123.0, 356.0];
 const SHOT_LABEL_MESSAGE: usize = 1831;
+/// "[Trade_%s]": the trade screenshot's tag, the partner's name in it.
+pub const SHOT_TAG: usize = 1832;
 /// The title bar's two captions: "Trade : ", then the partner.
 const CAPTION: [f32; 2] = [12.0, 1.0];
 const PARTNER: [f32; 2] = [62.0, 1.0];

@@ -347,9 +347,9 @@ impl App {
     pub(crate) fn redraw_game(&mut self, event_loop: &ActiveEventLoop, now: Instant) {
         use escape::WindowId as W;
         let (Some(gpu), Some(assets), Scene::Game(game)) = (&mut self.gpu, &self.assets, &mut self.scene) else { return };
-        // ponytail: the client's own line for a saved screenshot isn't in the data; a plain one.
-        if let Some(name) = self.shot_saved.take() {
-            game.chat_line(format!("Screenshot saved: {name}"), CHAT_ITEM);
+        // A saved screenshot: "<file> is Saved." in green.
+        if let Some(path) = self.shot_saved.take() {
+            game.chat_line(format!("{path} is Saved."), [0, 255, 0]);
         }
         let (grf, items, messages, icons, cursor_look, pc_job_names) =
             (&self.grf, &self.items, &self.messages, &mut self.icons, &mut self.cursor_look, &self.pc_job_names);
@@ -3571,10 +3571,9 @@ impl App {
             let _ = path.parent().map(std::fs::create_dir_all);
             let shot = image::DynamicImage::ImageRgba8(gpu.snapshot(Some(&frame), &sprites, &alphas)).to_rgb8();
             if shot.save(&path).is_ok() {
-                self.shot_saved = path.file_name().map(|name| name.to_string_lossy().into_owned());
+                self.shot_saved = Some(path.display().to_string());
             }
             // A deal's Trade waited for its screenshot.
-            // ponytail: the game hands the shot "[Trade_<partner>]" (1832); where that shows isn't known, so the shot is a plain one.
             if let Some(trade) = game.trade.as_mut().filter(|trade| trade.shot_wait) {
                 trade.shot_wait = false;
                 let _ = game.session.finish_trade();
