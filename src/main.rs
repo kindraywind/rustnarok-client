@@ -1598,6 +1598,9 @@ struct Game {
     window_docking: bool,
     /// The windows chained to the basic info window when it was last grabbed (`Game::chain`), moved along with it.
     chained: Vec<usize>,
+    /// The basic info window's group as the last frame had it (`Game::follow_collapses`): each shown window's place in
+    /// `frames`, whether it was minimised, and its box.
+    group_seen: Vec<(usize, bool, [f32; 4])>,
     /// /cashshop: the cash shop button shows (saved; on unless turned off).
     cashshop_button: bool,
     /// /showname: names in type 1 (on, the default: bold, without the party) or type 2 (thin, with it); saved, and

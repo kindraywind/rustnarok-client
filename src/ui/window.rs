@@ -204,27 +204,82 @@ fn snapped(to: [f32; 2], size: [f32; 2], others: &[[f32; 4]]) -> [f32; 2] {
     [0, 1].map(|axis| snapped[axis].unwrap_or(to[axis]))
 }
 
-/// Which of `members` are chained to `head` ([x, y, width, height] each): those with an edge on an edge of it (side by
-/// side, their other ranges overlapping or touching), or on one chained already.
+/// Which of `members` are chained to `head` ([x, y, width, height] each): those with an edge on an edge of it (`side`),
+/// or on one chained already.
 pub fn chained(head: [f32; 4], members: &[[f32; 4]]) -> Vec<usize> {
-    let touching = |[x, y, width, height]: [f32; 4], [other_x, other_y, other_width, other_height]: [f32; 4]| {
-        let meet = |at: f32, to: f32| (at - to).abs() < 0.5;
-        let overlap = |at: f32, length: f32, other: f32, other_length: f32| at <= other + other_length && other <= at + length;
-        (meet(x, other_x + other_width) || meet(x + width, other_x)) && overlap(y, height, other_y, other_height)
-            || (meet(y, other_y + other_height) || meet(y + height, other_y)) && overlap(x, width, other_x, other_width)
-    };
     let mut chained: Vec<usize> = Vec::new();
     let mut grew = true;
     while grew {
         grew = false;
         for (at, &member) in members.iter().enumerate() {
-            if !chained.contains(&at) && (touching(member, head) || chained.iter().any(|&other| touching(member, members[other]))) {
+            if !chained.contains(&at) && (side(member, head).is_some() || chained.iter().any(|&other| side(member, members[other]).is_some())) {
                 chained.push(at);
                 grew = true;
             }
         }
     }
     chained
+}
+
+/// The sides one window can have another on (`side`).
+const LEFT: usize = 0;
+const ABOVE: usize = 1;
+const RIGHT: usize = 2;
+const BELOW: usize = 3;
+
+/// Which side of the window at `me` the one at `other` is on (both [x, y, width, height]), when an edge of one is on an
+/// edge of the other and their other ranges overlap or touch; left and right before above and below.
+fn side(me: [f32; 4], other: [f32; 4]) -> Option<usize> {
+    let [x, y, width, height] = me;
+    let [other_x, other_y, other_width, other_height] = other;
+    let meet = |at: f32, to: f32| (at - to).abs() < 0.5;
+    let rows = y <= other_y + other_height && other_y <= y + height;
+    let columns = x <= other_x + other_width && other_x <= x + width;
+    [rows && meet(x, other_x + other_width), rows && meet(other_x, x + width), columns && meet(y, other_y + other_height), columns && meet(other_y, y + height)]
+        .into_iter()
+        .zip([LEFT, RIGHT, ABOVE, BELOW])
+        .find_map(|(meets, side)| meets.then_some(side))
+}
+
+/// How far each window of the basic info window's group moves down (`rects`, [x, y, width, height] each, before; `head`
+/// the basic info window's place among them, if shown) when the one at `at` collapses or expands to `height` tall: the
+/// windows chained under it (`side`) move by the change, so they stay flush. But when the column from it down ends at
+/// the screen's bottom (`screen_height`), or it's chained above the head, it keeps its bottom edge, and it and the
+/// windows chained above it move instead; unless the column from it up starts at the screen's top.
+pub fn collapsed(rects: &[[f32; 4]], head: Option<usize>, at: usize, height: f32, screen_height: f32) -> Vec<f32> {
+    // `from` and every window chained to it on `way`'s side, or to one of those on that side, and so on.
+    let reached = |from: usize, way: usize| {
+        let mut reached = vec![from];
+        let mut next = 0;
+        while let Some(&window) = reached.get(next) {
+            next += 1;
+            for other in 0..rects.len() {
+                if !reached.contains(&other) && side(rects[window], rects[other]) == Some(way) {
+                    reached.push(other);
+                }
+            }
+        }
+        reached
+    };
+    // The far edge of the column from it on `way`'s side, one window a step (the last one on that side).
+    // ponytail: one column; a step to a window beside the ones in line doesn't happen in a stack.
+    let end = |way: usize| {
+        let mut window = at;
+        while let Some(other) = (0..rects.len()).rev().find(|&other| other != window && side(rects[window], rects[other]) == Some(way)) {
+            window = other;
+        }
+        if way == ABOVE { rects[window][1] } else { rects[window][1] + rects[window][3] }
+    };
+    let by = height - rects[at][3];
+    let above_head = head.is_some_and(|head| head != at && reached(head, ABOVE).contains(&at));
+    let upward = end(ABOVE).abs() >= 0.5 && ((end(BELOW) - screen_height).abs() < 0.5 || above_head);
+    let mut moved = vec![0.0; rects.len()];
+    if upward {
+        reached(at, ABOVE).into_iter().for_each(|window| moved[window] = -by);
+    } else {
+        reached(at, BELOW).into_iter().skip(1).for_each(|window| moved[window] = by);
+    }
+    moved
 }
 
 /// How far /window's docking moves a window at `me` to `other` (both [x, y, width, height]), per axis. Where they
@@ -1014,6 +1069,34 @@ mod tests {
         assert_eq!(chained(head, &[[300.0, 0.0, 100.0, 50.0], [220.0, 0.0, 80.0, 134.0]]), vec![1, 0]);
         // Side by side but with no range in common: not chained.
         assert_eq!(chained(head, &[[220.0, 135.0, 100.0, 50.0]]), Vec::<usize>::new());
+    }
+
+    #[test]
+    fn windows_under_one_that_collapses_follow_it() {
+        let screen = 768.0;
+        // The basic info window at the top, the inventory under it, the equipment under that, the status window right
+        // of the inventory.
+        let rects = [[0.0, 0.0, 220.0, 134.0], [0.0, 134.0, 280.0, 255.0], [0.0, 389.0, 280.0, 200.0], [280.0, 134.0, 280.0, 300.0]];
+        // The basic info window to its mini mode: the column under it comes up 79; what's beside the inventory stays.
+        assert_eq!(collapsed(&rects, Some(0), 0, 55.0, screen), [0.0, -79.0, -79.0, 0.0]);
+        // The inventory to its title bar, and back.
+        assert_eq!(collapsed(&rects, Some(0), 1, 17.0, screen), [0.0, 0.0, -238.0, 0.0]);
+        let shut = [rects[0], [0.0, 134.0, 280.0, 17.0], [0.0, 151.0, 280.0, 200.0], rects[3]];
+        assert_eq!(collapsed(&shut, Some(0), 1, 255.0, screen), [0.0, 0.0, 238.0, 0.0]);
+        // A column down to the screen's bottom keeps its bottom: the basic info window there goes down 79 instead.
+        let bottom = [[0.0, 379.0, 220.0, 134.0], [0.0, 513.0, 280.0, 255.0]];
+        assert_eq!(collapsed(&bottom, Some(0), 0, 55.0, screen), [79.0, 0.0]);
+        // ...unless the column starts at the screen's top too.
+        let full = [[0.0, 0.0, 220.0, 134.0], [0.0, 134.0, 280.0, 634.0]];
+        assert_eq!(collapsed(&full, Some(0), 0, 55.0, screen), [0.0, -79.0]);
+        // Above the basic info window, the inventory keeps its bottom on it, and the equipment above moves with it.
+        let above = [[0.0, 400.0, 220.0, 134.0], [0.0, 145.0, 280.0, 255.0], [0.0, 45.0, 280.0, 100.0]];
+        assert_eq!(collapsed(&above, Some(0), 1, 17.0, screen), [0.0, 238.0, 238.0]);
+        // Beside the basic info window, not above it: the equipment under the inventory follows.
+        let side_by_side = [[280.0, 400.0, 220.0, 134.0], above[1], [0.0, 400.0, 280.0, 100.0]];
+        assert_eq!(collapsed(&side_by_side, Some(0), 1, 17.0, screen), [0.0, 0.0, -238.0]);
+        // With the basic info window hidden, the inventory shuts up to its top, and nothing hangs under it.
+        assert_eq!(collapsed(&above[1..], None, 0, 17.0, screen), [0.0, 0.0]);
     }
 
     #[test]
