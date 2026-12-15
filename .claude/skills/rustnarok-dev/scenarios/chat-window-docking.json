@@ -1,5 +1,5 @@
 {
-  "about": "Window docking (issue #1598): /window (or /wi) flips it, saved and off until turned on, with lines 850 / 851 in (255, 255, 100). The basic info window is first moved to (300, 300). With /window on, dragged to (236, 82), 6 px under the two-row hotkey bar at (230, 0) and 6 px right of its left edge, it docks: its top flush with the bar's bottom (76) and its left edge lined up (230). With /window off the same drag leaves it at (236, 82). Main answered /window with 'Invalid Command' and never docked.",
+  "about": "Window docking (issues #1598, #1606): /window (or /wi) flips it, saved and off until turned on, with lines 850 / 851 in (255, 255, 100). The basic info window is first moved to (300, 300). With /window on, dragged to (236, 82), 6 px under the two-row hotkey bar at (230, 0) and 6 px right of its left edge, it docks: its top flush with the bar's bottom (76) and its left edge lined up (230). That chains the bar to it (the bar is in the basic info window's group): with /window off, dragged 6 px right and down, it takes the bar along, and the bar's top 6 px under the screen's snaps the pair up 6, to (236, 76) and (236, 0). Dragged back to (0, 70), the bar's top snaps to the screen's again: (0, 76) and (0, 0). Main answered /window with 'Invalid Command' and never docked; before #1606 the bar stayed behind.",
   "account": "",
   "slot": 0,
   "steps": [
@@ -28,14 +28,14 @@
     {"move": [336, 90]},
     {"mouse_up": {"point": [336, 90]}},
     {"wait": 300},
-    {"expect": {"state": {"basic_info.position": [236.0, 82.0]}}},
+    {"expect": {"state": {"basic_info.position": [236.0, 76.0], "hotkey_position": [236.0, 0.0]}}},
     {"move": [700, 500]},
     {"shot": "not-docked", "crop": [200, 0, 560, 200], "threshold": 5},
     {"mouse_down": {"point": [336, 90]}},
-    {"move": [200, 30]},
-    {"move": [100, 8]},
-    {"mouse_up": {"point": [100, 8]}},
+    {"move": [200, 60]},
+    {"move": [100, 84]},
+    {"mouse_up": {"point": [100, 84]}},
     {"wait": 300},
-    {"expect": {"state": {"basic_info.position": [0.0, 0.0]}}}
+    {"expect": {"state": {"basic_info.position": [0.0, 76.0], "hotkey_position": [0.0, 0.0]}}}
   ]
 }

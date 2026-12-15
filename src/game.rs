@@ -38,6 +38,8 @@ pub(crate) struct Framed<'a> {
     pub grab: Grab,
     /// Drawn: open, and for a companion's or a guild's window, its owner there (what /window docks to).
     pub shown: bool,
+    /// In the basic info window's group: moved along when that window is dragged, if chained to it (`Game::chain`).
+    pub member: bool,
 }
 
 impl Framed<'_> {
@@ -50,6 +52,17 @@ impl Framed<'_> {
     /// Shown only while `owner` is there too.
     fn owned(mut self, owner: bool) -> Self {
         self.shown &= owner;
+        self
+    }
+
+    /// Shown when `shown`, for a frame whose `open` doesn't say.
+    fn shown(mut self, shown: bool) -> Self {
+        self.shown = shown;
+        self
+    }
+
+    fn member(mut self) -> Self {
+        self.member = true;
         self
     }
 }
@@ -4124,10 +4137,10 @@ impl Game {
         use escape::WindowId::*;
         // A window with a `Top` is grabbed here, by its title bar; the others by their own press code (`Grab::Own`).
         fn title(frame: &mut window::Frame, height: f32, top: Top) -> Framed<'_> {
-            Framed { shown: frame.open, frame, height, grab: Grab::Title(top) }
+            Framed { shown: frame.open, frame, height, grab: Grab::Title(top), member: false }
         }
         fn own(frame: &mut window::Frame, height: f32) -> Framed<'_> {
-            Framed { shown: frame.open, frame, height, grab: Grab::Own }
+            Framed { shown: frame.open, frame, height, grab: Grab::Own, member: false }
         }
         let resurrect = self.can_resurrect();
         let (info, hotkeys, inventory, equipment) = (self.basic_info.height(), self.hotkeys.height(), self.inventory.height(), self.equipment.height());
@@ -4136,17 +4149,21 @@ impl Game {
         let search = self.storage.search_window.height();
         let owners =
             [self.guild.is_some(), self.clan.is_some(), self.cart.cart.is_some(), self.pet.is_some(), self.mercenary.is_some(), self.homunculus.is_some()];
+        let details = self.quest_window.frame.open && self.quest_window.picked.is_some();
+        let said = self.dialog.as_ref().is_some_and(|dialog| dialog.say_window());
+        // The basic info window first (`drag_frames`), and its group's members: the hotkey bar, the inventory, the
+        // equipment and the status window.
         let mut frames = vec![
             own(&mut self.basic_info.frame, info),
-            own(&mut self.hotkeys.frame, hotkeys),
+            own(&mut self.hotkeys.frame, hotkeys).member(),
             own(&mut self.hotkeys.quick_window, hotkeys::QUICK_SIZE[1]),
-            own(&mut self.inventory.frame, inventory),
-            own(&mut self.equipment.frame, equipment),
+            own(&mut self.inventory.frame, inventory).member(),
+            own(&mut self.equipment.frame, equipment).member(),
             own(&mut self.skill_window.frame, skills),
             own(&mut self.storage.frame, storage),
             own(&mut self.storage.search_window.frame, search),
             own(&mut self.party_window.frame, party),
-            own(&mut self.status_window.frame, self.status_height),
+            own(&mut self.status_window.frame, self.status_height).member(),
             own(&mut self.guild_window.frame, guild).owned(owners[0]),
             own(&mut self.clan_window.frame, clan).owned(owners[1]),
             own(&mut self.cart.frame, cart).owned(owners[2]),
@@ -4154,9 +4171,9 @@ impl Game {
             own(&mut self.mercenary_window.frame, mercenary::Window::height()).owned(owners[4]),
             own(&mut self.homunculus_window.frame, homunculus::Window::height()).owned(owners[5]),
             own(&mut self.quest_window.frame, quest::HEIGHT),
-            own(&mut self.quest_window.detail, quest::DETAIL_HEIGHT),
+            own(&mut self.quest_window.detail, quest::DETAIL_HEIGHT).shown(details),
             own(&mut self.minimap_window.frame, minimap_window::HEIGHT),
-            own(&mut self.say.frame, say),
+            own(&mut self.say.frame, say).shown(said),
             own(&mut self.achievement_window.frame, achievement::HEIGHT),
             own(&mut self.memorial.frame, memorial),
             own(&mut self.deal_frame, shop::DEAL_SIZE[1]),
@@ -4271,6 +4288,79 @@ impl Game {
             frames.push(title(&mut history.frame, vend::HISTORY_SIZE[1], Top::Esc(SellHistory)));
         }
         frames
+    }
+
+    /// Every window held by its frame follows the pointer (`frames`); a dragged basic info window takes the windows
+    /// chained to it at the press (`chained`) along, by the same amount.
+    pub(crate) fn drag_frames(&mut self, cursor: [f32; 2]) {
+        let [_, _, width, height] = self.basic_info.rect();
+        let chained = if self.basic_info.frame.dragging() { std::mem::take(&mut self.chained) } else { Vec::new() };
+        let mut frames = self.frames();
+        let members: Vec<[f32; 4]> = chained.iter().map(|&at| frames[at].frame.rect(frames[at].height)).collect();
+        let moved = frames[0].frame.drag_group(cursor, [width, height], &members);
+        for (at, framed) in frames.iter_mut().enumerate().skip(1) {
+            match moved.filter(|_| chained.contains(&at)) {
+                Some(by) => framed.frame.position = offset(framed.frame.position, by),
+                None => _ = framed.frame.drag_to(cursor, framed.height),
+            }
+        }
+        drop(frames);
+        self.chained = chained;
+    }
+
+    /// The windows chained to the basic info window now, by their place in `frames`: its group's shown members with
+    /// an edge on its edge, or on one chained already (`window::chained`).
+    // ponytail: worked out at the press; the game links them again on each release, which differs only when a window
+    // moved without being dragged since. A hidden hotkey bar stays behind here; the game hides it without unlinking it.
+    pub(crate) fn chain(&mut self) -> Vec<usize> {
+        let head = self.basic_info.rect();
+        let members: Vec<(usize, [f32; 4])> = self
+            .frames()
+            .iter()
+            .enumerate()
+            .filter(|(_, framed)| framed.member && framed.shown)
+            .map(|(at, framed)| (at, framed.frame.rect(framed.height)))
+            .collect();
+        let rects: Vec<[f32; 4]> = members.iter().map(|&(_, rect)| rect).collect();
+        window::chained(head, &rects).into_iter().map(|index| members[index].0).collect()
+    }
+
+    /// What a dragged window docks to with /window on (`window::set_docking`): every window shown and not moving now.
+    pub(crate) fn dock_rects(&mut self) -> Vec<[f32; 4]> {
+        let moving = if self.basic_info.frame.dragging() { self.chained.clone() } else { Vec::new() };
+        let mut rects = Vec::new();
+        // The basic info window, and its menu strip under it as a window of its own.
+        if self.basic_info.frame.open && !self.basic_info.frame.dragging() {
+            let [x, y, width, height] = self.basic_info.rect();
+            rects.extend([[x, y, width, height], [x, y + height, width, self.basic_info.height() - height]]);
+        }
+        for (at, framed) in self.frames().iter().enumerate().skip(1) {
+            if framed.shown && !framed.frame.dragging() && !moving.contains(&at) {
+                rects.push(framed.frame.rect(framed.height));
+            }
+        }
+        // The windows that keep their own place.
+        // ponytail: not yet the shop's, the mail's, Game Settings', the key settings', the Guild Companion's, the pick
+        // lists', the NPC menu, the item descriptions or the guild storage log; each needs its size from its module.
+        rects.extend(self.chat.dock_rect());
+        rects.extend(self.chat.torn.iter().filter(|window| !window.dragging()).map(|window| window.rect()));
+        rects.extend(self.talks.dock_rects());
+        if let Some(window) = &self.navi_window
+            && !window.frame.dragging()
+        {
+            rects.push(window.frame.rect(window.size()[1]));
+        }
+        if let Some(window) = &self.merge
+            && !window.frame.dragging()
+        {
+            rects.push(window.frame.rect(window.size()[1]));
+        }
+        for (list, owner) in [(&self.mercenary_skill_list, self.mercenary.is_some()), (&self.homunculus_skill_list, self.homunculus.is_some())] {
+            if owner && list.frame.open && !list.frame.dragging() {
+                rects.push(list.frame.rect(list.height()));
+            }
+        }
+        rects
     }
 
     /// Every window Esc may close that is open now, questions included.

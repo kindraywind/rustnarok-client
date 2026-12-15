@@ -1258,6 +1258,12 @@ impl Chat {
         !self.hidden && contains(self.at([0.0, 0.0]), [WIDTH, self.height()], cursor)
     }
 
+    /// Where the window is (x, y, width, height) while it shows and isn't held: what /window docks others to.
+    pub fn dock_rect(&self) -> Option<[f32; 4]> {
+        let [x, y] = self.at([0.0, 0.0]);
+        (!self.hidden && self.drag.is_none()).then_some([x, y, WIDTH, self.height()])
+    }
+
     /// Alt+F10: the log and the input bar leave the screen, or come back.
     pub fn toggle_hidden(&mut self) {
         self.hidden = !self.hidden;

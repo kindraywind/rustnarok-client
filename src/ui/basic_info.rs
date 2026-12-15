@@ -480,6 +480,11 @@ impl BasicInfo {
         grew
     }
 
+    /// Where the window itself is, without its menu strip: x, y, width, height (what docks and chains to others).
+    pub fn rect(&self) -> [f32; 4] {
+        [self.frame.position[0], self.frame.position[1], self.width, self.body()]
+    }
+
     /// Where the window, its menu strip and its open menu are: x, y, width, height.
     pub fn bounds(&self) -> [f32; 4] {
         [self.frame.position[0], self.frame.position[1], self.width, self.height()]

@@ -1596,6 +1596,8 @@ struct Game {
     quick_wheel: bool,
     /// /window: a dragged window docks to the other open ones (saved; off unless turned on).
     window_docking: bool,
+    /// The windows chained to the basic info window when it was last grabbed (`Game::chain`), moved along with it.
+    chained: Vec<usize>,
     /// /cashshop: the cash shop button shows (saved; on unless turned off).
     cashshop_button: bool,
     /// /showname: type 1 (on, the default) or type 2. Saved; nothing draws by it yet (issue #1599).

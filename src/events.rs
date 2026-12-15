@@ -579,6 +579,7 @@ impl App {
                     quick_spell: saved_switch("q1", false),
                     quick_wheel: saved_switch("q2", false),
                     window_docking: saved_switch("window", false),
+                    chained: Vec::new(),
                     cashshop_button: saved_switch("cashshop", true),
                     show_name: saved_switch("showname", true),
                     snaps: Snaps::load(),

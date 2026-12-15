@@ -2391,8 +2391,8 @@ fn game_state(app: &App, game: &Game) -> Value {
         .collect::<Vec<_>>()
         .into();
     state["cutin_window"] = cutin_window.into();
-    // The inventory window's size and its columns and rows of cells.
-    state["inventory_window"] = json!({"size": game.inventory.window_size(), "cells": game.inventory.size()});
+    // The inventory window's size and its columns and rows of cells, and its top left corner.
+    state["inventory_window"] = json!({"size": game.inventory.window_size(), "cells": game.inventory.size(), "position": game.inventory.frame.position});
     // The inventory items with the new mark, by index.
     state["inventory_new"] = game.inventory.new_marked().into();
     state["item_window_box"] = json!(game.item_window.as_ref().map(|window| window.area()));
