@@ -4892,6 +4892,8 @@ struct App {
     loading: Option<Loading>,
     font: Font,
     proxy: EventLoopProxy<NetEvent>,
+    /// The GPU being opened on a thread of its own from the start (`render::start`), until the window opens.
+    gpu_start: Option<std::thread::JoinHandle<render::Started>>,
     gpu: Option<Gpu>,
     assets: Option<Assets>,
     scene: Scene,
@@ -5510,11 +5512,19 @@ impl ApplicationHandler<NetEvent> for App {
         let attributes = place.apply(attributes, event_loop.available_monitors(), self.graphics.fullscreen);
         #[cfg(target_os = "macos")]
         set_dock_icon();
-        let gpu = Gpu::new(Arc::new(event_loop.create_window(attributes).expect("create window")));
+        // Windows shows a window white until something is drawn in it: there it shows once it's black (below).
+        let window = event_loop.create_window(attributes.with_visible(!cfg!(windows))).expect("create window");
+        let started = self.gpu_start.take().and_then(|thread| thread.join().ok()).unwrap_or_else(render::start);
+        let mut gpu = Gpu::new(Arc::new(window), started);
         // The client draws its own cursor.
         gpu.window.set_cursor_visible(false);
         // Hangul is typed through the input method.
         gpu.window.set_ime_allowed(true);
+        // Black while the images load.
+        gpu.draw(None, &[], &[]);
+        if cfg!(windows) {
+            gpu.window.set_visible(true);
+        }
         self.assets = Some(Assets::load(&gpu, &self.grf, &self.font, &self.messages));
         self.gpu = Some(gpu);
 
@@ -5947,6 +5957,8 @@ fn main() {
         }
         report(info);
     }));
+    // The GPU opens while the tables below load: the window then shows sooner, and black sooner.
+    let gpu_start = std::thread::Builder::new().name("gpu start".into()).spawn(render::start).ok();
     // Started as Ragnarok.app: work in the bundle's folder, where data.grf is (Finder starts apps in /).
     if let Ok(exe) = std::env::current_exe()
         && let Some(folder) = exe.ancestors().find(|path| path.extension().is_some_and(|extension| extension == "app")).and_then(|bundle| bundle.parent())
@@ -6184,6 +6196,7 @@ fn main() {
         loading: None,
         font,
         proxy: event_loop.create_proxy(),
+        gpu_start,
         gpu: None,
         assets: None,
         scene: if picking { Scene::Connections { selected: 0 } } else { Scene::Login },
