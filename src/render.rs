@@ -155,14 +155,40 @@ pub trait WorldPass {
     fn encode(&self, gpu: &Gpu, encoder: &mut wgpu::CommandEncoder, target: &wgpu::TextureView, size: [u32; 2]);
 }
 
+/// The graphics API and a GPU opened before there is a window: half a second on Windows (the Vulkan instance and
+/// adapter), which `start` spends on a thread of its own while the game's tables load.
+pub struct Started {
+    instance: wgpu::Instance,
+    opened: Option<(wgpu::Adapter, wgpu::Device, wgpu::Queue)>,
+}
+
+/// Opens the graphics API and the GPU it picks, for `Gpu::new`.
+pub fn start() -> Started {
+    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
+    let opened = pollster::block_on(instance.request_adapter(&Default::default())).ok().and_then(|adapter| {
+        let (device, queue) = pollster::block_on(adapter.request_device(&device_descriptor(&adapter))).ok()?;
+        Some((adapter, device, queue))
+    });
+    Started { instance, opened }
+}
+
+fn device_descriptor(adapter: &wgpu::Adapter) -> wgpu::DeviceDescriptor<'static> {
+    wgpu::DeviceDescriptor { required_limits: adapter.limits(), ..Default::default() }
+}
+
 impl Gpu {
-    pub fn new(window: Arc<Window>) -> Self {
-        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
+    pub fn new(window: Arc<Window>, Started { instance, opened }: Started) -> Self {
         let surface = instance.create_surface(window.clone()).expect("create surface");
-        let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions { compatible_surface: Some(&surface), ..Default::default() }))
-            .expect("no GPU adapter");
-        let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor { required_limits: adapter.limits(), ..Default::default() }))
-            .expect("request device");
+        let (adapter, device, queue) = match opened {
+            Some((adapter, device, queue)) if adapter.is_surface_supported(&surface) => (adapter, device, queue),
+            // None opened, or one that can't draw into this window (another GPU drives its display): one that can.
+            _ => {
+                let options = wgpu::RequestAdapterOptions { compatible_surface: Some(&surface), ..Default::default() };
+                let adapter = pollster::block_on(instance.request_adapter(&options)).expect("no GPU adapter");
+                let (device, queue) = pollster::block_on(adapter.request_device(&device_descriptor(&adapter))).expect("request device");
+                (adapter, device, queue)
+            }
+        };
 
         let size = window.inner_size();
         let mut config = surface.get_default_config(&adapter, size.width, size.height).expect("surface unsupported");
@@ -613,7 +639,10 @@ impl Gpu {
             pass.set_viewport(left, top, width, height, 0.0, 1.0);
             pass.set_pipeline(&self.pipeline);
             pass.set_bind_group(0, &self.screen_bind_group, &[]);
-            pass.set_vertex_buffer(0, vertex_buffer.slice(..));
+            // No sprites (the black frame a new window gets) leave an empty buffer, which can't be bound.
+            if !vertices.is_empty() {
+                pass.set_vertex_buffer(0, vertex_buffer.slice(..));
+            }
             // A cut sprite draws only inside its rectangle, in the target's pixels.
             let target = |[x, y, w, h]: [f32; 4]| {
                 let [x0, y0] = [(left + x * scale).round().clamp(0.0, size[0] as f32), (top + y * scale).round().clamp(0.0, size[1] as f32)];
