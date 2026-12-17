@@ -2692,6 +2692,8 @@ impl App {
                 .as_ref()
                 .and_then(|dialog| dialog.menu.as_ref())
                 .is_some_and(|menu| menu.frame(&game.npc_menu).local(self.cursor, menu.size()[1]).is_some());
+            let on_settings =
+                self.assets.as_ref().is_some_and(|assets| game.top_at(self.cursor, assets.message.size) == Some(Top::Esc(escape::WindowId::GameSettings)));
             match game.window_at(self.cursor) {
                 // Aiming, the wheel picks the level (up raises it), wherever the pointer is.
                 _ if game.targeting.is_some() => {
@@ -2705,8 +2707,9 @@ impl App {
                 }
                 // Three rows a notch, as the chat's.
                 _ if game.talks.wheel(self.cursor, rows * 3, &self.font) => {}
-                // Over Game Settings' open skin list, the wheel scrolls it.
-                _ if game.settings_window.as_mut().is_some_and(|window| window.wheel(self.cursor, rows)) => {}
+                // Over Game Settings' open skin list, or its Extras page when that has more rows than it shows, the wheel
+                // scrolls it: only while it's the window on top there, not under another one.
+                _ if on_settings && game.settings_window.as_mut().is_some_and(|window| window.wheel(self.cursor, rows)) => {}
                 _ if game.dressroom.as_ref().is_some_and(|room| room.hit(self.cursor).is_some()) => {
                     game.dressroom.as_mut().unwrap().scroll_by(rows, &game.dress_lists)
                 }
