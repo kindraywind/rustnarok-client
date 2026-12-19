@@ -1,11 +1,13 @@
-# Build, test and lint on Linux. Game data never goes in the repository, so the tests that read data.grf skip
-# themselves here (Grf::for_tests). macOS is checked locally (verify.sh); Windows was checked once, in PR #128, to save
-# Actions minutes (Windows counts double, macOS tenfold): add `strategy.matrix.os` again to check them on every PR.
+# Build, test and lint. Game data never goes in the repository, so the tests that read data.grf skip themselves here
+# (Grf::for_tests). Linux runs on every PR and push (`build`, the check the ruleset requires). Windows and macOS run only
+# on a version PR (branch `version-…`), so their errors show before the tag goes public, and when started by hand
+# (Actions > CI > Run workflow); not on every PR, to keep the runs few. macOS is also checked locally (verify.sh).
 name: CI
 on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 jobs:
   build:
@@ -19,6 +21,22 @@ jobs:
           getent hosts azure.archive.ubuntu.com security.ubuntu.com || printf 'nameserver 1.1.1.1\nnameserver 8.8.8.8\n' | sudo tee /etc/resolv.conf
           sudo apt-get update && sudo apt-get install -y libasound2-dev pkg-config fontconfig fonts-nanum
       # The nightly rust-toolchain.toml pins.
+      - run: rustup toolchain install --profile minimal && rustup component add clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release
+      - run: cargo test --release
+      - run: cargo clippy --release --all-targets -- -D warnings
+
+  # Windows and macOS before a release: as `build`, without the apt step.
+  release-check:
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'version-')
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
       - run: rustup toolchain install --profile minimal && rustup component add clippy
       - uses: Swatinem/rust-cache@v2
       - run: cargo build --release
