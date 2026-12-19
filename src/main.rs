@@ -5919,6 +5919,15 @@ fn set_dock_icon() {
 
 /// Appends `text` to the crash log at `path`. A log already over `cap` bytes first moves to `crash.log.old` (replacing
 /// an older one), so the two stay under about twice the cap and the newest crash is kept whole.
+/// One line in crash.log, with the time: why a connection to the servers ended (an unknown packet's ID, a closed socket),
+/// so a player can send it with a bug report. Written in every play mode: it names at most a packet ID, none of its bytes.
+pub(crate) fn log_line(text: &str) {
+    if let Some(path) = settings_path("crash.log") {
+        let seconds = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs();
+        append_crash(&path, &format!("unix time {seconds}: {text}\n"), 1 << 20);
+    }
+}
+
 fn append_crash(path: &std::path::Path, text: &str, cap: u64) {
     use std::io::Write as _;
     if path.parent().map_or(Ok(()), std::fs::create_dir_all).is_err() {

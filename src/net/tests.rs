@@ -112,6 +112,30 @@ fn fails_a_login_reply_too_short_to_read() {
 }
 
 #[test]
+fn a_dropped_connection_says_why() {
+    // What the client writes to crash.log when a connection ends (#1626): an unknown packet's ID, or the server closing.
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let server = CharServer { ip: [127, 0, 0, 1], port: listener.local_addr().unwrap().port(), name: String::new(), users: 0, kind: 0, new: 0 };
+    let login = LoginAccepted { login_id1: 1, account_id: 2, login_id2: 3, sex: 0, web_token: String::new(), char_servers: Vec::new() };
+    assert_eq!(packet_length(0xffff), None);
+    for (sent, why) in [(&[2, 0, 0, 0, 0xff, 0xff][..], "unknown packet 0xffff"), (&[2, 0, 0, 0][..], "failed to fill whole buffer")] {
+        let (sender, receiver) = std::sync::mpsc::channel();
+        let _session = CharSession::connect(&server, &login, move |event| {
+            let _ = sender.send(event);
+        })
+        .unwrap();
+        let (mut peer, _) = listener.accept().unwrap();
+        peer.read_exact(&mut [0; 17]).unwrap();
+        peer.write_all(sent).unwrap();
+        drop(peer);
+        match receiver.recv_timeout(Duration::from_secs(5)).unwrap() {
+            CharEvent::Disconnected(error) => assert_eq!(error.to_string(), why),
+            other => panic!("{other:?}"),
+        }
+    }
+}
+
+#[test]
 fn connects_to_the_char_and_map_servers_with_nodelay() {
     // A connect that really times out needs a peer that drops SYNs, which a unit test can't make reliably: this checks
     // the limit and that both connects set nodelay.
