@@ -28,7 +28,10 @@ impl App {
                         (login_refusal_text(*code, date, &self.messages), if login_refusal_quits(*code) { Scene::Quit } else { Scene::Login })
                     }
                     LoginError::Notified(code) => (Some(self.message_text(ban_message(*code))), Scene::Login),
-                    LoginError::Io(_) => (Some(self.message_text(CONNECT_FAILED)), Scene::Login),
+                    LoginError::Io(error) => {
+                        crate::log_line(&format!("login failed: {error}"));
+                        (Some(self.message_text(CONNECT_FAILED)), Scene::Login)
+                    }
                 };
                 match text {
                     Some(text) => self.message(text, back),
@@ -239,7 +242,8 @@ impl App {
                 self.char_session = None;
                 self.message(self.message_text(ban_message(code)), Scene::Login);
             }
-            NetEvent::Char(CharEvent::Disconnected(_)) => {
+            NetEvent::Char(CharEvent::Disconnected(error)) => {
+                crate::log_line(&format!("char connection dropped: {error}"));
                 self.char_session = None;
                 self.message(self.messages.get(DISCONNECTED_MESSAGE).cloned().unwrap_or_default(), Scene::Login);
             }
@@ -4682,7 +4686,10 @@ impl App {
             MapEvent::Entered { .. } | MapEvent::ServerTime(..) | MapEvent::ServerMove { .. } => unreachable!("handled above"),
             // The old map server's connection, closed by the move.
             MapEvent::Disconnected(_) if std::mem::take(&mut game.leaving_server) => {}
-            MapEvent::Disconnected(_) => self.message(self.messages.get(DISCONNECTED_MESSAGE).cloned().unwrap_or_default(), Scene::Login),
+            MapEvent::Disconnected(error) => {
+                crate::log_line(&format!("map connection dropped: {error}"));
+                self.message(self.messages.get(DISCONNECTED_MESSAGE).cloned().unwrap_or_default(), Scene::Login);
+            }
         }
     }
 }
