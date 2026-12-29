@@ -2024,11 +2024,13 @@ fn runs<'a>(textures: impl Iterator<Item = &'a Texture>, first: u32) -> Vec<(&'a
     runs
 }
 
-/// Map textures use the same magenta color key as UI bitmaps.
+/// Map textures use the magenta color key, at the 16-bit precision the game keeps them in (A1R5G5B5):
+/// a texel that is magenta there (r and b all ones, g none) is clear, so near-magenta file values like
+/// Payon's fence texture (#FE00FE) key out too, not only exactly #FF00FF.
 fn key_out_magenta(mut image: RgbaImage) -> RgbaImage {
     for pixel in image.pixels_mut() {
         let [r, g, b, _] = pixel.0;
-        if [r, g, b] == [0xFF, 0x00, 0xFF] {
+        if r >= 0xF8 && g <= 0x07 && b >= 0xF8 {
             pixel.0 = [0; 4];
         }
     }
@@ -2266,7 +2268,7 @@ fn back_to_front<T>(items: &mut [T], depth: impl Fn(&T) -> f32) {
     items.sort_by(|a, b| depth(b).total_cmp(&depth(a)));
 }
 
-/// A model texture keyed (#FF00FF clear) and whether its file has an alpha channel of its own; grey when missing.
+/// A model texture keyed (magenta clear) and whether its file has an alpha channel of its own; grey when missing.
 fn model_image(grf: &Grf, name: &str) -> (RgbaImage, bool) {
     let decoded = grf.read(&format!("data\\texture\\{name}")).ok().and_then(|bytes| crate::render::decode_image(name, &bytes).ok());
     match decoded {
@@ -2899,10 +2901,12 @@ mod tests {
 
     #[test]
     fn blends_textures_with_their_own_alpha_after_the_sprites() {
-        // Only exactly #FF00FF is keyed, whatever its alpha.
-        let keyed =
-            key_out_magenta(RgbaImage::from_fn(3, 1, |x, _| Rgba([[0xFF, 0x00, 0xFF, 0x80], [0xFE, 0x00, 0xFE, 0xFF], [0xFF, 0x03, 0xFF, 0xFF]][x as usize])));
-        assert_eq!(keyed.pixels().map(|pixel| pixel.0[3]).collect::<Vec<_>>(), [0, 0xFF, 0xFF]);
+        // Magenta at 16-bit precision is keyed, whatever its alpha: exactly #FF00FF, Payon's fence
+        // texture #FE00FE and #FC04FC all clear; a texel a step below in any channel stays.
+        let keyed = key_out_magenta(RgbaImage::from_fn(5, 1, |x, _| {
+            Rgba([[0xFF, 0x00, 0xFF, 0x80], [0xFE, 0x00, 0xFE, 0xFF], [0xFC, 0x04, 0xFC, 0xFF], [0xF7, 0x00, 0xFF, 0xFF], [0xFF, 0x08, 0xFF, 0xFF]][x as usize])
+        }));
+        assert_eq!(keyed.pixels().map(|pixel| pixel.0[3]).collect::<Vec<_>>(), [0, 0, 0, 0xFF, 0xFF]);
         // Translucent when the image has an alpha channel of its own (a TGA), opaque otherwise (a BMP).
         assert!(image::DynamicImage::new_rgba8(1, 1).color().has_alpha() && !image::DynamicImage::new_rgb8(1, 1).color().has_alpha());
         // The passes by the translucency byte and the 2.6 flag.
