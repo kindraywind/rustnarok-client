@@ -1656,6 +1656,7 @@ impl WorldPass for WorldFrame<'_> {
                 format: DEPTH_FORMAT,
                 // Nothing reads the depth after the world pass, so on Apple GPUs it can live in tile memory only.
                 usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TRANSIENT_ATTACHMENT,
+                texture_binding_view_dimension: None,
                 view_formats: &[],
             });
             *depth = Some((size, texture.create_view(&Default::default())));
