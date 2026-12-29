@@ -5633,7 +5633,7 @@ impl ApplicationHandler<NetEvent> for App {
                 self.commit(&text);
             }
             // Shown again after being covered or minimised: draw now, not when the slow covered pace comes round.
-            WindowEvent::Occluded(false) => gpu.window.request_redraw(),
+            WindowEvent::Occluded(false) => gpu.shown(),
             // A key let go in another app never comes back here: WASD stops walking.
             WindowEvent::Focused(false) => {
                 self.wasd_stop |= self.wasd_held.contains(&true);

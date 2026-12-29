@@ -123,6 +123,9 @@ pub struct Gpu {
     /// The window was fully covered at the last draw, so nothing was presented and nothing waits for the display; and
     /// when that draw began. `request_frame` paces frames by them.
     occluded: bool,
+    /// The window has shown since it opened (`shown`). On macOS wgpu says a window is covered only from then on, so one
+    /// opened behind others is covered until it shows; elsewhere this is true from the start.
+    seen: bool,
     drawn_at: Instant,
     /// How long the last draw waited for the display to hand it a frame to draw into (not the client's own work).
     pub waited: Duration,
@@ -301,6 +304,7 @@ impl Gpu {
             pixel_sampler,
             smooth_sampler,
             occluded: false,
+            seen: !cfg!(target_os = "macos"),
             drawn_at: Instant::now(),
             waited: Duration::ZERO,
             frame_floor,
@@ -381,6 +385,7 @@ impl Gpu {
                 dimension: wgpu::TextureDimension::D2,
                 format: wgpu::TextureFormat::Rgba8UnormSrgb,
                 usage: wgpu::TextureUsages::TEXTURE_BINDING,
+                texture_binding_view_dimension: None,
                 view_formats: &[],
             },
             wgpu::util::TextureDataOrder::LayerMajor,
@@ -448,6 +453,7 @@ impl Gpu {
             dimension: wgpu::TextureDimension::D2,
             format: wgpu::TextureFormat::Rgba8UnormSrgb,
             usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            texture_binding_view_dimension: None,
             view_formats: &[],
         });
         let view = texture.create_view(&Default::default());
@@ -512,7 +518,7 @@ impl Gpu {
         self.frame.set(now);
         self.texts.borrow_mut().retain(|_, (_, drawn)| now - *drawn < TEXT_FRAMES);
         self.drawn_at = Instant::now();
-        let acquired = self.surface.get_current_texture();
+        let acquired = if self.seen { self.surface.get_current_texture() } else { wgpu::CurrentSurfaceTexture::Occluded };
         self.waited = self.drawn_at.elapsed();
         let frame = match acquired {
             wgpu::CurrentSurfaceTexture::Success(frame) | wgpu::CurrentSurfaceTexture::Suboptimal(frame) => frame,
@@ -529,6 +535,12 @@ impl Gpu {
         let encoder = self.encode(&frame.texture.create_view(&Default::default()), size, world, sprites, alphas);
         self.queue.submit([encoder.finish()]);
         self.queue.present(frame);
+    }
+
+    /// The window shows, or some of it, after being covered.
+    pub fn shown(&mut self) {
+        self.seen = true;
+        self.window.request_redraw();
     }
 
     /// Whether the window was covered at the last draw.
@@ -558,6 +570,7 @@ impl Gpu {
             dimension: wgpu::TextureDimension::D2,
             format: self.config.format,
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+            texture_binding_view_dimension: None,
             view_formats: &[],
         });
         let bytes_per_row = (width * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
